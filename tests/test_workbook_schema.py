@@ -78,7 +78,8 @@ def test_exact_label_can_appear_midway_through_a_two_column_pdf_line():
     pages = [ExtractedPage(1, "Customer Type INDIVIDUAL CIF No 25987018", False, 6)]
     schema = [{"field": "CIF Number", "target_cell": "H8", "pdf_label": "CIF No",
                "match_mode": "Exact", "occurrence": 1}]
-    result = extract_from_workbook_schema(pages, schema)
+    result = extract_from_workbook_schema(
+        pages, schema, {"Customer Type": ["Customer Type"], "CIF No": ["CIF No"]})
     assert result[0]["value"] == "25987018"
 
 
@@ -92,3 +93,12 @@ def test_native_text_is_preferred_and_ocr_is_used_as_fallback():
     assert result[0]["value"] == "12345"
     assert result[0]["source"] == "Native PDF text"
     assert result[0]["confidence"] is None
+
+
+def test_generic_word_in_prose_is_not_treated_as_a_field_label():
+    pages = [ExtractedPage(1, "FOR BRANCH USE", False, 3)]
+    schema = [{"field": "Branch Name", "target_cell": "H6", "pdf_label": "Branch",
+               "match_mode": "Exact", "occurrence": 1}]
+    result = extract_from_workbook_schema(
+        pages, schema, {"Branch": ["Branch"], "Customer Type": ["Customer Type"]})
+    assert result == []
