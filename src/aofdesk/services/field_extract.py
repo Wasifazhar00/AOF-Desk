@@ -56,7 +56,7 @@ def _looks_like_label(text: str, patterns: list[str]) -> bool:
 
 def contains_urdu(value: str) -> bool:
     """Urdu helps locate fields but is never accepted as an English output value."""
-    return any("\\u0600" <= char <= "\\u06ff" for char in str(value or ""))
+    return any("\u0600" <= char <= "\u06ff" for char in str(value or ""))
 
 
 def is_suspicious_value(value: str) -> bool:
