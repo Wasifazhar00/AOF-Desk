@@ -1,0 +1,122 @@
+import builtins
+import sys
+import types
+
+import pytest
+
+from aofdesk.services.excel_workbook import (
+    ExcelAutomationUnavailable,
+    save_cell_updates_with_excel,
+)
+
+
+def test_native_save_validates_source_destination_and_updates(tmp_path):
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"source workbook")
+    with pytest.raises(ValueError, match="same file extension"):
+        save_cell_updates_with_excel(source, tmp_path / "output.xlsm", [{"decision": "update"}])
+    with pytest.raises(ValueError, match="no approved changes"):
+        save_cell_updates_with_excel(source, tmp_path / "output.xlsx", [])
+
+
+def test_native_save_reports_missing_excel_automation(tmp_path, monkeypatch):
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"source workbook")
+    original_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        if name == "win32com.client":
+            raise ImportError("not installed")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
+    with pytest.raises(ExcelAutomationUnavailable, match="Microsoft Excel automation"):
+        save_cell_updates_with_excel(
+            source, tmp_path / "output.xlsx",
+            [{"sheet": "Data", "cell": "E6", "decision": "update", "value": "123"}],
+        )
+    assert source.read_bytes() == b"source workbook"
+
+
+def test_native_save_edits_a_copy_and_preserves_source(tmp_path, monkeypatch):
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"original workbook bytes")
+    cells = {}
+
+    class FakeCell:
+        def __init__(self, key):
+            self.key = key
+            self.Value = None
+
+        def ClearContents(self):
+            self.Value = None
+
+    class FakeSheet:
+        Name = "Data"
+
+        def Range(self, address):
+            return cells.setdefault(address, FakeCell(address))
+
+    class FakeSheets:
+        Count = 1
+
+        def __call__(self, key):
+            if key in (1, "Data"):
+                return sheet
+            raise KeyError(key)
+
+    sheet = FakeSheet()
+    sheets = FakeSheets()
+
+    class FakeWorkbook:
+        ReadOnly = False
+        Worksheets = sheets
+
+        def Save(self):
+            self.saved = True
+
+        def Close(self, SaveChanges=False):
+            self.closed = True
+
+    workbook = FakeWorkbook()
+
+    class FakeWorkbooks:
+        def Open(self, *args, **kwargs):
+            return workbook
+
+    class FakeExcel:
+        Workbooks = FakeWorkbooks()
+
+        def CalculateFullRebuild(self):
+            self.recalculated = True
+
+        def Quit(self):
+            self.quit = True
+
+    excel = FakeExcel()
+    client_module = types.ModuleType("win32com.client")
+    client_module.DispatchEx = lambda name: excel
+    package_module = types.ModuleType("win32com")
+    package_module.client = client_module
+    monkeypatch.setitem(sys.modules, "win32com", package_module)
+    monkeypatch.setitem(sys.modules, "win32com.client", client_module)
+
+    output = tmp_path / "reviewed.xlsx"
+    backup = save_cell_updates_with_excel(
+        source,
+        output,
+        [
+            {"sheet": "Data", "cell": "E6", "decision": "update", "value": "001234"},
+            {"sheet": "Data", "cell": "E7", "decision": "clear"},
+        ],
+    )
+
+    assert output.is_file()
+    assert source.read_bytes() == b"original workbook bytes"
+    assert cells["E6"].Value == "001234"
+    assert cells["E7"].Value is None
+    assert backup.is_file()
+    assert workbook.saved is True
+    assert workbook.closed is True
+    assert excel.recalculated is True
+    assert excel.quit is True
