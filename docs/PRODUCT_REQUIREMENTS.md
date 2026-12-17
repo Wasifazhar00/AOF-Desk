@@ -61,18 +61,18 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 - Use both embedded-PDF text extraction and OCR. Run text extraction first where available, and OCR on scanned pages or regions with missing/poor text; allow both sources to contribute candidates.
 - Support English and Urdu labels and values. Normalize common Urdu/Arabic character variants, punctuation, whitespace, OCR confusions, and right-to-left text ordering without changing the displayed source evidence.
 - Match against the Data-sheet required field list, using workbook aliases and approved local mappings as supplemental evidence only.
-- Use a staged matcher: exact normalized label match; approved alias match; bilingual fuzzy/phonetic match; section and spatial context; then optional offline semantic similarity. Do not use semantic similarity alone to auto-assign a sensitive or ambiguous field.
+- Use a staged deterministic matcher: exact normalized label match; approved alias match; bilingual fuzzy/phonetic match; then section, page, and spatial context. Do not use AI or semantic-model guesses to auto-assign fields.
 - Keep source page, bounding box/region, detection method (PDF text or OCR), original label, surrounding text, confidence, and candidate alternatives available to the review screen.
 - Prioritize speed with page-level caching, OCR only where needed, bounded parallel processing, and reuse of extracted page text/images during one run. Never sacrifice ambiguity safeguards for speed.
 
-## 9. Offline learning / AI assistant
+## 9. Local learning without AI
 
-- All AI and learning must run locally. No cloud LLM, hosted OCR, telemetry containing document data, or remote API is permitted.
-- Start with deterministic rules and approved aliases. Add an optional packaged offline semantic model only if it can run on supported Windows machines without network access; model files and runtime must be versioned and integrity-checked.
-- AI may suggest field matches, equivalent label wording, Urdu/English label relationships, likely field type, and address-part boundaries. It must show evidence and confidence and defer uncertain decisions to the operator.
-- Learn only approved, reusable rules (canonical field, alias/translation, form/profile scope, section/context rule, destination identity, and optional operator note). Never persist extracted customer values, names, account numbers, CNICs, phone numbers, addresses, PDFs, or workbook contents.
-- Provide local learning-store backup, restore, export/import, review, and deletion. Validate imported rules and keep versioned backups before changing the active store.
-- Model output is advisory. It must never override the Data-sheet schema, explicit operator choices, or the separation rules in sections 6 and 7.
+- Do not include an AI mode, cloud model, local LLM, semantic model, or AI assistant. AOF Desk must use deterministic extraction, explicit mappings, OCR, and operator-approved rules.
+- Learn only after the operator confirms a correction or mapping. Store the observed PDF label, canonical Data field, form/profile, destination sheet/cell, page/region anchor where available, nearby non-customer section context, and rule version.
+- Never store customer values, extracted identity data, source PDF text, screenshots, or workbook contents in the learning store.
+- Reuse a learned rule only when its form/profile and visual/context anchor match. If the layout differs, the rule is ambiguous, or the anchor cannot be found, ask the operator rather than guessing.
+- Provide local rule backup, restore, export/import, review, and deletion. Validate imported rules and keep versioned backups before changing active rules.
+- Learning must remain available offline and must not require a network connection.
 
 ## 10. Final form selection and A4 output
 
@@ -103,7 +103,6 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 - Do not require administrator privileges for ordinary use where Windows and the chosen storage location permit it. Explain any unavoidable Windows security prompt or permission limitation accurately.
 - Keep the core executable and required runtime compact. Avoid bundling duplicate libraries, unused assets, debug symbols, test data, caches, or development files in the user-facing portable package.
 - Bundle the required OCR engines and language data for supported offline English and Urdu recognition. Do not silently require internet downloads during normal operation.
-- Keep the optional offline semantic model separate from the core package when practical. The core app must remain fully usable without that model; provide clear model size, supported hardware, integrity verification, and offline installation/import instructions.
 - Do not claim a single-file executable if the actual distribution requires companion files. Prefer a portable folder/ZIP with all required runtime assets over a fragile oversized one-file bundle.
 - Store user settings, approved learning rules, logs, and backups in a clearly documented writable data location. Offer a portable-data mode that stores this data beside the application on removable media, plus a user-data mode for computers where the application folder is read-only.
 - Provide a safe backup/export and restore/migration process so the user's mappings and settings can move between computers without moving customer records.
@@ -148,3 +147,22 @@ A release is not considered compliant until tests and a Windows acceptance run v
 - Cancelled learning approval leaves the local rule store unchanged.
 - Learned rules contain no customer-specific values.
 - Source files remain unchanged and output recovery/backup behavior works.
+
+## 15. Manual PDF region selection and guided recovery
+
+- Every field in the Data sheet remains visible in review even when automatic extraction fails.
+- Provide a PDF page viewer with zoom, page navigation, and a rectangle selection tool. The operator can draw a box around a label, a value, or a complete field region.
+- When a value region is selected, run the bundled offline Urdu/English OCR on that crop, show the recognized text and confidence, and allow the operator to correct it before approval.
+- The selection tool must preserve the PDF page number and normalized region coordinates so the same field can be found on later PDFs with a matching form/profile and layout.
+- A confirmed selection may be saved as a reusable rule only after explicit operator approval. Store the label/field mapping, profile, region anchor, and context—not the selected image, OCR text, or customer value.
+- If the same label appears more than once, show each occurrence and ask the operator to select the correct one. Never infer the destination from occurrence order alone.
+- Provide a separate app-owned `AOF_Extraction` sheet in the working copy. It must list required Data fields, destination cells, matched PDF label, extracted candidate, page, source method, confidence, status, and a verified correction column. It is a review/audit surface, not a replacement for Data as the authoritative schema.
+- If `AOF_Extraction` is missing, create it in the working copy. Never add it to or modify the original source workbook. If Data is missing, explain that the required field schema cannot be inferred safely; do not fabricate a Data field list.
+- Corrections entered in `AOF_Extraction` must synchronize with the review screen and be revalidated before any Data cell is updated.
+
+## 16. Source workbook isolation and optional update feature
+
+- Immediately after a workbook is selected, create a separate working copy and use only that copy for app operations. The source workbook must remain byte-for-byte unchanged by AOF Desk.
+- Add app-owned sheets only to the working copy. Existing source form sheets, formulas, print areas, page setup, and VBA must be preserved in the copy; do not create or rewrite existing form sheets.
+- The final reviewed workbook must be saved as another new output file, based on the working copy. Never save reviewed values over the selected source workbook or the initial working copy.
+- Do not add an in-app automatic update checker or network-based update feature. Normal use and OCR must work fully offline.
