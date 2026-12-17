@@ -69,3 +69,12 @@ def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     assert window.approval_table.horizontalHeaderItem(0).text() == "Data field"
     window.close()
 
+def test_first_run_tour_is_not_opened_for_hidden_window(qapp, monkeypatch):
+    window = MainWindow()
+    calls = []
+    monkeypatch.setattr(window, "show_guided_tour", lambda: calls.append("shown"))
+
+    window.offer_first_run_tour()
+
+    assert calls == []
+    window.close()
