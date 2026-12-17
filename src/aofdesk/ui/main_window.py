@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 
 from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
 from aofdesk.services.ocr import ocr_pdf_page_data
-from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value
+from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, detect_form_scope
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
@@ -540,6 +540,13 @@ class MainWindow(QMainWindow):
             self.pages = pages
             active_workbook = self.active_workbook_path()
             if active_workbook:
+                scopes = [self.form_scope_combo.itemText(i)
+                          for i in range(1, self.form_scope_combo.count())]
+                detected_scope = detect_form_scope(pages, scopes)
+                if detected_scope != "*":
+                    self.form_scope_combo.setCurrentText(detected_scope)
+                else:
+                    self.form_scope_combo.setCurrentIndex(0)
                 char_map = read_urdu_character_map(active_workbook)
                 for extracted_page in pages:
                     extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
