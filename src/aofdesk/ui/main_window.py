@@ -153,6 +153,8 @@ class MainWindow(QMainWindow):
         advanced = str(mode).casefold() == "advanced"
         for row in (5, 6):
             self.nav.setRowHidden(row, not advanced)
+        if not advanced and self.nav.currentRow() in (5, 6):
+            self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
 
     def offer_first_run_tour(self):
