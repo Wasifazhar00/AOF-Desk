@@ -65,3 +65,31 @@ def test_joint_savings_form_scope_matches_combined_workbook_sheet():
 
     page = ExtractedPage(1, "Application for Joint Savings Account", False, 6)
     assert detect_form_scope([page], ["Current", "Savings", "Joint Savings"]) == "Joint Savings"
+
+ 
+ 
+def test_english_label_is_preferred_over_urdu_label():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(1, "", True, 0,
+                         ocr_text="اکاؤنٹ نمبر: 99999\\nAccount Number: 12345",
+                         ocr_confidence=90.0)
+    schema = [{"field": "account_number", "target_cell": "E6",
+               "pdf_label": "Account Number", "match_mode": "Exact",
+               "occurrence": 1, "value_type": "Text"}]
+    result = extract_from_workbook_schema(
+        [page], schema, {"Account Number": ["Account Number", "اکاؤنٹ نمبر"]})
+    assert result[0]["value"] == "12345"
+
+
+def test_urdu_value_is_marked_for_english_manual_correction():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(1, "", True, 0,
+                         ocr_text="Customer Name: محمد علی",
+                         ocr_confidence=92.0)
+    schema = [{"field": "name", "target_cell": "E7",
+               "pdf_label": "Customer Name", "match_mode": "Exact",
+               "occurrence": 1, "value_type": "Text"}]
+    result = extract_from_workbook_schema([page], schema)
+    assert result[0]["requires_english"] is True
