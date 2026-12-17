@@ -207,3 +207,14 @@ If an error repeats, note the error code, the action you were performing, and wh
 - Urdu Nastaliq, faint scans, handwritten text, stamps, and unusual banking symbols may be misread. Always compare the candidate with the PDF.
 - The built-in PDF renderer is not guaranteed to reproduce complex Excel templates pixel-for-pixel.
 - Beginner/Advanced navigation, the interactive guided tour, searchable offline help, synthetic sample practice, and redacted technical diagnostics are included. Diagnostics never inspect customer files or include customer values.
+
+
+## 16. Workflow progress and step navigation
+
+- The status panel at the top of the app explains the current step and links directly to the offline Help Centre.
+- Use **Back** and **Continue** at the bottom of the workspace to move through the visible steps. Beginner mode keeps the core workflow simple; Advanced mode reveals label learning and backup tools.
+- During scanned-PDF processing, the progress percentage advances as each OCR page completes. The message identifies the page and whether it was read or needs manual review.
+- Some Excel operations do not expose reliable progress measurements. During those operations AOF Desk shows an animated working indicator instead of inventing a percentage.
+- A completed extraction with no matched fields is shown as **Needs attention**, not success. Follow the suggested checks, correct the Data labels or use manual PDF-area reading, then retry.
+- When an operation fails, read the error code and **What to try next** guidance. Keep the source workbook unchanged and retry only after addressing the stated cause.
+- A completed progress bar means the processing step finished; it does not mean extracted customer values are verified. Always compare candidate values with the PDF and approve each Update or Clear decision yourself.
