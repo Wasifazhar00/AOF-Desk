@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
-from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_region_data
+from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_region_data, validate_bundled_ocr_assets
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 from aofdesk.services.learning import LabelLearningStore, normalize_label
@@ -987,6 +987,15 @@ def main():
     app.setApplicationName("AOF Desk")
     window = MainWindow()
     window.show()
+    ocr_warnings = validate_bundled_ocr_assets()
+    if ocr_warnings:
+        QMessageBox.warning(
+            window, "Offline OCR needs attention",
+            "AOF Desk can still read native PDF text, but one or more OCR assets are unavailable. "
+            "Scanned Urdu/English pages and manual PDF-region OCR may not work.\\n\\n"
+            + "\\n".join(ocr_warnings)
+            + "\\n\\nKeep the complete portable AOF Desk folder together or re-extract the official package."
+        )
     app.exec()
 
 
