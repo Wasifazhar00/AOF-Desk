@@ -1,6 +1,6 @@
 # AOF Desk — Complete User Guide
 
-This guide describes the current AOF Desk workflow. It is written for operators who do not need programming knowledge. The visual Beginner/Advanced modes and interactive first-run tour are planned as a separate UI improvement stage; this document does not imply that those controls already exist.
+This guide describes the current AOF Desk workflow. It is written for operators who do not need programming knowledge. The app includes a Beginner/Advanced navigation switch, an interactive first-run guided tour, a searchable offline Help Centre, synthetic sample practice files, and a one-click technical diagnostics export. These are local UI features; diagnostics are deliberately redacted.
 
 ## 1. What AOF Desk does
 
