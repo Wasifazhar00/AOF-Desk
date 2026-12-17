@@ -144,7 +144,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
         # Identify the left-hand columns of adjacent label/value blocks. Styled
         # label cells count even when the corresponding value cell is empty.
         candidate_columns: set[int] = set()
-        for col in range(1, ws.max_column):
+        for col in range(1, ws.max_column + 1):
             populated = [
                 ws.cell(row, col) for row in range(1, ws.max_row + 1)
                 if isinstance(ws.cell(row, col).value, str)
