@@ -175,8 +175,9 @@ class MainWindow(QMainWindow):
         heading.setObjectName("brand")
         box.addWidget(heading)
         box.addWidget(QLabel(
-            "Excel > Data defines the fields to search. AOF Desk searches the PDF for each Data label, "
-            "extracts its nearby value, and shows every match or not-found field for review."
+            "Excel > Data defines the required fields. Review every result. If a field is missed, select its row and use "
+            "'Select PDF area for selected field' to OCR a region, or enter a verified value in column J of the "
+            "AOF_Extraction sheet and load it with 'Load verified corrections from sheet'."
         ))
         scope_row = QHBoxLayout()
         scope_row.addWidget(QLabel("PDF label profile (for matching only; not the output sheet)"))
