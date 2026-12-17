@@ -645,7 +645,8 @@ class MainWindow(QMainWindow):
             self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
-                mapping = ("Suspicious value" if item.get("suspicious_value") else
+                mapping = ("Not found" if item.get("not_found") else
+                           "Suspicious value" if item.get("suspicious_value") else
                            "Ambiguous label" if item.get("ambiguous") else "Review")
                 target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                                   if item.get("target_cell") else "")
