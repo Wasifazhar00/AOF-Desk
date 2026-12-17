@@ -18,10 +18,14 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.excel_export import export_sheets_to_pdf
+from aofdesk.services.practice import create_practice_files
+from aofdesk.services.diagnostics import write_redacted_diagnostics
+from aofdesk.ui.help_dialog import HelpCenterDialog
+from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSettings, QTimer
 
 
 STYLE = """
@@ -74,6 +78,7 @@ class MainWindow(QMainWindow):
         self.pages = []
         self.candidates = []
         self.learning = LabelLearningStore()
+        self.settings = QSettings("AOFDesk", "AOFDesk")
         self.setStyleSheet(STYLE)
 
         root = QWidget()
@@ -88,9 +93,21 @@ class MainWindow(QMainWindow):
         header.addWidget(brand)
         header.addWidget(subtitle)
         header.addStretch()
-        help_button = QPushButton("How to use")
+        header.addWidget(QLabel("Mode"))
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItems(["Beginner", "Advanced"])
+        self.mode_combo.setCurrentText(self.settings.value("ui_mode", "Beginner"))
+        self.mode_combo.currentTextChanged.connect(self.set_ui_mode)
+        header.addWidget(self.mode_combo)
+        tour_button = QPushButton("Guided tour")
+        tour_button.clicked.connect(self.show_guided_tour)
+        header.addWidget(tour_button)
+        help_button = QPushButton("Help centre")
         help_button.clicked.connect(self.show_user_guide)
         header.addWidget(help_button)
+        diagnostics_button = QPushButton("Diagnostics")
+        diagnostics_button.clicked.connect(self.export_redacted_diagnostics)
+        header.addWidget(diagnostics_button)
         self.status = QLabel("Ready · Windows 11")
         self.status.setObjectName("muted")
         header.addWidget(self.status)
@@ -127,6 +144,44 @@ class MainWindow(QMainWindow):
         split.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(split, 1)
         self.setCentralWidget(root)
+        self.set_ui_mode(self.mode_combo.currentText())
+        QTimer.singleShot(650, self.offer_first_run_tour)
+
+
+    def set_ui_mode(self, mode):
+        """Beginner mode keeps the core workflow visible; advanced tools remain available."""
+        advanced = str(mode).casefold() == "advanced"
+        for row in (5, 6):
+            self.nav.setRowHidden(row, not advanced)
+        self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
+
+    def offer_first_run_tour(self):
+        if self.settings.value("tour_completed", "false") == "true":
+            return
+        self.show_guided_tour()
+
+    def show_guided_tour(self):
+        tour = GuidedTour(self)
+        if tour.exec() == QDialog.DialogCode.Accepted:
+            self.settings.setValue("tour_completed", "true")
+
+    def export_redacted_diagnostics(self):
+        default = Path.home() / "Desktop" / "AOF-Desk-Diagnostics.json"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save privacy-safe diagnostics", str(default), "JSON files (*.json)")
+        if not path:
+            return
+        try:
+            output = write_redacted_diagnostics(path)
+            QMessageBox.information(
+                self, "Diagnostics saved",
+                "Technical diagnostics saved to:\\n" + str(output)
+                + "\\n\\nThis report does not include customer documents, extracted values, "
+                "account identifiers, or personal file paths."
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Diagnostics error",
+                                 explain_error(exc, "exporting redacted diagnostics"))
 
     def _add_page(self, page):
         """Place each workflow page in a resizable scroll viewport."""
@@ -318,17 +373,7 @@ class MainWindow(QMainWindow):
 
 
     def show_user_guide(self):
-        QMessageBox.information(
-            self, "AOF Desk · Quick guide",
-            "THE SIMPLE WORKFLOW\n\n"
-            "1. Choose your Excel workbook. AOF Desk immediately creates an isolated working copy and adds AOF_Extraction there; your original is never edited. Data defines the required fields.\n"
-            "2. Choose the filled PDF. Native PDF text is used where reliable; bundled Tesseract OCR reads scanned or damaged English/Urdu pages offline.\n"
-            "3. Review every Data field. If one is missed, select its row and use Select PDF area for selected field, or enter a verified value in AOF_Extraction column J and load it.\n"
-            "   Edit the PDF label if needed, then use Approve label learning. A reusable mapping is saved only after you approve it.\n"
-            "4. Review PDF values. Existing Excel customer values may belong to an earlier customer and are not compared or used to block extraction.\n"
-            "5. Save approved changes as a NEW final workbook. Values go to Data; choose only the form sheets you need for preview / PDF export.\n\n"
-            "Urdu is a fallback for locating labels only; values saved to the workbook must be English. Fields absent from a PDF are left unchanged."
-        )
+        HelpCenterDialog(self).exec()
 
     def _install_decision_buttons(self, row, selected="Keep"):
         from PySide6.QtWidgets import QWidget, QHBoxLayout
