@@ -127,3 +127,213 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 temporary.unlink()
             except OSError:
                 pass
+
+
+_REVIEW_HEADERS = [
+    "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+    "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
+    "Verified Correction",
+]
+_XL_UP = -4162
+
+
+def _create_excel_application():
+    try:
+        import win32com.client
+    except ImportError as exc:
+        raise ExcelAutomationUnavailable(
+            "Microsoft Excel automation is unavailable. Install Microsoft Excel, "
+            "or choose the explicitly warned compatibility mode."
+        ) from exc
+    try:
+        excel = win32com.client.DispatchEx("Excel.Application")
+        excel.Visible = False
+        excel.DisplayAlerts = False
+        excel.ScreenUpdating = False
+        try:
+            excel.AutomationSecurity = 3
+        except Exception:
+            pass
+        return excel
+    except Exception as exc:
+        raise ExcelAutomationUnavailable(
+            "Microsoft Excel could not be started. Install or repair Excel, "
+            "or choose the explicitly warned compatibility mode. Details: " + str(exc)
+        ) from exc
+
+
+def prepare_working_copy_with_excel(source: str | Path,
+                                    working_dir: str | Path | None = None) -> Path:
+    """Create the isolated copy and app-owned sheets through Excel itself."""
+    source_path = Path(source).expanduser().resolve()
+    if not source_path.is_file():
+        raise FileNotFoundError(source_path)
+    if source_path.suffix.casefold() not in (".xlsx", ".xlsm"):
+        raise ValueError("Choose an Excel .xlsx or .xlsm workbook.")
+    folder = Path(working_dir).expanduser().resolve() if working_dir else source_path.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    from datetime import datetime
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    target = folder / f"{source_path.stem}_AOF-Desk_Working_{stamp}{source_path.suffix}"
+    handle = tempfile.NamedTemporaryFile(
+        prefix=target.stem + "_", suffix=target.suffix, dir=folder, delete=False
+    )
+    temporary = Path(handle.name)
+    handle.close()
+    excel = _create_excel_application()
+    workbook = None
+    saved = False
+    try:
+        shutil.copy2(source_path, temporary)
+        workbook = excel.Workbooks.Open(
+            str(temporary), UpdateLinks=0, ReadOnly=False,
+            IgnoreReadOnlyRecommended=True, AddToMru=False,
+        )
+        if workbook.ReadOnly:
+            raise RuntimeError("Excel opened the isolated workbook copy as read-only.")
+        names = {
+            str(workbook.Worksheets(index).Name)
+            for index in range(1, workbook.Worksheets.Count + 1)
+        }
+        if "Data" not in names:
+            data_ws = workbook.Worksheets.Add(Before=workbook.Worksheets(1))
+            data_ws.Name = "Data"
+            data_ws.Range("A1:A3").Value = (
+                ("AOF Desk created this blank Data sheet because the selected workbook had no Data master sheet.",),
+                ("Setup required: add each required English field label immediately left of its destination value cell.",),
+                ("Supported label/value pairs: D/E, G/H, and J/K. Existing form sheets are not used to invent the required field list.",),
+            )
+            data_ws.Columns("A").ColumnWidth = 110
+            data_ws.Range("A1:A3").WrapText = True
+        names = {
+            str(workbook.Worksheets(index).Name)
+            for index in range(1, workbook.Worksheets.Count + 1)
+        }
+        if "AOF_Extraction" not in names:
+            review_ws = workbook.Worksheets.Add(
+                After=workbook.Worksheets(workbook.Worksheets.Count)
+            )
+            review_ws.Name = "AOF_Extraction"
+            review_ws.Range("A1:J1").Value = (tuple(_REVIEW_HEADERS),)
+            review_ws.Range("A1:J1").Font.Bold = True
+            review_ws.Range("A1:J1").AutoFilter()
+            for column, width in {
+                "A": 28, "B": 20, "C": 18, "D": 28, "E": 36,
+                "F": 12, "G": 20, "H": 14, "I": 18, "J": 36,
+            }.items():
+                review_ws.Columns(column).ColumnWidth = width
+        else:
+            review_ws = workbook.Worksheets("AOF_Extraction")
+            actual = tuple(review_ws.Range("A1:J1").Value[0])
+            if actual != tuple(_REVIEW_HEADERS):
+                raise ValueError(
+                    "A sheet named AOF_Extraction already exists with a different layout. "
+                    "Rename it in the working copy; AOF Desk will not overwrite it."
+                )
+        workbook.ForceFullCalculation = True
+        excel.CalculateFullRebuild()
+        workbook.Save()
+        workbook.Close(SaveChanges=False)
+        workbook = None
+        saved = True
+        os.replace(temporary, target)
+        return target
+    except Exception as exc:
+        raise RuntimeError(
+            "Excel could not prepare the isolated working copy without risking the source workbook. "
+            "The original remains unchanged. Details: " + str(exc)
+        ) from exc
+    finally:
+        if workbook is not None:
+            try:
+                workbook.Close(SaveChanges=saved)
+            except Exception:
+                pass
+        try:
+            excel.Quit()
+        except Exception:
+            pass
+        if temporary.exists():
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+
+
+def write_extraction_candidates_with_excel(path: str | Path,
+                                           candidates: list[dict]) -> Path:
+    """Refresh AOF_Extraction through Excel, retaining its styles and corrections."""
+    target = Path(path).expanduser().resolve()
+    if not target.is_file():
+        raise FileNotFoundError(target)
+    excel = _create_excel_application()
+    workbook = None
+    saved = False
+    try:
+        workbook = excel.Workbooks.Open(
+            str(target), UpdateLinks=0, ReadOnly=False,
+            IgnoreReadOnlyRecommended=True, AddToMru=False,
+        )
+        if workbook.ReadOnly:
+            raise RuntimeError("Excel opened the working workbook as read-only.")
+        names = {
+            str(workbook.Worksheets(index).Name)
+            for index in range(1, workbook.Worksheets.Count + 1)
+        }
+        if "AOF_Extraction" not in names:
+            raise ValueError("The app-owned AOF_Extraction sheet is missing.")
+        ws = workbook.Worksheets("AOF_Extraction")
+        actual = tuple(ws.Range("A1:J1").Value[0])
+        if actual != tuple(_REVIEW_HEADERS):
+            raise ValueError("The AOF_Extraction sheet has a different layout; it will not be overwritten.")
+        last_row = int(ws.Cells(ws.Rows.Count, 3).End(_XL_UP).Row)
+        corrections = {}
+        for row in range(2, last_row + 1):
+            cell = str(ws.Cells(row, 3).Value or "").strip().upper()
+            correction = str(ws.Cells(row, 10).Value or "").strip()
+            if cell and correction:
+                corrections[cell] = correction
+        if last_row > 1:
+            ws.Range(f"A2:J{last_row}").ClearContents()
+
+        rows = []
+        for item in candidates:
+            if item.get("not_found"):
+                status = "Not found"
+            elif item.get("ambiguous"):
+                status = "Ambiguous - review"
+            elif item.get("suspicious_value"):
+                status = "Suspicious - review"
+            else:
+                status = "Needs review"
+            target_cell = str(item.get("target_cell", "")).strip().upper()
+            rows.append((
+                item.get("field", ""), item.get("target_sheet", "Data"),
+                item.get("target_cell", ""), item.get("source_label", ""),
+                item.get("value", ""), item.get("page", ""),
+                item.get("source", ""), item.get("confidence", ""), status,
+                corrections.get(target_cell, ""),
+            ))
+        if rows:
+            ws.Range(f"A2:J{len(rows) + 1}").Value = tuple(rows)
+        workbook.ForceFullCalculation = True
+        workbook.Save()
+        workbook.Close(SaveChanges=False)
+        workbook = None
+        saved = True
+        return target
+    except Exception as exc:
+        raise RuntimeError(
+            "Excel could not update the app-owned extraction review sheet. "
+            "The original source workbook remains unchanged. Details: " + str(exc)
+        ) from exc
+    finally:
+        if workbook is not None:
+            try:
+                workbook.Close(SaveChanges=saved)
+            except Exception:
+                pass
+        try:
+            excel.Quit()
+        except Exception:
+            pass
