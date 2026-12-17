@@ -2,7 +2,7 @@
 
 ## Teach AOF Desk a label
 
-AOF Desk keeps a local label-rule file at `%LOCALAPPDATA%\AOF-Desk\label_rules.json`.
+AOF Desk keeps a local label-rule file beside the portable executable in `AOF-Desk-Data/label_rules.json` when that folder is writable. If the app is launched from a read-only location, it falls back to `%LOCALAPPDATA%/AOF-Desk/label_rules.json`. The app shows the active storage path in the learning screen.
 A rule maps a label or phrase to a canonical field. Rules can be scoped to a form
 and an output sheet, because the same printed label can mean different things in
 different forms. More specific form/sheet rules take precedence over global rules.
