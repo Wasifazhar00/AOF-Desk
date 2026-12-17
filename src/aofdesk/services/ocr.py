@@ -71,18 +71,30 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
 
     gray = ImageOps.grayscale(image)
     enhanced = ImageEnhance.Contrast(gray).enhance(1.8).filter(ImageFilter.SHARPEN)
-    variants = [enhanced, ImageOps.autocontrast(enhanced)]
-    language_passes = []
-    for lang in (languages or "eng+urd", "eng+urd", "eng", "urd"):
-        if lang not in language_passes:
-            language_passes.append(lang)
-
+    # Fast path: one mixed-language pass. Use the heavier fallback matrix only
+    # when the first pass is empty or its average word confidence is weak.
     attempts = []
-    for variant in variants:
-        for lang in language_passes:
+    primary_language = languages or "eng+urd"
+    try:
+        primary = _run_pass(enhanced, binary, primary_language, 6)
+        attempts.append((_ocr_quality(primary, primary_language, 6), primary, primary_language))
+    except pytesseract.TesseractError:
+        primary = {}
+    primary_scores = []
+    for raw in primary.get("conf", []):
+        try:
+            score = float(raw)
+            if score >= 0:
+                primary_scores.append(score)
+        except (TypeError, ValueError):
+            pass
+    primary_words = [str(word).strip() for word in primary.get("text", []) if str(word).strip()]
+    if not primary_words or not primary_scores or sum(primary_scores) / len(primary_scores) < 68:
+        fallback_image = ImageOps.autocontrast(enhanced)
+        for lang in ("eng+urd", "eng", "urd"):
             for psm in (6, 11):
                 try:
-                    data = _run_pass(variant, binary, lang, psm)
+                    data = _run_pass(fallback_image, binary, lang, psm)
                     attempts.append((_ocr_quality(data, lang, psm), data, lang))
                 except pytesseract.TesseractError:
                     continue
@@ -142,17 +154,30 @@ def ocr_pdf_region_data(path: str | Path, page_index: int,
 
     gray = ImageOps.grayscale(image)
     enhanced = ImageEnhance.Contrast(gray).enhance(1.8).filter(ImageFilter.SHARPEN)
-    variants = [enhanced, ImageOps.autocontrast(enhanced)]
-    language_passes = []
-    for lang in (languages or "eng+urd", "eng+urd", "eng", "urd"):
-        if lang not in language_passes:
-            language_passes.append(lang)
+    # Fast path: one mixed-language pass. Use the heavier fallback matrix only
+    # when the first pass is empty or its average word confidence is weak.
     attempts = []
-    for variant in variants:
-        for lang in language_passes:
+    primary_language = languages or "eng+urd"
+    try:
+        primary = _run_pass(enhanced, binary, primary_language, 6)
+        attempts.append((_ocr_quality(primary, primary_language, 6), primary, primary_language))
+    except pytesseract.TesseractError:
+        primary = {}
+    primary_scores = []
+    for raw in primary.get("conf", []):
+        try:
+            score = float(raw)
+            if score >= 0:
+                primary_scores.append(score)
+        except (TypeError, ValueError):
+            pass
+    primary_words = [str(word).strip() for word in primary.get("text", []) if str(word).strip()]
+    if not primary_words or not primary_scores or sum(primary_scores) / len(primary_scores) < 68:
+        fallback_image = ImageOps.autocontrast(enhanced)
+        for lang in ("eng+urd", "eng", "urd"):
             for psm in (6, 11):
                 try:
-                    data = _run_pass(variant, binary, lang, psm)
+                    data = _run_pass(fallback_image, binary, lang, psm)
                     attempts.append((_ocr_quality(data, lang, psm), data, lang))
                 except pytesseract.TesseractError:
                     continue
