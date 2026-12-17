@@ -397,8 +397,10 @@ class MainWindow(QMainWindow):
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
                 mapping = "Ambiguous label" if item.get("ambiguous") else "Review"
+                target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
+                                  if item.get("target_cell") else "")
                 values = [item["field"], item["value"], str(item["page"]),
-                          item["source"], item.get("target_cell", ""), mapping]
+                          item["source"], target_display, mapping]
                 for col, value in enumerate(values):
                     self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
                 decision = QComboBox()
@@ -451,8 +453,8 @@ class MainWindow(QMainWindow):
                 return
             value_item = self.candidate_table.item(row, 1)
             corrected_value = value_item.text() if value_item else candidate.get("value")
-            updates.append({"sheet": "Data", "cell": target_cell,
-                            "decision": decision, "value": corrected_value})
+            updates.append({"sheet": candidate.get("target_sheet") or "Data",
+                            "cell": target_cell, "decision": decision, "value": corrected_value})
         if not updates:
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
