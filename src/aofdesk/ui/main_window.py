@@ -423,7 +423,7 @@ class MainWindow(QMainWindow):
         else:
             self.approval_status.setText(
                 str(len(selected)) + " proposed change(s). Keep means no change; Clear is explicit. "
-                "Updates are written to Data; linked form sheets recalculate from Data. "
+                "Updates are written to the Data master sheet. Choose form sheets separately for preview / export. "
                 "The source workbook is never overwritten.")
 
     def _forms_page(self):
