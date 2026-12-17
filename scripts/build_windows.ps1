@@ -61,6 +61,7 @@ $PyInstallerArgs = @(
     "--exclude-module", "IPython",
     "--exclude-module", "pytest",
     "--exclude-module", "ruff",
+    "--hidden-import", "win32com.client",
     "src/aofdesk/__main__.py"
 )
 python -m PyInstaller @PyInstallerArgs
