@@ -160,7 +160,7 @@ AOF Desk saves the final workbook from the isolated working copy. Existing formu
 4. Review the selected sheets.
 5. Export the selected sheets to one PDF or print them.
 
-The Excel output workbook preserves existing worksheet print settings as far as openpyxl allows. The current built-in PDF/print renderer reconstructs worksheet cells as a document; it is **not a full Microsoft Excel rendering engine**. Complex floating objects, exact page breaks, some headers/footers, and pixel-perfect pagination may differ. For a bank form that must be visually identical, open the saved reviewed workbook in Microsoft Excel and print using its original print settings. Do not treat the built-in PDF as pixel-perfect until it has been compared against the real template.
+The Excel output workbook preserves existing worksheet print settings as far as openpyxl allows. **PDF export first uses Microsoft Excel's native print engine** (Excel must be installed on the Windows PC). It exports only the selected worksheets and respects their original print areas, page setup, page breaks, headers/footers and floating objects as Excel renders them. If native Excel automation is unavailable, AOF Desk asks before creating an explicitly labelled approximate PDF reconstructed from cells. Do not submit an approximate PDF as a pixel-perfect copy. The built-in preview is still an HTML-based visual guide, not an exact Excel rendering.
 
 If PDF export fails after the Excel workbook is saved, keep the saved workbook and retry export from that workbook. Do not repeat extraction unnecessarily.
 
