@@ -16,7 +16,11 @@ A successful CI build proves packaging and automated tests pass, not full produc
 - Test searchable PDFs, image-only scans, rotated pages, and mixed Urdu/English pages.
 - Test the actual workbook and representative forms without committing customer data.
 - Verify broken embedded Urdu fonts are routed through OCR while native English text remains preferred.
+- Verify every labelled destination on the Data sheet is listed, including blank value cells and all adjacent label/value blocks.
+- Verify `PDF_Extractor` contributes aliases / value types only and cannot replace Data as the field list.
 - Verify exact labels mid-line, different aliases, Urdu labels, repeated labels, and two fields sharing one label.
+- Verify the PDF matching profile remains selected after re-running extraction and does not control output form selection.
+- Verify output form selection is independent, and Excel recalculates linked form formulas after Data changes.
 - Verify conflicting account/CIF/CNIC blocks updates.
 - Verify each field can be Update, Keep, or Clear and blank OCR never clears a cell.
 - Correct a candidate manually and confirm the corrected value is what gets saved.
