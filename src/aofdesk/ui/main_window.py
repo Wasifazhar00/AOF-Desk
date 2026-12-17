@@ -226,6 +226,9 @@ class MainWindow(QMainWindow):
         buttons.addWidget(mark_update)
         buttons.addWidget(mark_keep)
         buttons.addWidget(mark_clear)
+        forms_button = QPushButton("Choose output forms")
+        forms_button.clicked.connect(lambda: self.nav.setCurrentRow(3))
+        buttons.addWidget(forms_button)
         approval_button = QPushButton("Continue to approval")
         approval_button.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
         buttons.addWidget(approval_button)
@@ -458,8 +461,12 @@ class MainWindow(QMainWindow):
             "Choose which workbook forms to preview, print or export. Data is the single master destination; "
             "formulas and linked cells on each selected sheet read from Data. This selection does not change when extraction is re-run."
         ))
+        self.forms_summary = QLabel("No output forms selected yet.")
+        self.forms_summary.setObjectName("muted")
+        box.addWidget(self.forms_summary)
         self.forms_list = QListWidget()
         self.forms_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.forms_list.itemChanged.connect(self.update_forms_summary)
         box.addWidget(self.forms_list, 1)
         row = QHBoxLayout()
         all_btn = QPushButton("Select all")
@@ -506,10 +513,23 @@ class MainWindow(QMainWindow):
         return [self.forms_list.item(i).text() for i in range(self.forms_list.count())
                 if self.forms_list.item(i).checkState() == Qt.CheckState.Checked]
 
+    def update_forms_summary(self, *_):
+        if not hasattr(self, "forms_summary"):
+            return
+        selected = self.selected_form_names()
+        preview = ", ".join(selected[:5])
+        if len(selected) > 5:
+            preview += f", and {len(selected) - 5} more"
+        self.forms_summary.setText(
+            f"{len(selected)} output form sheet(s) selected: {preview or 'none'}. "
+            "This selection is separate from PDF matching and is retained when extraction is re-run."
+        )
+
     def set_form_checks(self, checked):
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
         for i in range(self.forms_list.count()):
             self.forms_list.item(i).setCheckState(state)
+        self.update_forms_summary()
 
     def refresh_preview(self):
         source = self.active_workbook_path()
