@@ -150,7 +150,11 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     prepared = []
     for item in schema:
         label = item["pdf_label"]
-        aliases = list(catalog.get(label, [label]))
+        aliases = list(catalog.get(label, catalog.get(item["field"], [label])))
+        if label not in aliases:
+            aliases.insert(0, label)
+        if item["field"] not in aliases:
+            aliases.append(item["field"])
         matching_rules = []
         target_sheet_name = item.get("target_sheet") or "Data"
         if learning_store:
@@ -237,23 +241,70 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                  if rule.get("target_sheet")), "Data")
             learned_field = next((rule.get("field") for rule in matching_rules
                                   if rule.get("field")), item["field"])
+            value = found["value"]
+            field_key = re.sub(r"[^a-z]", "", str(item.get("field", "")).casefold())
+            # A single printed Branch line contains both the branch code and name.
+            # Split it for the two distinct Data destinations instead of flagging
+            # the shared label as an ambiguous mapping.
+            if field_key == "branchcode":
+                branch_match = re.search(r"\b(\d{3,})\s*[-–:]\s*(.+)$", value)
+                if branch_match:
+                    value = branch_match.group(1)
+            elif field_key == "branchname":
+                branch_match = re.search(r"\b\d{3,}\s*[-–:]\s*(.+)$", value)
+                if branch_match:
+                    value = branch_match.group(1).strip()
             results.append({
-                "field": learned_field, "value": found["value"],
+                "field": learned_field, "value": value,
                 "page": found["page"], "source": found["source"],
                 "source_label": found["source_label"],
                 "source_line": found.get("source_line", ""),
                 "target_cell": target_cell, "target_sheet": target_sheet,
                 "extractor_row": item.get("extractor_row"),
                 "confidence": found["confidence"], "needs_review": True,
-                "ambiguous": sum(
-                    1 for other, other_aliases, _ in prepared
-                    if set(a.casefold() for a in aliases) &
-                       set(a.casefold() for a in other_aliases)
-                ) > 1,
+                "ambiguous": (
+                    field_key not in ("branchname", "branchcode")
+                    and sum(
+                        1 for other, other_aliases, _ in prepared
+                        if set(a.casefold() for a in aliases) &
+                           set(a.casefold() for a in other_aliases)
+                    ) > 1
+                ),
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": is_suspicious_value(found["value"]),
                 "requires_english": contains_urdu(found["value"]),
             })
+
+    # Keep every Data-sheet destination visible in review, including fields
+    # whose labels are absent from this particular PDF. This makes it clear
+    # what was searched and prevents a one-match result from hiding the rest.
+    found_targets = {
+        (str(item.get("target_sheet") or "Data"), str(item.get("target_cell") or "").upper())
+        for item in results if item.get("target_cell") and not item.get("not_found")
+    }
+    for item in schema:
+        target = str(item.get("target_cell") or "").upper()
+        sheet = str(item.get("target_sheet") or "Data")
+        if not target or (sheet, target) in found_targets:
+            continue
+        results.append({
+            "field": item.get("field", target),
+            "value": "",
+            "page": "—",
+            "source": "Not found in PDF",
+            "source_label": item.get("pdf_label", item.get("field", "")),
+            "source_line": "",
+            "target_cell": item.get("target_cell"),
+            "target_sheet": sheet,
+            "extractor_row": item.get("extractor_row"),
+            "confidence": None,
+            "needs_review": True,
+            "ambiguous": False,
+            "value_type": item.get("value_type", "Text"),
+            "suspicious_value": False,
+            "requires_english": False,
+            "not_found": True,
+        })
 
     # User-taught standalone rules can add a field missing from PDF_Extractor.
     if learning_store:
