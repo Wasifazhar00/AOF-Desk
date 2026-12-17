@@ -115,3 +115,73 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
         "engine": f"Tesseract {selected_language} (multi-pass offline OCR)",
         "low_confidence_words": sum(1 for score in scores if score < 55),
     }
+
+
+def ocr_pdf_region_data(path: str | Path, page_index: int,
+                        normalized_rect: tuple[float, float, float, float],
+                        languages: str = "eng+urd") -> dict:
+    """OCR only a user-selected normalized page rectangle, fully offline."""
+    binary = bundled_tesseract()
+    if binary is None:
+        raise RuntimeError("The bundled OCR engine is missing. Reinstall AOF Desk.")
+    x0, y0, x1, y1 = (min(1.0, max(0.0, float(value))) for value in normalized_rect)
+    if x1 <= x0 or y1 <= y0:
+        raise ValueError("The selected PDF region is empty.")
+    with fitz.open(path) as doc:
+        if page_index < 0 or page_index >= len(doc):
+            raise IndexError("PDF page index is out of range.")
+        page = doc[page_index]
+        bounds = page.rect
+        clip = fitz.Rect(bounds.x0 + x0 * bounds.width,
+                         bounds.y0 + y0 * bounds.height,
+                         bounds.x0 + x1 * bounds.width,
+                         bounds.y0 + y1 * bounds.height)
+        pix = page.get_pixmap(matrix=fitz.Matrix(360 / 72, 360 / 72),
+                              clip=clip, alpha=False)
+        image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+
+    gray = ImageOps.grayscale(image)
+    enhanced = ImageEnhance.Contrast(gray).enhance(1.8).filter(ImageFilter.SHARPEN)
+    variants = [enhanced, ImageOps.autocontrast(enhanced)]
+    language_passes = []
+    for lang in (languages or "eng+urd", "eng+urd", "eng", "urd"):
+        if lang not in language_passes:
+            language_passes.append(lang)
+    attempts = []
+    for variant in variants:
+        for lang in language_passes:
+            for psm in (6, 11):
+                try:
+                    data = _run_pass(variant, binary, lang, psm)
+                    attempts.append((_ocr_quality(data, lang, psm), data, lang))
+                except pytesseract.TesseractError:
+                    continue
+    if not attempts:
+        raise RuntimeError(
+            "OCR could not read the selected area. Try a larger, sharper selection or another page."
+        )
+    attempts.sort(key=lambda item: item[0], reverse=True)
+    _, data, selected_language = attempts[0]
+    words, scores = [], []
+    lines: dict[tuple, list[str]] = {}
+    for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"])):
+        word = str(raw_word).strip()
+        try:
+            score = float(raw_conf)
+        except (TypeError, ValueError):
+            continue
+        if word and score >= 0:
+            words.append(word)
+            scores.append(score)
+            key = (data["page_num"][index], data["block_num"][index],
+                   data["par_num"][index], data["line_num"][index])
+            lines.setdefault(key, []).append(word)
+    return {
+        "text": "\\n".join(" ".join(items) for items in lines.values()),
+        "mean_word_confidence": round(sum(scores) / len(scores), 1) if scores else 0.0,
+        "word_count": len(words),
+        "engine": f"Tesseract {selected_language} (selected-region OCR)",
+        "low_confidence_words": sum(1 for score in scores if score < 55),
+        "page_index": page_index,
+        "normalized_rect": [x0, y0, x1, y1],
+    }
