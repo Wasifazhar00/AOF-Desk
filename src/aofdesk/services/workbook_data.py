@@ -124,7 +124,10 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
     wb = load_workbook(path, read_only=False, data_only=False)
     try:
         if "Data" not in wb.sheetnames:
-            return []
+            raise ValueError(
+                "This workbook has no Data sheet. AOF Desk requires the Data master sheet; "
+                "PDF_Extractor cannot be used as a substitute field list."
+            )
         ws = wb["Data"]
         configured_by_target = {
             str(item.get("target_cell", "")).strip().upper(): item
