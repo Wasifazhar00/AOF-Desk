@@ -18,3 +18,21 @@ def test_selected_sheet_render_includes_values_and_basic_formatting(tmp_path):
     assert "Sample Person" in html
     assert "Private helper" not in html
     assert "font-weight:bold" in html
+
+
+def test_render_respects_print_area_and_merged_cells(tmp_path):
+    path = tmp_path / "print-area.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Form"
+    ws["A1"] = "Merged heading"
+    ws.merge_cells("A1:B1")
+    ws["A2"] = "Inside print area"
+    ws["A8"] = "Outside print area"
+    ws.print_area = "A1:B3"
+    wb.save(path)
+
+    html = workbook_sheets_html(path, ["Form"])
+    assert 'colspan="2"' in html
+    assert "Inside print area" in html
+    assert "Outside print area" not in html
