@@ -169,7 +169,8 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             )
             if ((len(populated) >= 2 and styled >= 2 and style_ratio >= 0.55
                  and different_ratio >= 0.55)
-                or (len(populated) >= 2 and pair_ratio >= 0.75 and label_like >= 2)):
+                or (len(populated) >= 2 and pair_ratio >= 0.75 and label_like >= 2)
+                or (len(populated) == 1 and pair_ratio >= 1.0 and label_like >= 1)):
                 candidate_columns.add(col)
 
         label_columns = sorted(
