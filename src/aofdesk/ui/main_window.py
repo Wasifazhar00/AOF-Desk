@@ -322,7 +322,7 @@ class MainWindow(QMainWindow):
                                     f"No Data-sheet target cell is defined for {candidate['field']}.")
                 return
             updates.append({"sheet": "Data", "cell": target_cell,
-                            "decision": decision, "value": candidate.get("value")})
+                            "decision": decision, "value": (self.candidate_table.item(row, 1).text()\n                                                               if self.candidate_table.item(row, 1) else candidate.get("value"))})
         if not updates:
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
