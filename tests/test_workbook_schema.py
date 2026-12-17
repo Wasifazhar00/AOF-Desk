@@ -114,6 +114,7 @@ def test_mojibake_values_are_flagged_but_normal_values_are_not():
 
 def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
     from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
     from aofdesk.services.workbook_data import read_data_extraction_schema
 
     path = tmp_path / "multi-block-data.xlsx"
@@ -123,25 +124,29 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
     # The same row contains three separate label/value blocks.
     for label_cell, value_cell, label, value in [
         ("D5", "E5", "Account Number", "12345"),
+        ("D6", "E6", "Customer Name", "Alice"),
         ("G5", "H5", "Branch Name", "Main"),
-        ("J5", "K5", "Remitter Name", "Alice"),
+        ("G6", "H6", "Branch Code", "001"),
+        ("J5", "K5", "Remitter Name", "Bob"),
+        ("J6", "K6", "Remitter CNIC", "12345"),
     ]:
         ws[label_cell] = label
         ws[value_cell] = value
-        ws[label_cell].fill = __import__("openpyxl").styles.PatternFill(
-            fill_type="solid", fgColor="FFC6EFCE")
-    ws["G6"] = "ADDITIONAL AOF / KYC DETAILS"
-    ws["K6"] = "Not a field label"
+        ws[label_cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    ws["G4"] = "ADDITIONAL AOF / KYC DETAILS"
+    ws["J4"] = "E REMITTANCE ANNEXURE 10"
     wb.save(path)
     wb.close()
 
     schema = read_data_extraction_schema(path, [{"target_cell": "E5"}])
     mappings = {(item["field"], item["target_cell"]) for item in schema}
     assert ("Branch Name", "H5") in mappings
+    assert ("Branch Code", "H6") in mappings
     assert ("Remitter Name", "K5") in mappings
+    assert ("Remitter CNIC", "K6") in mappings
     assert ("Account Number", "E5") not in mappings
     assert not any("ADDITIONAL" in item["field"] for item in schema)
-    assert not any(item["field"] == "Not a field label" for item in schema)
+    assert not any("ANNEXURE" in item["field"] for item in schema)
 
 
 def test_data_fallback_keeps_repeated_labels_for_different_targets(tmp_path):
