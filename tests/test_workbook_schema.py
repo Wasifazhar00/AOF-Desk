@@ -72,3 +72,23 @@ def test_type_hints_preserve_identifiers_and_apply_uppercase():
     assert normalize_candidate_value("000123", "Number") == 123
     assert normalize_candidate_value("ab-123", "CNIC") == "ab-123"
     assert normalize_candidate_value("sample name", "Upper") == "SAMPLE NAME"
+
+
+def test_exact_label_can_appear_midway_through_a_two_column_pdf_line():
+    pages = [ExtractedPage(1, "Customer Type INDIVIDUAL CIF No 25987018", False, 6)]
+    schema = [{"field": "CIF Number", "target_cell": "H8", "pdf_label": "CIF No",
+               "match_mode": "Exact", "occurrence": 1}]
+    result = extract_from_workbook_schema(pages, schema)
+    assert result[0]["value"] == "25987018"
+
+
+def test_native_text_is_preferred_and_ocr_is_used_as_fallback():
+    page = ExtractedPage(1, "Account Number: 12345", False, 3,
+                         ocr_confidence=82.0, ocr_text="Account Number: 1234S")
+    schema = [{"field": "Account Number", "target_cell": "E6",
+               "pdf_label": "Account Number", "match_mode": "Exact",
+               "occurrence": 1}]
+    result = extract_from_workbook_schema([page], schema)
+    assert result[0]["value"] == "12345"
+    assert result[0]["source"] == "Native PDF text"
+    assert result[0]["confidence"] is None
