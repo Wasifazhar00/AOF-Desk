@@ -1,0 +1,33 @@
+name: Windows 11 x64 build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'pyproject.toml'
+      - '.github/workflows/windows-build.yml'
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run tests
+        run: pytest
+      - name: Build standalone executable
+        run: pyinstaller --noconfirm --clean --windowed --name AOF-Desk --collect-all PySide6 --collect-all fitz --collect-all openpyxl src/aofdesk/__main__.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AOF-Desk-Windows-x64
+          path: dist/AOF-Desk/
+          if-no-files-found: error
