@@ -867,6 +867,7 @@ class MainWindow(QMainWindow):
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
             printer.setOutputFileName(path)
             document.print(printer)
+            self._workflow_complete("Approximate PDF exported", "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.")
             self.status.setText("Approximate PDF export completed")
             QMessageBox.warning(
                 self, "Approximate PDF exported",
