@@ -114,3 +114,5 @@ Final UI hardening — 17 December 2026
 Final UI validation target — 17 December 2026
 - Final interaction polish: warning and error states are visually distinct, the final navigation button is labelled End of steps, and all workflow actions have explicit success/recovery states.
 - Validate the exact final branch head including all UI, OCR progress, test and documentation changes.
+
+- Final navigation edge-case: hidden Advanced-only pages no longer leave active Back/Continue controls in Beginner mode.
