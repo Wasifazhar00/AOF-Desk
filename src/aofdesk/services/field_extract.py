@@ -114,7 +114,7 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
             lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
             for index, line in enumerate(lines):
                 for field, aliases in patterns.items():
-                    match = next((re.search(rf"^\s*(?:{pattern})\s*[:：-]?\s*(.*?)\s*$",
+                    match = next((re.search(rf"^\s*({pattern})\s*[:：-]?\s*(.*?)\s*$",
                                             line, re.IGNORECASE) for pattern in aliases
                                   if re.search(rf"^\s*(?:{pattern})\b", line, re.IGNORECASE)), None)
                     if not match:
