@@ -36,3 +36,28 @@ def test_render_respects_print_area_and_merged_cells(tmp_path):
     assert 'colspan="2"' in html
     assert "Inside print area" in html
     assert "Outside print area" not in html
+
+
+def test_urdu_script_in_formula_output_is_suppressed_but_static_label_remains(tmp_path, monkeypatch):
+    from aofdesk.services import workbook_render
+
+    path = tmp_path / "language.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Form"
+    ws["A1"] = "اردو لیبل / English Label"
+    ws["B1"] = "=Data!B2"
+    wb.save(path)
+
+    original_load = workbook_render.load_workbook
+
+    def fake_load(filename, data_only=False, **kwargs):
+        book = original_load(filename, data_only=data_only, **kwargs)
+        if data_only:
+            book["Form"]["B1"] = "محمد علی"
+        return book
+
+    monkeypatch.setattr(workbook_render, "load_workbook", fake_load)
+    html = workbook_render.workbook_sheets_html(path, ["Form"])
+    assert "اردو لیبل / English Label" in html
+    assert "محمد علی" not in html
