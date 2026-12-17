@@ -28,18 +28,39 @@ def compare_identity(master: dict, incoming: dict) -> dict:
 
 
 def candidates_to_identity(candidates: list[dict]) -> dict:
-    """Extract only strong identity fields from candidate rows for conflict checking."""
+    """Read identity candidates by both their Data label and authoritative target cell."""
     identity = {}
-    mapping = {
-        "account_number": ("Account Number", "Account Number (AOF)", "Account No", "A/C Number"),
+    field_mapping = {
+        "account_number": ("Account Number", "Account Number (AOF)", "Account No",
+                          "A/C Number", "Account number"),
         "cif": ("CIF Number", "CIF No", "CIF", "Customer ID"),
         "cnic": ("CNIC Number", "Identity No", "CNIC", "National Identity Number"),
-        "name": ("Account Holder Name (CNIC)", "Account Holder Name", "Title (Account Title)",
-                 "Account Title", "Customer Name", "Name as per CNIC"),
+        "name": ("Account Holder Name (CNIC)", "Account Holder Name",
+                 "Title (Account Title)", "Account Title", "Customer Name",
+                 "Name as per CNIC", "Account holder name"),
     }
-    for key, names in mapping.items():
+    target_mapping = {
+        "E6": "account_number",
+        "H8": "cif",
+        "E13": "cnic",
+        "E7": "name",
+    }
+    # Prefer exact Data destinations: field labels can be edited or differ
+    # between workbook versions, but the target cell remains authoritative.
+    for item in candidates:
+        if not item.get("value") or item.get("not_found"):
+            continue
+        if str(item.get("target_sheet") or "Data").casefold() != "data":
+            continue
+        key = target_mapping.get(str(item.get("target_cell") or "").strip().upper())
+        if key and key not in identity:
+            identity[key] = item["value"]
+    for key, names in field_mapping.items():
+        if key in identity:
+            continue
         match = next((item for item in candidates
-                      if item.get("field") in names and item.get("value")), None)
+                      if not item.get("not_found")
+                      and item.get("field") in names and item.get("value")), None)
         if match:
             identity[key] = match["value"]
     return identity
