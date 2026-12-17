@@ -116,3 +116,11 @@ Final UI validation target — 17 December 2026
 - Validate the exact final branch head including all UI, OCR progress, test and documentation changes.
 
 - Final navigation edge-case: hidden Advanced-only pages no longer leave active Back/Continue controls in Beginner mode.
+
+
+Selected-form field discovery — 17 December 2026
+- Added a dedicated form-sheet field discovery action. Operators can select the exact output worksheets required for a customer and scan those sheets for direct formulas referencing the Data master sheet.
+- The report lists discovered Data fields, their destination cells, PDF label hints, formula count, and unmatched Data references.
+- Data remains the authoritative extraction schema. All Data fields remain available for review so indirect formulas, named ranges, VBA, and manual dependencies are not silently omitted. When no direct links are found, the app explicitly falls back to showing the complete Data field list.
+- Added regression tests for direct and absolute cell references, Data ranges, unmatched targets, no-link fallback, and empty sheet selection.
+- Run the full Windows validation against this exact commit: tests, Ruff lint, bundled English/Urdu OCR smoke test, installer and portable packaging. Publish no release artifacts unless every stage succeeds.
