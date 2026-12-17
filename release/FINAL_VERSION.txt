@@ -21,3 +21,5 @@ Final review completion: form-specific learning overrides global rules; Data-she
 Final learning precedence test correction included in the release source.
 
 Simple extractor label/value grouping is verified; learned rules persist only the field label, not the customer's extracted value.
+
+Final release run isolation enabled to avoid stale queued builds blocking the latest source.
