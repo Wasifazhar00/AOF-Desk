@@ -1,31 +1,29 @@
-# OCR engine evaluation
+# OCR engine evaluation and selected offline stack
 
-AOF Desk currently bundles Tesseract with English and Urdu language data as its
-small, CPU-only offline baseline. Native PDF text extraction remains the first
-choice because it avoids OCR errors on digitally generated PDFs.
+## Selected core OCR: Tesseract 5 + official Urdu/English traineddata
 
-Potential optional engines reviewed:
-- PaddleOCR: Apache-2.0 toolkit with text detection, recognition, and document
-  structure features. It may improve difficult layouts, but its runtime and model
-  downloads make a self-contained Windows build substantially larger.
-- RapidOCR: Apache-2.0 ONNX-based option suitable for a lighter CPU fallback.
-  Model/language support must be validated for Urdu before it is selected.
-- EasyOCR: Apache-2.0, broad language coverage, but PyTorch packaging can make
-  the Windows distribution large.
-- docTR: Apache-2.0 document OCR with detection and recognition; heavier runtime.
+- Bundle Tesseract with `eng` and `urd` language models. Use the `tessdata_best` LSTM models for the default accuracy-first profile; retain a smaller `tessdata_fast` profile only if real AOF form benchmarks show an acceptable accuracy trade-off.
+- Keep native PDF text extraction first. OCR only scanned pages, broken embedded-font pages, or operator-selected page regions. Preserve both native and OCR evidence rather than replacing one with the other.
+- Run OCR on selected crops as well as full pages. Use preprocessing variants and confidence only as review signals; confidence is not a guarantee of correctness.
+- Urdu Nastaliq and degraded scans remain difficult. AOF Desk must expose manual selection/correction and must never silently commit uncertain OCR output.
 
-The initial production strategy is therefore native PDF text -> bundled Tesseract
-(eng+urd) with page rendering and preprocessing -> manual correction. The provider
-interface can add an optional engine after a repeatable Urdu/English benchmark on
-representative local forms. No external OCR service is called; banking documents
-stay on the user's computer.
+## Open-source projects reviewed
 
-References:
-- https://github.com/tesseract-ocr/tesseract
-- https://github.com/PaddlePaddle/PaddleOCR
-- https://github.com/RapidAI/RapidOCR
-- https://github.com/JaidedAI/EasyOCR
-- https://github.com/mindee/doctr
+- Tesseract OCR: https://github.com/tesseract-ocr/tesseract — Apache-2.0 engine, CPU-friendly, deployable offline. Official language repositories include `tessdata_best` and `tessdata`; `urd.traineddata` is available. `tessdata_best` is the accuracy-first LSTM model collection.
+- PyMuPDF: https://github.com/pymupdf/PyMuPDF — native PDF text, page rendering, word boxes, crop/clip support, and OCR integration. Its published ExtractBench comparison reports RapidOCR ahead overall, but this is not an Urdu-specific banking-form benchmark.
+- RapidOCR: https://github.com/RapidAI/RapidOCR — Apache-2.0 and ONNX-based, fast CPU/offline deployment; its default documented models focus on Chinese and English. Urdu support must be verified before it can replace Tesseract for Urdu.
+- EasyOCR: https://github.com/JaidedAI/EasyOCR — Apache-2.0 and Urdu is listed among supported languages; CPU mode exists, but PyTorch/model packaging is comparatively heavy for a lightweight USB distribution.
+- UrduLens: https://github.com/abdullahbinmasood702/urdulens — useful public Urdu OCR benchmark project. Its published comparison reports better character error rate for EasyOCR than Tesseract on its synthetic 350-line test set, while also documenting weak results for Nastaliq and degraded scans. These synthetic results are a warning, not proof of performance on AOF PDFs.
+- OCRmyPDF: https://github.com/ocrmypdf/OCRmyPDF — useful open-source OCR/PDF text-layer workflow, but it adds packaging components that are not needed for AOF Desk's interactive field-level extraction.
 
-OCR comparisons are workload-dependent. Published aggregate benchmarks are not a
-substitute for testing the user's exact Urdu font encodings, scans, and form layouts.
+## Why EasyOCR and RapidOCR are not in the core bundle
+
+EasyOCR has Urdu language support but adds PyTorch and model-weight overhead that conflicts with the lightweight portable requirement. RapidOCR is attractive for speed and CPU deployment, but Urdu recognition support is not established by its default model documentation. Neither should be bundled as a required engine until it passes a representative Urdu/English AOF benchmark and its full offline model/runtime size is measured.
+
+## Current implementation direction
+
+Native PDF text -> page quality/garbling check -> Tesseract `eng+urd` OCR only where needed -> operator-selected crop OCR when automatic matching misses a field -> review and explicit approval. Keep OCR assets local; no external OCR endpoint, cloud processing, AI mode, or update checker.
+
+## Required validation before release
+
+Benchmark clean digital PDFs, scanned PDFs, low-resolution scans, Urdu Naskh, Urdu Nastaliq, mixed Urdu/English pages, handwritten entries, numerals, punctuation, and common banking symbols. Measure field-level exact match and false assignment rates, not only character accuracy. Keep difficult samples synthetic or redacted; never commit customer records to the repository.
