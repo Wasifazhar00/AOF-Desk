@@ -118,6 +118,11 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     """Use the user's editable PDF_Extractor and Labels sheets as extraction metadata."""
     catalog = label_catalog or {}
     all_labels = [alias for aliases in catalog.values() for alias in aliases]
+    section_headings = {"account opening form", "customer information", "account information",
+                        "account holder declaration", "specimen signature card",
+                        "fatca information section", "common reporting section"}
+    known_field_labels = [label for label in all_labels
+                          if label.casefold().strip() not in section_headings]
     prepared = []
     for item in schema:
         label = item["pdf_label"]
@@ -146,7 +151,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
                 for index, line in enumerate(lines):
                     for alias in aliases:
-                        matched = _find_label(line, alias, mode, all_labels)
+                        matched = _find_label(line, alias, mode, known_field_labels)
                         if not matched:
                             continue
                         value = _value_after_label(line, matched.end(), all_labels)
@@ -214,7 +219,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 for text, source, confidence in _page_sources(page):
                     lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
                     for index, line in enumerate(lines):
-                        match = _find_label(line, alias, "exact", all_labels)
+                        match = _find_label(line, alias, "exact", known_field_labels)
                         if not match:
                             continue
                         value = _value_after_label(line, match.end(), all_labels)
