@@ -17,7 +17,9 @@ if ($LASTEXITCODE -ne 0) { throw "Tesseract installation failed." }
 $Tess = "C:\Program Files\Tesseract-OCR"
 if (!(Test-Path "$Tess\tesseract.exe")) { throw "Tesseract installation not found." }
 
-python -m PyInstaller --noconfirm --clean --windowed --name AOF-Desk --collect-all PySide6 --collect-all fitz --collect-all openpyxl src/aofdesk/__main__.py
+# Let PyInstaller's PySide6/PyMuPDF hooks collect only imported modules and required Qt plugins.
+# Broad --collect-all flags copied unused Qt modules, PDF helpers, and package data into the portable bundle.
+python -m PyInstaller --noconfirm --clean --windowed --name AOF-Desk src/aofdesk/__main__.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller packaging failed." }
 
 $Bundle = "dist\AOF-Desk\tesseract"
