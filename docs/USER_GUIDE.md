@@ -1,0 +1,201 @@
+# AOF Desk — Complete User Guide
+
+This guide describes the current AOF Desk workflow. It is written for operators who do not need programming knowledge. The visual Beginner/Advanced modes and interactive first-run tour are planned as a separate UI improvement stage; this document does not imply that those controls already exist.
+
+## 1. What AOF Desk does
+
+AOF Desk reads a completed customer PDF, finds the fields defined by the Excel workbook's **Data** sheet, and prepares values for review. It can read native PDF text and run bundled English/Urdu OCR locally. You decide what is written.
+
+- The PDF is the source of the current customer's values.
+- The Excel Data sheet defines required fields and destination cells.
+- Existing customer values in Excel may belong to someone else. They are not used to block extraction.
+- AOF Desk never writes to the selected source workbook or source PDF.
+- It creates an isolated working copy, then saves the reviewed workbook as another new file.
+- No AI mode, cloud OCR, telemetry, or automatic update checker is included.
+
+## 2. Before starting
+
+1. Copy the complete AOF Desk portable folder to a writable local folder or USB drive. Keep all companion files and the `tesseract` folder together.
+2. Start `AOF-Desk.exe`. Do not launch it from inside a ZIP archive.
+3. Keep enough free disk space for a working workbook, a safety backup, and the final output.
+4. Close the Excel workbook in Microsoft Excel before selecting it in AOF Desk. This avoids file-lock and stale-save problems.
+5. Keep the original PDF and workbook in a safe location. AOF Desk does not need to upload either file.
+
+## 3. Select the Excel workbook
+
+1. Choose **Select Excel workbook**.
+2. Select an `.xlsx` or `.xlsm` workbook.
+3. AOF Desk creates a timestamped backup of the selected workbook.
+4. It creates a separate working copy and uses that copy for all app-owned review work.
+5. Check the workbook structure list. Existing form sheets are listed separately from helper sheets.
+
+The original workbook is read-only to AOF Desk. The app-owned `AOF_Extraction` sheet is created in the working copy only.
+
+### If the workbook has no Data sheet
+
+AOF Desk creates a clearly marked blank Data sheet in the working copy. It does not guess the required field list from PDF_Extractor or from the form sheets.
+
+Add the required English field labels immediately to the left of their destination value cells in the supported blocks:
+
+- D label / E value
+- G label / H value
+- J label / K value
+
+Save the working copy in Excel, return to AOF Desk, and run extraction again. Do not change the original source workbook if you want it to remain untouched.
+
+### What other sheets do
+
+- **Data:** required fields and destination cells; authoritative.
+- **PDF_Extractor / Labels:** alternate printed PDF labels and value-type hints only.
+- **Urdu_Map:** optional character normalization for custom embedded Urdu glyphs.
+- **AOF_Extraction:** app-owned extraction review and correction sheet in the working copy.
+- **Form sheets:** existing templates linked to Data; AOF Desk does not create replacement versions of these sheets.
+
+If a sheet named `AOF_Extraction` already exists but has a different layout, AOF Desk refuses to overwrite it. Rename the unrelated sheet in the working copy, then select the source workbook again to create a clean app-owned review sheet.
+
+## 4. Select the filled PDF
+
+1. Choose **Choose filled PDF**.
+2. Select the completed customer PDF.
+3. AOF Desk reads embedded PDF text first.
+4. Pages that are scanned, empty, or have broken embedded fonts are sent to bundled Tesseract OCR using English and Urdu models.
+5. Wait for extraction to finish. The summary shows the number of pages, matched fields, OCR pages, and any OCR warnings.
+
+All PDF processing is local. OCR confidence is a review signal, not a guarantee that a value is correct.
+
+## 5. Choose the PDF label profile
+
+The PDF label profile helps AOF Desk select form-specific aliases and learning rules. It does not select which Excel form sheets will be exported.
+
+- **Auto-detect:** use when the PDF clearly identifies its form.
+- **Specific profile:** choose the matching form if auto-detection is uncertain or if a reusable mapping is form-specific.
+- Keep the same profile when rerunning extraction on the same form.
+
+Output form selection is a separate step.
+
+## 6. Review extracted fields
+
+The review table lists the English Data field, candidate value, PDF page, source, OCR confidence, target cell, mapping status, editable PDF label, and decision.
+
+Common statuses:
+
+- **Review / Needs review:** a candidate was found; verify it against the PDF.
+- **Not found:** no safe candidate was found. The field remains visible.
+- **Ambiguous:** the same label may refer to more than one Data destination. Do not approve it until you resolve the correct occurrence.
+- **Suspicious value:** OCR or embedded text contains characters that need correction.
+- **Verified sheet correction:** a value was loaded from column J of AOF_Extraction; verify it again before Update.
+
+For each row:
+
+1. Compare the candidate with the PDF.
+2. Correct the candidate value directly in the review table if required.
+3. Choose **Update** only when the value and destination are correct.
+4. Choose **Keep** to leave the working copy's existing Data value unchanged.
+5. Choose **Clear** only when you intentionally want to empty that Data cell.
+
+A blank or missing OCR result is never treated as Clear. Urdu-script values are not automatically written into the English Data sheet; enter the verified English value before choosing Update.
+
+## 7. Recover a field with PDF region selection
+
+Use this when automatic extraction misses a field or returns an unreadable value.
+
+1. Click the missing or incorrect field row in the review table.
+2. Choose **Select PDF area for selected field**.
+3. If the field was not found, the selector opens on page 1. Otherwise it starts on the candidate's page.
+4. Use the page selector to move between pages.
+5. Adjust Zoom to make the label/value readable.
+6. Drag a rectangle around the value. Select only the value where possible; avoid nearby fields.
+7. Confirm the selection. Tesseract OCR processes only that region locally.
+8. Check the recognized value and confidence in the review table.
+9. Correct the value if needed, then choose Update only after verification.
+
+If OCR returns no text, select a larger and clearer area, check the page orientation, or type the verified English value manually. A selection can be saved as a reusable region rule only after you approve it.
+
+### How region learning is reused
+
+A saved rule contains the form profile, field mapping, target cell, and normalized page-relative rectangle. It does not contain the customer's value, screenshot, or PDF text.
+
+A later PDF must match the saved profile, page number, page dimensions, and expected label evidence before AOF Desk reuses the region. If the label is not present or the layout does not match, the rule is skipped; use manual selection again rather than trusting a stale coordinate.
+
+## 8. Use the AOF_Extraction worksheet for manual corrections
+
+1. Open the **working copy** in Excel, not the original source workbook.
+2. Open the `AOF_Extraction` sheet.
+3. Find the row for the required Data destination.
+4. Enter a verified English value in column J, **Verified Correction**.
+5. Save the workbook and close it in Excel.
+6. Return to AOF Desk and choose **Load verified corrections from sheet**.
+7. Confirm each loaded value in the review table.
+8. Select Update for each value you want written to Data.
+
+Corrections are associated with the destination cell and are preserved when extraction is rerun. They are not written to Data until you explicitly approve Update and save a new workbook.
+
+## 9. Teach a reusable PDF label
+
+1. Select the field row.
+2. Edit the **PDF label** column if the printed wording is different from the Data label.
+3. Choose **Approve label learning**.
+4. Confirm the form profile, PDF label, Data field, destination cell, and temporary sample value.
+5. Approve only if the mapping is correct.
+
+The temporary sample is shown for confirmation but is not stored. The rule stores only the label-to-field mapping and scope. Rules are local and work offline.
+
+For repeated labels that belong to different fields, teach separate rules with the correct target cells. If AOF Desk cannot distinguish repeated occurrences safely, leave them unresolved or select the correct PDF region manually.
+
+## 10. Save the reviewed Excel workbook
+
+1. Finish reviewing every field.
+2. Select Update, Keep, or Clear for each row.
+3. Choose **Continue to approval** and inspect the proposed changes.
+4. Save the reviewed workbook using a new filename.
+5. Do not choose the original workbook or the AOF Desk working copy as the output path.
+
+AOF Desk saves the final workbook from the isolated working copy. Existing formulas are retained and Excel recalculation is requested when the file is opened. AOF Desk does not calculate Excel formulas itself.
+
+## 11. Select output form sheets and export
+
+1. Open **Select forms**.
+2. Tick only the form worksheets required for this customer.
+3. Open **Preview, export and print**.
+4. Review the selected sheets.
+5. Export the selected sheets to one PDF or print them.
+
+The Excel output workbook preserves existing worksheet print settings as far as openpyxl allows. The current built-in PDF/print renderer reconstructs worksheet cells as a document; it is **not a full Microsoft Excel rendering engine**. Complex floating objects, exact page breaks, some headers/footers, and pixel-perfect pagination may differ. For a bank form that must be visually identical, open the saved reviewed workbook in Microsoft Excel and print using its original print settings. Do not treat the built-in PDF as pixel-perfect until it has been compared against the real template.
+
+If PDF export fails after the Excel workbook is saved, keep the saved workbook and retry export from that workbook. Do not repeat extraction unnecessarily.
+
+## 12. Backups and moving to another PC
+
+- The original workbook receives a timestamped backup when selected.
+- The working copy is separate from the original.
+- The reviewed output is a new file.
+- The Backups and recovery screen can create and restore workbook backups.
+- Approved learning rules can be exported and imported separately. They contain mappings, not customer records.
+- In a writable portable folder, learning rules are stored in `AOF-Desk-Data/label_rules.json` beside the executable. In a read-only location, they are stored under the current Windows user's local application data.
+- To move rules to another PC, export the rules JSON, copy the complete portable app folder, then import the rules on the other PC. Do not move customer workbooks or PDFs as part of a learning backup.
+
+## 13. Common errors and what to do
+
+| Error code | Meaning | Recovery |
+|---|---|---|
+| AOF-FILE-001 | File or folder missing | Reconnect the USB drive or select the file again. |
+| AOF-FILE-002 | File access denied | Close the workbook in Excel and choose a writable folder. |
+| AOF-FILE-003 | Windows storage error | Check free disk space, drive connection, and folder permissions. |
+| AOF-XLSX-001 | Excel workbook unreadable | Open it in Excel and Save As a fresh .xlsx/.xlsm copy. |
+| AOF-OCR-001 | OCR runtime or language pack missing | Keep the complete portable folder together or re-extract the package. |
+| AOF-OCR-002 | Selected PDF region unreadable | Select a larger, clearer area or correct the value manually. |
+| AOF-DATA-001 | Data field schema not recognized | Check the Data label/value pairs in D/E, G/H, or J/K in the working copy. |
+| AOF-REVIEW-001 | Extraction review sheet unavailable | Close Excel; rename an unrelated AOF_Extraction sheet in the working copy. |
+| AOF-INPUT-001 | Invalid or incomplete input | Correct the field, target, file type, or review decision and retry. |
+| AOF-GEN-001 | Unexpected error | Retry once, keep source files and backups safe, and note the error code and workflow step. |
+
+If an error repeats, note the error code, the action you were performing, and whether the workbook was open in Excel. Do not send customer PDFs or workbooks as diagnostics.
+
+## 14. Privacy and limitations
+
+- AOF Desk does not send customer data to a cloud OCR or AI service.
+- Learning rules do not store customer values, extracted PDF text, or screenshots.
+- Do not place customer documents in the app folder or the learning-rules backup.
+- Urdu Nastaliq, faint scans, handwritten text, stamps, and unusual banking symbols may be misread. Always compare the candidate with the PDF.
+- The built-in PDF renderer is not guaranteed to reproduce complex Excel templates pixel-for-pixel.
+- The current release does not yet provide the planned interactive first-run tour, Beginner/Advanced mode switch, searchable help centre, synthetic practice mode, or a one-click redacted diagnostic export. These belong to the next usability stage and must not be assumed to exist today.
