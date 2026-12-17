@@ -28,3 +28,23 @@ def test_candidates_map_to_identity_fields():
     ])
     assert result == {"account_number": "123", "cif": "456",
                       "cnic": "789", "name": "A Person"}
+
+
+
+def test_candidates_use_data_target_cells_even_when_labels_are_custom():
+    result = candidates_to_identity([
+        {"field": "Account Number", "value": "12345", "target_sheet": "Data",
+         "target_cell": "E6"},
+        {"field": "CIF Number", "value": "67890", "target_sheet": "Data",
+         "target_cell": "H8"},
+        {"field": "CNIC", "value": "12345-1234567-1", "target_sheet": "Data",
+         "target_cell": "E13"},
+        {"field": "Account holder name", "value": "A Person", "target_sheet": "Data",
+         "target_cell": "E7"},
+    ])
+    assert result == {
+        "account_number": "12345",
+        "cif": "67890",
+        "cnic": "12345-1234567-1",
+        "name": "A Person",
+    }
