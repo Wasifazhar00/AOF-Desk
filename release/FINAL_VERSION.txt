@@ -48,3 +48,5 @@ OCR smoke-test diagnostic improvement: when bundled OCR fails all passes, retain
 Release validation batch: Windows-safe Tesseract tessdata configuration; bilingual OCR smoke test; repeated PDF label ambiguity protection; explicit region resolution; native Microsoft Excel PDF export with clearly labelled approximate fallback; regression tests and release documentation.
 
 Validation retry: corrected regression fixtures for explicit occurrence mappings and literal PDF line breaks; Excel export validation assertion corrected.
+
+Operator workflow completion batch: Beginner/Advanced mode, interactive first-run tour, searchable offline help, synthetic no-customer-data practice workflow, redacted technical diagnostics, native Excel PDF export with approximate fallback warning, and full workflow regression tests.
