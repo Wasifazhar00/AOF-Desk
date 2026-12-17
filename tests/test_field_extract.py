@@ -35,6 +35,21 @@ def test_ambiguous_account_type_keeps_general_scope():
 
 
 
+def test_readable_english_lines_survive_corrupted_urdu_native_text():
+    page = ExtractedPage(
+        1,
+        "Account Number\\nϡέΎϓϡέΎϓϡέΎϓ\\n123456789\\nCIF No\\n67890",
+        True,
+        8,
+        ocr_text="Account Number: 12345678S",
+        ocr_confidence=70.0,
+    )
+    result = extract_labeled_candidates([page])
+    account = next(item for item in result if item["field"] == "account_number")
+    assert account["value"] == "123456789"
+    assert account["source"] == "Native PDF text"
+
+
 def test_garbled_native_pdf_text_is_ignored_when_ocr_is_available():
     from aofdesk.services.field_extract import extract_labeled_candidates
 
