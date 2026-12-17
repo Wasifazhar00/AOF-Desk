@@ -71,6 +71,15 @@ def _looks_like_label(text: str, patterns: list[str]) -> bool:
     return any(re.search(rf"^\s*(?:{p})\b", text, re.IGNORECASE) for p in patterns)
 
 
+def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
+    tail = line[end:]
+    next_positions = [match.start() for alias in aliases
+                      if (match := re.search(re.escape(alias), tail, re.IGNORECASE))]
+    if next_positions:
+        tail = tail[:min(next_positions)]
+    return tail.strip(" :：-\\t")
+
+
 def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                  label_catalog: dict[str, list[str]] | None = None,
                                  learning_store: LabelLearningStore | None = None,
@@ -109,7 +118,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                         matched = re.search(rf"^\s*{escaped}\s*[:：-]?", line, re.IGNORECASE)
                     if not matched:
                         continue
-                    tail = line[matched.end():].strip(" :：-\t")
+                    tail = _value_after_label(line, matched.end(), all_labels)
                     value = tail or next((candidate for candidate in lines[index + 1:index + 4]
                                           if candidate and not _looks_like_label(candidate,
                                               [re.escape(x) for x in all_labels])), "")
