@@ -58,7 +58,7 @@ If a sheet named `AOF_Extraction` already exists but has a different layout, AOF
 1. Choose **Choose filled PDF**.
 2. Select the completed customer PDF.
 3. AOF Desk reads embedded PDF text first.
-4. Pages that are scanned, empty, or have broken embedded fonts are sent to bundled Tesseract OCR using English and Urdu models.
+4. Pages that are scanned, empty, or have broken embedded fonts are sent to bundled Tesseract OCR using English and Urdu models. AOF Desk processes at most two pages concurrently and reuses cached OCR for unchanged pages and selected regions.
 5. Wait for extraction to finish. The summary shows the number of pages, matched fields, OCR pages, and any OCR warnings.
 
 All PDF processing is local. OCR confidence is a review signal, not a guarantee that a value is correct.
@@ -109,7 +109,7 @@ Use this when automatic extraction misses a field or returns an unreadable value
 8. Check the recognized value and confidence in the review table.
 9. Correct the value if needed, then choose Update only after verification.
 
-If OCR returns no text, select a larger and clearer area, check the page orientation, or type the verified English value manually. A selection can be saved as a reusable region rule only after you approve it.
+If OCR returns no text, select a larger and clearer area, check the page orientation, or type the verified English value manually. If a cached result appears stale after replacing a PDF, close and reopen that PDF so the file-change check can invalidate the cache. A selection can be saved as a reusable region rule only after you approve it.
 
 ### How region learning is reused
 
