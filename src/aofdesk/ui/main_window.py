@@ -1205,6 +1205,10 @@ def _load_sheet_corrections(window):
                 candidate["source"] = "Verified AOF_Extraction correction"
                 candidate["not_found"] = False
                 candidate["suspicious_value"] = is_suspicious_value(corrections[target])
+                # The operator entered this value against the exact Data
+                # destination in the correction sheet, resolving label ambiguity.
+                candidate["ambiguous"] = False
+                candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
                 window.candidate_table.item(row, 1).setText(corrections[target])
                 window.candidate_table.item(row, 3).setText(candidate["source"])
                 window.candidate_table.item(row, 6).setText("Verified sheet correction")
