@@ -80,6 +80,13 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
 
     wb = load_workbook(destination, keep_vba=source.suffix.lower() == ".xlsm")
     try:
+        if "Data" not in wb.sheetnames:
+            data_ws = wb.create_sheet("Data", 0)
+            data_ws["A1"] = "AOF Desk created this blank Data sheet because the selected workbook had no Data master sheet."
+            data_ws["A2"] = "Setup required: add each required English field label immediately left of its destination value cell."
+            data_ws["A3"] = "Supported label/value pairs: D/E, G/H, and J/K. Existing form sheets are not used to invent the required field list."
+            data_ws.column_dimensions["A"].width = 110
+            data_ws.freeze_panes = "D1"
         if "AOF_Extraction" not in wb.sheetnames:
             ws = wb.create_sheet("AOF_Extraction")
             ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"])
