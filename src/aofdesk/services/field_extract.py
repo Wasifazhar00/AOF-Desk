@@ -86,8 +86,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         if learning_store:
             for rule in learning_store.rules:
                 if (rule.get("form", "*") in ("*", form)
-                        and rule.get("field") == item["field"]
-                        and rule.get("target_sheet", "") in ("", "Data")):
+                        and rule.get("field") == item["field"]):
                     aliases.append(rule.get("alias", ""))
                     matching_rules.append(rule)
         aliases = [alias for alias in aliases if alias]
