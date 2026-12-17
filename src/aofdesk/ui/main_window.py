@@ -1,12 +1,17 @@
 from pathlib import Path
-from PySide6.QtCore import Qt
+
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox,
-    QStackedWidget, QListWidget, QSplitter
+    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox
 )
-from aofdesk.services.pdf_reader import extract_pdf
+
+from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
+from aofdesk.services.ocr import ocr_pdf_page_data
+from aofdesk.services.field_extract import extract_labeled_candidates
 from aofdesk.services.workbook import inspect_workbook
+from aofdesk.services.learning import LabelLearningStore
+from aofdesk.services.backup import backup_file, list_backups, restore_backup
 
 
 STYLE = """
@@ -18,6 +23,7 @@ QPushButton:hover { background: #edf3ff; border-color: #8ba9e8; }
 QTableWidget { background: white; border: 1px solid #e0e5ee; border-radius: 10px; gridline-color: #edf0f5; }
 QHeaderView::section { background: #edf1f7; padding: 8px; border: 0; font-weight: 600; }
 QListWidget { background: white; border: 1px solid #e0e5ee; border-radius: 10px; padding: 8px; }
+QLineEdit, QComboBox { background: white; border: 1px solid #dce2ec; border-radius: 7px; padding: 8px; }
 """
 
 
@@ -28,6 +34,9 @@ class MainWindow(QMainWindow):
         self.resize(1180, 760)
         self.workbook_path = None
         self.pdf_path = None
+        self.pages = []
+        self.candidates = []
+        self.learning = LabelLearningStore()
         self.setStyleSheet(STYLE)
 
         root = QWidget()
@@ -47,19 +56,25 @@ class MainWindow(QMainWindow):
 
         split = QSplitter()
         self.nav = QListWidget()
-        self.nav.addItems(["1  Import files", "2  Extract data", "3  Review changes",
-                           "4  Select forms", "5  Preview & print"])
+        self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
+                           "4  Select forms", "5  Preview & print", "6  Teach labels",
+                           "7  Backups & restore"])
         self.nav.setFixedWidth(205)
-        self.pages = QStackedWidget()
-        self.pages.addWidget(self._import_page())
-        self.pages.addWidget(self._placeholder("Extraction", "Import a PDF to inspect its text layer. Image-only pages will use the bundled OCR engine when integrated."))
-        self.pages.addWidget(self._placeholder("Review changes", "Every field will offer Update, Keep, and Clear. Conflicting customer identifiers block bulk updates."))
-        self.pages.addWidget(self._placeholder("Select forms", "Choose the workbook sheets to include in your output."))
-        self.pages.addWidget(self._placeholder("Preview & print", "Preview selected sheets, export PDF, or print."))
-        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._import_page())
+        self.stack.addWidget(self._extract_page())
+        self.stack.addWidget(self._placeholder("Approve updates",
+            "The final approval stage must map reviewed candidates to exact Data-sheet cells. No workbook writes are enabled until that mapping and identity check are complete."))
+        self.stack.addWidget(self._placeholder("Select forms",
+            "Select one or more original workbook form sheets. Source sheets must remain unchanged."))
+        self.stack.addWidget(self._placeholder("Preview & print",
+            "Selected-sheet rendering, PDF export, and direct printing are still under implementation."))
+        self.stack.addWidget(self._learning_page())
+        self.stack.addWidget(self._backup_page())
+        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)
         split.addWidget(self.nav)
-        split.addWidget(self.pages)
+        split.addWidget(self.stack)
         layout.addWidget(split)
         self.setCentralWidget(root)
 
@@ -69,7 +84,7 @@ class MainWindow(QMainWindow):
         title = QLabel("Start with your existing files")
         title.setObjectName("brand")
         box.addWidget(title)
-        box.addWidget(QLabel("Your original files are never edited in place."))
+        box.addWidget(QLabel("Original PDFs and workbooks are never edited in place."))
         row = QHBoxLayout()
         self.xlsx_label = QLabel("No Excel workbook selected")
         xbtn = QPushButton("Choose Excel workbook")
@@ -94,6 +109,85 @@ class MainWindow(QMainWindow):
         box.addWidget(self.pdf_summary)
         return page
 
+    def _extract_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Extracted field candidates")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("These are suggestions, not verified values. Review every row. "
+                             "OCR confidence measures recognition confidence, not correctness."))
+        self.candidate_table = QTableWidget(0, 5)
+        self.candidate_table.setHorizontalHeaderLabels(
+            ["Field", "Candidate value", "PDF page", "Source", "Decision"])
+        self.candidate_table.horizontalHeader().setStretchLastSection(True)
+        box.addWidget(self.candidate_table, 1)
+        buttons = QHBoxLayout()
+        refresh = QPushButton("Re-run extraction")
+        refresh.clicked.connect(self.run_extraction)
+        buttons.addWidget(refresh)
+        buttons.addStretch()
+        box.addLayout(buttons)
+        return page
+
+    def _learning_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Teach AOF Desk your labels")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Map a new or alternate printed label to a standard field. "
+                             "Use form scope when the same wording means different things elsewhere."))
+        self.alias_input = QLineEdit()
+        self.alias_input.setPlaceholderText("Printed label, e.g. Customer's Full Name")
+        self.field_input = QLineEdit()
+        self.field_input.setPlaceholderText("Canonical field key, e.g. name")
+        self.form_input = QLineEdit()
+        self.form_input.setPlaceholderText("Form scope (optional; * means all forms)")
+        self.sheet_input = QLineEdit()
+        self.sheet_input.setPlaceholderText("Target sheet (optional)")
+        self.cell_input = QLineEdit()
+        self.cell_input.setPlaceholderText("Target cell (optional, e.g. B4)")
+        for widget in (self.alias_input, self.field_input, self.form_input,
+                       self.sheet_input, self.cell_input):
+            box.addWidget(widget)
+        row = QHBoxLayout()
+        teach = QPushButton("Save learning rule")
+        teach.clicked.connect(self.teach_label)
+        export = QPushButton("Export rules")
+        export.clicked.connect(self.export_rules)
+        imp = QPushButton("Import rules")
+        imp.clicked.connect(self.import_rules)
+        row.addWidget(teach)
+        row.addWidget(export)
+        row.addWidget(imp)
+        box.addLayout(row)
+        self.rules_summary = QLabel(f"{len(self.learning.rules)} saved local rules")
+        box.addWidget(self.rules_summary)
+        box.addStretch()
+        return page
+
+    def _backup_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Backups and recovery")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Create a timestamped copy of a workbook, or restore a previous copy. "
+                             "Restoring over an existing file first backs up the current file."))
+        row = QHBoxLayout()
+        create = QPushButton("Back up workbook")
+        create.clicked.connect(self.create_backup)
+        restore = QPushButton("Restore selected backup")
+        restore.clicked.connect(self.restore_selected_backup)
+        row.addWidget(create)
+        row.addWidget(restore)
+        box.addLayout(row)
+        self.backup_list = QListWidget()
+        box.addWidget(self.backup_list, 1)
+        self.refresh_backups()
+        return page
+
     def _placeholder(self, heading, detail):
         page = QWidget()
         box = QVBoxLayout(page)
@@ -107,7 +201,8 @@ class MainWindow(QMainWindow):
         return page
 
     def choose_workbook(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select Excel workbook", "", "Excel (*.xlsx *.xlsm)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select Excel workbook", "", "Excel (*.xlsx *.xlsm)")
         if not path:
             return
         try:
@@ -115,11 +210,14 @@ class MainWindow(QMainWindow):
             self.workbook_path = Path(path)
             self.xlsx_label.setText(self.workbook_path.name)
             self.summary.setRowCount(len(info["sheets"]))
-            for r, sheet in enumerate(info["sheets"]):
-                values = [sheet["name"], sheet["rows"], sheet["columns"], sheet["merged_ranges"]]
-                for c, value in enumerate(values):
-                    self.summary.setItem(r, c, QTableWidgetItem(str(value)))
-            self.status.setText(f"Loaded {len(info['sheets'])} sheets")
+            for row, sheet in enumerate(info["sheets"]):
+                for col, value in enumerate([sheet["name"], sheet["rows"],
+                                             sheet["columns"], sheet["merged_ranges"]]):
+                    self.summary.setItem(row, col, QTableWidgetItem(str(value)))
+            backup = backup_file(self.workbook_path)
+            self.status.setText("Workbook loaded · safety backup created")
+            QMessageBox.information(self, "Backup created", f"Safety copy saved to:\n{backup}")
+            self.refresh_backups()
         except Exception as exc:
             QMessageBox.critical(self, "Workbook error", str(exc))
 
@@ -128,18 +226,116 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            pages = extract_pdf(path)
             self.pdf_path = Path(path)
             self.pdf_label.setText(self.pdf_path.name)
-            total_words = sum(p.word_count for p in pages)
-            scanned = sum(p.is_scanned for p in pages)
-            self.pdf_summary.setText(
-                f"{len(pages)} pages · {total_words} native PDF words · "
-                f"{scanned} pages flagged for OCR fallback. Text is not treated as verified data."
-            )
-            self.status.setText("PDF inspected")
+            self.run_extraction()
+            self.nav.setCurrentRow(1)
         except Exception as exc:
             QMessageBox.critical(self, "PDF error", str(exc))
+
+    def run_extraction(self):
+        if not self.pdf_path:
+            QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
+            return
+        try:
+            pages = extract_pdf(self.pdf_path)
+            ocr_pages = 0
+            for index, page in enumerate(pages):
+                # Also OCR pages whose native text is absent; low-text Urdu pages are flagged.
+                if page.is_scanned:
+                    result = ocr_pdf_page_data(self.pdf_path, index)
+                    page.text = result["text"]
+                    page.word_count = result["word_count"]
+                    ocr_pages += 1
+            self.pages = pages
+            self.candidates = extract_labeled_candidates(pages, self.learning)
+            self.candidate_table.setRowCount(len(self.candidates))
+            for row, item in enumerate(self.candidates):
+                values = [item["field"], item["value"], str(item["page"]), item["source"]]
+                for col, value in enumerate(values):
+                    self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
+                decision = QComboBox()
+                decision.addItems(["Keep", "Update", "Clear"])
+                decision.setCurrentText("Keep")
+                self.candidate_table.setCellWidget(row, 4, decision)
+            total_words = sum(p.word_count for p in pages)
+            self.pdf_summary.setText(
+                f"{len(pages)} pages · {total_words} extracted words · "
+                f"{ocr_pages} pages OCR processed · {len(self.candidates)} field candidates. "
+                "All candidates require human review.")
+            self.status.setText("PDF extraction complete · review required")
+        except Exception as exc:
+            QMessageBox.critical(self, "Extraction error", str(exc))
+
+    def teach_label(self):
+        try:
+            self.learning.teach(self.alias_input.text(), self.field_input.text(),
+                                form=self.form_input.text() or "*",
+                                target_sheet=self.sheet_input.text(),
+                                target_cell=self.cell_input.text())
+            self.rules_summary.setText(f"{len(self.learning.rules)} saved local rules")
+            QMessageBox.information(self, "Saved", "This label rule will be used in future extraction.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Cannot save rule", str(exc))
+
+    def export_rules(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export learning rules",
+                                               "AOF-Desk-label-rules.json", "JSON (*.json)")
+        if path:
+            try:
+                self.learning.export_rules(path)
+                QMessageBox.information(self, "Exported", "Learning rules exported.")
+            except Exception as exc:
+                QMessageBox.critical(self, "Export error", str(exc))
+
+    def import_rules(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import learning rules", "", "JSON (*.json)")
+        if path:
+            try:
+                count = self.learning.import_rules(path)
+                self.rules_summary.setText(f"{len(self.learning.rules)} saved local rules")
+                QMessageBox.information(self, "Imported", f"Imported {count} rules.")
+            except Exception as exc:
+                QMessageBox.critical(self, "Import error", str(exc))
+
+    def create_backup(self):
+        if not self.workbook_path:
+            QMessageBox.information(self, "No workbook", "Choose a workbook first.")
+            return
+        try:
+            target = backup_file(self.workbook_path)
+            self.refresh_backups()
+            QMessageBox.information(self, "Backup created", str(target))
+        except Exception as exc:
+            QMessageBox.critical(self, "Backup error", str(exc))
+
+    def refresh_backups(self):
+        if not hasattr(self, "backup_list") or not self.workbook_path:
+            return
+        folder = self.workbook_path.parent / "AOF-Desk Backups"
+        self.backup_list.clear()
+        self.backup_list.addItems([str(path) for path in list_backups(folder)])
+
+    def restore_selected_backup(self):
+        if not self.workbook_path:
+            QMessageBox.information(self, "No workbook", "Choose the workbook to restore.")
+            return
+        selected = self.backup_list.currentItem()
+        if not selected:
+            QMessageBox.information(self, "Select backup", "Choose a backup from the list.")
+            return
+        answer = QMessageBox.question(self, "Confirm restore",
+                                      "Restore this backup over the selected workbook? "
+                                      "The current workbook will first be backed up.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            restore_backup(selected.text(), self.workbook_path)
+            self.status.setText("Workbook restored from backup")
+            QMessageBox.information(self, "Restored", "Workbook restored successfully.")
+            self.refresh_backups()
+        except Exception as exc:
+            QMessageBox.critical(self, "Restore error", str(exc))
 
 
 def main():
