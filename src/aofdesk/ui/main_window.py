@@ -352,13 +352,10 @@ class MainWindow(QMainWindow):
         if getattr(self, "_loading_candidates", False) or item is None:
             return
         row = item.row()
-        if row >= len(self.candidates) or item.column() not in (0, 7):
+        if row >= len(self.candidates) or item.column() != 7:
             return
         candidate = self.candidates[row]
-        if item.column() == 0:
-            candidate["field"] = item.text().strip()
-        else:
-            candidate["source_label"] = item.text().strip()
+        candidate["source_label"] = item.text().strip()
         self.status.setText("Mapping edit is pending. Use Approve label learning to save it for future forms.")
 
     def _row_decision(self, row):
@@ -758,7 +755,10 @@ class MainWindow(QMainWindow):
                           item["source"], confidence, target_display, mapping,
                           item.get("source_label", "")]
                 for col, value in enumerate(values):
-                    self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
+                    table_item = QTableWidgetItem(str(value))
+                    if col not in (1, 7):
+                        table_item.setFlags(table_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    self.candidate_table.setItem(row, col, table_item)
                 self._install_decision_buttons(row, "Keep")
             self._loading_candidates = False
             total_words = sum(p.word_count for p in pages)
