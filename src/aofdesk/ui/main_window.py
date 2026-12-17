@@ -13,9 +13,8 @@ from aofdesk.services.workbook import inspect_workbook, save_cell_updates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
-                                             read_urdu_character_map, normalize_urdu_text, read_master_identity,
+                                             read_urdu_character_map, normalize_urdu_text,
                                              read_data_extraction_schema)
-from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.workbook_render import workbook_sheets_html
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
@@ -71,9 +70,6 @@ class MainWindow(QMainWindow):
         self.pdf_path = None
         self.pages = []
         self.candidates = []
-        self.identity_blocked = True
-        self.identity_reason = "Identity not checked."
-        self.identity_conflicts = []
         self.learning = LabelLearningStore()
         self.setStyleSheet(STYLE)
 
@@ -313,7 +309,7 @@ class MainWindow(QMainWindow):
             "2. Choose the customer's filled PDF. Readable English PDF text is preferred; bundled OCR supplements scanned or damaged text, offline.\n"
             "3. Review every Data field. Click Keep, Update or Clear. Edit the candidate value in English.\n"
             "   Correct the English field or PDF label in the review table to teach the mapping automatically.\n"
-            "4. Check customer identity. A real identifier conflict cannot be overridden. If identifiers are missing, continue only after personally confirming the same customer.\n"
+            "4. Review PDF values. Existing Excel customer values may belong to an earlier customer and are not compared or used to block extraction.\\n"
             "5. Save approved changes as a NEW workbook. Values go to Data; choose form sheets separately for preview / export. The original is not overwritten.\n\n"
             "Urdu is a fallback for locating labels only; values saved to the workbook must be English. Fields absent from a PDF are left unchanged."
         )
@@ -440,21 +436,11 @@ class MainWindow(QMainWindow):
             destination = (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
             for col, text_value in enumerate([candidate["field"], value, destination, decision]):
                 self.approval_table.setItem(row, col, QTableWidgetItem(str(text_value)))
-        if self.identity_conflicts:
-            self.approval_status.setText(
-                "CUSTOMER IDENTITY CONFLICT — saving is disabled until you load the matching "
-                "customer PDF/workbook pair. " + self.identity_reason
-            )
-        elif self.identity_blocked:
-            self.approval_status.setText(
-                "Identity identifiers are missing. Saving will ask you to confirm manually that "
-                "the PDF and workbook belong to the same customer. " + self.identity_reason
-            )
-        else:
-            self.approval_status.setText(
-                str(len(selected)) + " proposed change(s). Keep means no change; Clear is explicit. "
-                "Updates are written to the Data master sheet. Choose form sheets separately for preview / export. "
-                "The source workbook is never overwritten.")
+        self.approval_status.setText(
+            str(len(selected)) + " proposed change(s). Keep means no change; Clear is explicit. "
+            "The PDF is the source of customer values; existing Excel values are not compared. "
+            "Approved updates are written to the Data master sheet. Choose form sheets separately for preview / export. "
+            "The source workbook is never overwritten.")
 
     def _forms_page(self):
         page = QWidget()
@@ -733,23 +719,7 @@ class MainWindow(QMainWindow):
                 self._install_decision_buttons(row, "Keep")
             self._loading_candidates = False
             total_words = sum(p.word_count for p in pages)
-            identity_note = ""
-            if self.workbook_path:
-                identity = compare_identity(read_master_identity(active_workbook),
-                                            candidates_to_identity(self.candidates))
-                identity_note = f" Identity check: {identity['reason']}"
-                self.identity_blocked = identity["blocked"]
-                self.identity_conflicts = identity.get("conflicts", [])
-                self.identity_reason = identity["reason"]
-                if identity["blocked"]:
-                    identity_note += " BULK UPDATES BLOCKED."
-                    self.status.setText("Identity conflict / insufficient match · updates blocked")
-                else:
-                    self.status.setText("Identity partially matched · manual review required")
-            else:
-                self.identity_blocked = True
-                self.identity_reason = "Select the source workbook before applying updates."
-                self.status.setText("PDF extraction complete · review required")
+            self.status.setText("PDF extraction complete · review extracted values before updating Data")
             found_count = sum(1 for item in self.candidates if not item.get("not_found"))
             not_found_fields = [item["field"] for item in self.candidates if item.get("not_found")]
             missing_note = (
@@ -762,7 +732,7 @@ class MainWindow(QMainWindow):
                 f"{len(pages)} pages · {total_words} extracted words · "
                 f"{ocr_pages} pages OCR processed · {found_count} matched / "
                 f"{len(self.schema)} Data fields searched. "
-                "Review every match before approval." + missing_note + identity_note
+                "Review every match before approval. Existing Excel customer values are not used for identity matching." + missing_note
                 + (" OCR warnings: " + "; ".join(ocr_errors) if ocr_errors else ""))
             if not self.candidates:
                 summary_text += (
@@ -781,22 +751,6 @@ class MainWindow(QMainWindow):
         if not self.workbook_path or not self.candidates:
             QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
             return
-        if self.identity_blocked:
-            if self.identity_conflicts:
-                QMessageBox.warning(
-                    self, "Customer identity conflict",
-                    "The PDF and workbook contain conflicting customer identifiers. "
-                    "This cannot be overridden. Please select the matching customer's workbook and PDF, then extract again.")
-                return
-            answer = QMessageBox.question(
-                self, "Confirm customer manually",
-                "The app could not find enough matching identifiers.\n\n"
-                "Have you personally checked the PDF and Excel Data sheet and confirmed that they belong to the SAME customer?\\n\\n"
-                "Continue only if you are certain.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
-                return
         updates = []
         for row, candidate in enumerate(self.candidates):
             decision = self._row_decision(row).casefold()
