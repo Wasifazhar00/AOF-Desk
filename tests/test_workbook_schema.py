@@ -134,6 +134,7 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
         ("G6", "H6", "Branch Code", "001"),
         ("J5", "K5", "Remitter Name", "Bob Smith"),
         ("J6", "K6", "Remitter CNIC", "12345"),
+        ("J7", "K7", "Asaan Account", "Yes"),
     ]:
         ws[label_cell] = label
         ws[value_cell] = value
@@ -151,6 +152,7 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
     assert ("Branch Code", "H6") in mappings
     assert ("Remitter Name", "K5") in mappings
     assert ("Remitter CNIC", "K6") in mappings
+    assert ("Asaan Account", "K7") in mappings
     assert ("Account Number", "E5") in mappings
     assert not any("ADDITIONAL" in item["field"] for item in schema)
     assert not any("ANNEXURE" in item["field"] for item in schema)
