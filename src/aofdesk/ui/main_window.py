@@ -184,7 +184,7 @@ class MainWindow(QMainWindow):
         scope_row = QHBoxLayout()
         scope_row.addWidget(QLabel("PDF label profile (for matching only; not the output sheet)"))
         self.form_scope_combo = QComboBox()
-        self.form_scope_combo.addItem("*")
+        self.form_scope_combo.addItem("Auto-detect", "*")
         scope_row.addWidget(self.form_scope_combo)
         box.addLayout(scope_row)
         scope_note = QLabel(
@@ -335,6 +335,11 @@ class MainWindow(QMainWindow):
         self.candidate_table.setCellWidget(row, 8, holder)
         self._set_row_decision(row, selected)
 
+    def current_form_scope(self):
+        """Return the stored matching scope, not its user-facing display label."""
+        value = self.form_scope_combo.currentData()
+        return str(value if value is not None else (self.form_scope_combo.currentText() or "*"))
+
     def _candidate_item_changed(self, item):
         """Persist a corrected source-label to English-field mapping automatically."""
         if getattr(self, "_loading_candidates", False) or item is None:
@@ -353,7 +358,7 @@ class MainWindow(QMainWindow):
             return
         try:
             self.learning.teach(
-                alias, field, form=self.form_scope_combo.currentText() or "*",
+                alias, field, form=self.current_form_scope() or "*",
                 target_sheet=candidate.get("target_sheet") or "Data",
                 target_cell=candidate.get("target_cell") or "",
                 note="Automatically learned from review-table correction",
@@ -616,7 +621,7 @@ class MainWindow(QMainWindow):
             self.summary.setRowCount(len(info["sheets"]))
             self.forms_list.clear()
             self.form_scope_combo.clear()
-            self.form_scope_combo.addItem("*")
+            self.form_scope_combo.addItem("Auto-detect", "*")
             helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup"}
             from PySide6.QtWidgets import QListWidgetItem
             for sheet in info["sheets"]:
@@ -674,7 +679,7 @@ class MainWindow(QMainWindow):
             if active_workbook:
                 scopes = [self.form_scope_combo.itemText(i)
                           for i in range(1, self.form_scope_combo.count())]
-                selected_scope = self.form_scope_combo.currentText().strip()
+                selected_scope = self.current_form_scope().strip()
                 detected_scope = detect_form_scope(pages, scopes)
                 # Auto-detect only while the operator leaves the selector at "*".
                 # Never overwrite an explicit selection when extraction is rerun.
@@ -706,10 +711,10 @@ class MainWindow(QMainWindow):
                     return
                 catalog = read_label_catalog(active_workbook)
                 self.candidates = extract_from_workbook_schema(
-                    pages, schema, catalog, self.learning, self.form_scope_combo.currentText())
+                    pages, schema, catalog, self.learning, self.current_form_scope())
             else:
                 self.schema = []
-                self.candidates = extract_labeled_candidates(pages, self.learning, self.form_scope_combo.currentText())
+                self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
             self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
