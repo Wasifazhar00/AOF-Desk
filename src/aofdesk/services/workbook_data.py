@@ -135,14 +135,18 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             if item.get("target_cell")
         }
 
-        label_columns = []
+        single_word_labels = {
+            "cnic", "iban", "cif", "dob", "city", "country",
+            "branch", "title", "gender", "mobile", "relation",
+        }
+        possible_label_columns = set()
         for col in range(1, ws.max_column):
             populated = [
                 ws.cell(row, col) for row in range(1, ws.max_row + 1)
                 if isinstance(ws.cell(row, col).value, str)
                 and str(ws.cell(row, col).value).strip()
             ]
-            if len(populated) < 2:
+            if not populated:
                 continue
             paired = sum(
                 1 for cell in populated
@@ -153,11 +157,40 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 if (cell.fill and cell.fill.fill_type == "solid")
                 or (cell.font and cell.font.bold)
             )
+            different_style = sum(
+                1 for cell in populated
+                if ws.cell(cell.row, col + 1).style_id != cell.style_id
+            )
             pair_ratio = paired / len(populated)
             style_ratio = styled / len(populated)
-            if paired >= 2 and (pair_ratio >= 0.45 and style_ratio >= 0.5
-                                or pair_ratio >= 0.75):
-                label_columns.append(col)
+            different_style_ratio = different_style / len(populated)
+            label_like = sum(
+                1 for cell in populated
+                if len(str(cell.value).strip().split()) >= 2
+                or str(cell.value).strip().casefold() in single_word_labels
+                or (cell.fill and cell.fill.fill_type == "solid")
+                or (cell.font and cell.font.bold)
+            )
+            repeated_block = (
+                len(populated) >= 2 and paired >= 2
+                and ((pair_ratio >= 0.45 and style_ratio >= 0.5)
+                     or pair_ratio >= 0.75)
+            )
+            styled_empty_block = (
+                len(populated) >= 2 and styled >= 2
+                and style_ratio >= 0.75 and different_style_ratio >= 0.75
+            )
+            single_row_pair = paired >= 1 and label_like >= 1
+            if repeated_block or styled_empty_block or single_row_pair:
+                possible_label_columns.add(col)
+
+        # In alternating A/B, C/D layouts a value such as "John Smith"
+        # can resemble a label. If its following column is itself a label
+        # column, treat the current column as the preceding value column.
+        label_columns = sorted(
+            col for col in possible_label_columns
+            if col + 1 not in possible_label_columns
+        )
 
         section_terms = (
             "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION",
