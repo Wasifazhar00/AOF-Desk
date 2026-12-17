@@ -177,8 +177,8 @@ class MainWindow(QMainWindow):
             output = write_redacted_diagnostics(path)
             QMessageBox.information(
                 self, "Diagnostics saved",
-                "Technical diagnostics saved to:\\n" + str(output)
-                + "\\n\\nThis report does not include customer documents, extracted values, "
+                "Technical diagnostics saved to:\n" + str(output)
+                + "\n\nThis report does not include customer documents, extracted values, "
                 "account identifiers, or personal file paths."
             )
         except Exception as exc:
@@ -652,7 +652,7 @@ class MainWindow(QMainWindow):
             "This direct print option reconstructs the selected sheets and may not preserve "
             "Excel's exact page layout. For the closest match, cancel and use "
             "'Export selected sheets to PDF' with Microsoft Excel's native print engine, "
-            "then print that PDF.\\n\\nContinue with approximate printing?",
+            "then print that PDF.\n\nContinue with approximate printing?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -718,9 +718,9 @@ class MainWindow(QMainWindow):
             self.update_forms_summary()
             self.status.setText("Source workbook protected · isolated working copy created")
             QMessageBox.information(self, "Safe working copy ready",
-                f"Original workbook (read-only):\\n{source_path}\\n\\n"
-                f"Working copy used by AOF Desk:\\n{working_copy}\\n\\n"
-                f"Safety backup of original:\\n{backup}\\n\\n"
+                f"Original workbook (read-only):\n{source_path}\n\n"
+                f"Working copy used by AOF Desk:\n{working_copy}\n\n"
+                f"Safety backup of original:\n{backup}\n\n"
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
             return True
@@ -740,7 +740,7 @@ class MainWindow(QMainWindow):
             self.nav.setCurrentRow(1)
             QMessageBox.information(
                 self, "Practice files ready",
-                "AOF Desk loaded a synthetic sample workbook and PDF. No customer files were used.\\n\\n"
+                "AOF Desk loaded a synthetic sample workbook and PDF. No customer files were used.\n\n"
                 "Try editing a value, using Keep or Update, and saving a new practice workbook. "
                 "The original sample files are only training material."
             )
