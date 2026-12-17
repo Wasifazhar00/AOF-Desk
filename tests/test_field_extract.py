@@ -72,7 +72,7 @@ def test_english_label_is_preferred_over_urdu_label():
     from aofdesk.services.field_extract import extract_from_workbook_schema
 
     page = ExtractedPage(1, "", True, 0,
-                         ocr_text="اکاؤنٹ نمبر: 99999\\nAccount Number: 12345",
+                         ocr_text="اکاؤنٹ نمبر: 99999\nAccount Number: 12345",
                          ocr_confidence=90.0)
     schema = [{"field": "account_number", "target_cell": "E6",
                "pdf_label": "Account Number", "match_mode": "Exact",
@@ -93,3 +93,19 @@ def test_urdu_value_is_marked_for_english_manual_correction():
                "occurrence": 1, "value_type": "Text"}]
     result = extract_from_workbook_schema([page], schema)
     assert result[0]["requires_english"] is True
+
+
+def test_corrected_field_mapping_is_reused_by_target_cell(tmp_path):
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Customer Name", "Account Holder Name",
+                form="AOF", target_sheet="Data", target_cell="E7")
+    page = ExtractedPage(1, "Customer Name: Alice Example", False, 4)
+    schema = [{"field": "name", "target_cell": "E7",
+               "pdf_label": "Name", "match_mode": "Exact",
+               "occurrence": 1, "value_type": "Text"}]
+    result = extract_from_workbook_schema(
+        [page], schema, {}, store, "AOF")
+    assert result[0]["field"] == "Account Holder Name"
+    assert result[0]["value"] == "Alice Example"
