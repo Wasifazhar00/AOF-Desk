@@ -46,6 +46,7 @@ class MainWindow(QMainWindow):
         self.candidates = []
         self.identity_blocked = True
         self.identity_reason = "Identity not checked."
+        self.identity_conflicts = []
         self.learning = LabelLearningStore()
         self.setStyleSheet(STYLE)
 
@@ -564,6 +565,7 @@ class MainWindow(QMainWindow):
                                             candidates_to_identity(self.candidates))
                 identity_note = f" Identity check: {identity['reason']}"
                 self.identity_blocked = identity["blocked"]
+                self.identity_conflicts = identity.get("conflicts", [])
                 self.identity_reason = identity["reason"]
                 if identity["blocked"]:
                     identity_note += " BULK UPDATES BLOCKED."
@@ -594,9 +596,21 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
             return
         if self.identity_blocked:
-            QMessageBox.warning(self, "Updates blocked", self.identity_reason +
-                                "\\nResolve customer identity conflicts or missing identifiers first.")
-            return
+            if self.identity_conflicts:
+                QMessageBox.warning(
+                    self, "Customer identity conflict",
+                    "The PDF and workbook contain conflicting customer identifiers. "
+                    "This cannot be overridden. Please select the matching customer's workbook and PDF, then extract again.")
+                return
+            answer = QMessageBox.question(
+                self, "Confirm customer manually",
+                "The app could not find enough matching identifiers.\\n\\n"
+                "Have you personally checked the PDF and Excel Data sheet and confirmed that they belong to the SAME customer?\\n\\n"
+                "Continue only if you are certain.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         updates = []
         for row, candidate in enumerate(self.candidates):
             decision = self._row_decision(row).casefold()
