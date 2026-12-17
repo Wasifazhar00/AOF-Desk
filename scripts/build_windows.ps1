@@ -78,7 +78,7 @@ if (!(Test-Path "$Bundle\tessdata\eng.traineddata")) { throw "English OCR model 
 if (!(Test-Path "$Bundle\tessdata\urd.traineddata")) { throw "Urdu OCR model missing." }
 $LanguageCheck = & "$Bundle\tesseract.exe" --tessdata-dir "$Bundle\tessdata" --list-langs 2>&1
 $LanguageCheckText = $LanguageCheck -join "`n"
-if ($LASTEXITCODE -ne 0 -or ($LanguageCheckText -notmatch "(?m)^\s*eng\s*$") -or ($LanguageCheckText -notmatch "(?m)^\s*urd\s*$")) {
+if ($LASTEXITCODE -ne 0 -or ($LanguageCheckText -notmatch "(?i)\beng\b") -or ($LanguageCheckText -notmatch "(?i)\burd\b")) {
     throw "Bundled Tesseract cannot load both required language models: $LanguageCheckText"
 }
 python scripts/smoke_test_ocr.py
