@@ -29,3 +29,27 @@ def test_same_label_for_two_fields_is_flagged_ambiguous():
 
 def test_urdu_map_replaces_mapped_codepoints():
     assert normalize_urdu_text(chr(0xFDF2), {0xFDF2: "ا"}) == "ا"
+
+
+def test_user_learning_rule_can_add_missing_field(tmp_path):
+    from aofdesk.services.learning import LabelLearningStore
+
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Emergency Contact", "Emergency Contact", target_sheet="Data",
+                target_cell="H30")
+    pages = [ExtractedPage(1, "Emergency Contact: 03001234567", False, 3)]
+    result = extract_from_workbook_schema(pages, [], learning_store=store)
+    assert len(result) == 1
+    assert result[0]["value"] == "03001234567"
+    assert result[0]["target_cell"] == "H30"
+    assert result[0]["target_sheet"] == "Data"
+
+
+def test_urdu_label_is_supported_as_an_alias():
+    pages = [ExtractedPage(1, "اکاؤنٹ نمبر: 12345", False, 3)]
+    schema = [{"field": "Account Number", "target_cell": "E6",
+               "pdf_label": "Account Number", "match_mode": "Exact",
+               "occurrence": 1, "value_type": "Number"}]
+    result = extract_from_workbook_schema(
+        pages, schema, {"Account Number": ["Account Number", "اکاؤنٹ نمبر"]})
+    assert result[0]["value"] == "12345"
