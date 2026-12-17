@@ -295,10 +295,10 @@ def detect_form_scope(pages: list[ExtractedPage], available_scopes: list[str]) -
         if source_text
     ).casefold()
     patterns = {
-        "joint": (r"\\bjoint\\s+account\\b", r"\\bjoint\\s+applicant\\b"),
-        "asaan": (r"\\basaan\\b", r"\\bsimplified\\s+account\\b"),
-        "current": (r"\\bcurrent\\s+account\\b",),
-        "savings": (r"\\bsavings?\\s+account\\b",),
+        "joint": (r"\bjoint\s+account\b", r"\bjoint\s+applicant\b"),
+        "asaan": (r"\basaan\b", r"\bsimplified\s+account\b"),
+        "current": (r"\bcurrent\s+account\b",),
+        "savings": (r"\bsavings?\s+account\b",),
     }
     detected = {
         kind for kind, regexes in patterns.items()
