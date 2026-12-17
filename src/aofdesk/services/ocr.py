@@ -275,8 +275,14 @@ def validate_bundled_ocr_assets() -> list[str]:
 
 
 def ocr_pdf_pages_data(path: str | Path, page_indices: list[int],
-                       languages: str = "eng+urd", max_workers: int = 2) -> tuple[dict, dict]:
-    """OCR a bounded number of pages concurrently; return results and per-page errors."""
+                       languages: str = "eng+urd", max_workers: int = 2,
+                       progress_callback=None) -> tuple[dict, dict]:
+    """OCR pages concurrently and optionally report each completed page.
+
+    The callback runs on the calling thread (not inside OCR worker threads) and
+    receives (completed_count, total_count, page_index, succeeded). This makes
+    it safe for a Qt caller to update its UI while futures finish.
+    """
     indices = list(dict.fromkeys(int(index) for index in page_indices))
     if not indices:
         return {}, {}
@@ -287,10 +293,16 @@ def ocr_pdf_pages_data(path: str | Path, page_indices: list[int],
             pool.submit(ocr_pdf_page_data, path, index, languages): index
             for index in indices
         }
+        completed = 0
         for future in as_completed(futures):
             index = futures[future]
+            succeeded = False
             try:
                 results[index] = future.result()
+                succeeded = True
             except Exception as exc:
                 errors[index] = str(exc)
+            completed += 1
+            if progress_callback is not None:
+                progress_callback(completed, len(indices), index, succeeded)
     return results, errors
