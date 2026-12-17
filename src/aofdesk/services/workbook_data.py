@@ -1,4 +1,4 @@
-"""Read label/value pairs from the Data sheet without changing the workbook."""
+"""Read master data and extraction metadata from the existing workbook."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -12,16 +12,83 @@ def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, st
             raise ValueError(f"Workbook has no '{sheet_name}' sheet.")
         ws = wb[sheet_name]
         values: dict[str, str] = {}
-        # Existing workbook stores independent label/value pairs across columns.
         for row in ws.iter_rows():
             for col in range(0, len(row) - 1, 2):
-                label = row[col].value
-                value = row[col + 1].value
+                label, value = row[col].value, row[col + 1].value
                 if label is None or str(label).strip() == "":
                     continue
-                key = str(label).strip()
                 if value is not None and str(value).strip() != "":
-                    values[key] = str(value).strip()
+                    values[str(label).strip()] = str(value).strip()
         return values
     finally:
         wb.close()
+
+
+def read_extraction_schema(path: str | Path) -> list[dict]:
+    """Read the existing PDF_Extractor field targets and matching rules."""
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "PDF_Extractor" not in wb.sheetnames:
+            raise ValueError("Workbook has no PDF_Extractor sheet.")
+        ws = wb["PDF_Extractor"]
+        schema = []
+        for row in range(7, ws.max_row + 1):
+            field, target, label = ws.cell(row, 3).value, ws.cell(row, 6).value, ws.cell(row, 7).value
+            if not field or not target or not label:
+                continue
+            schema.append({
+                "field": str(field).strip(), "target_cell": str(target).strip(),
+                "pdf_label": str(label).strip(),
+                "match_mode": str(ws.cell(row, 8).value or "Exact").strip(),
+                "occurrence": int(ws.cell(row, 9).value or 1),
+                "value_type": str(ws.cell(row, 10).value or "Text").strip(),
+                "extractor_row": row,
+            })
+        return schema
+    finally:
+        wb.close()
+
+
+def read_label_catalog(path: str | Path) -> dict[str, list[str]]:
+    """Read English label synonyms from the user's editable Labels sheet."""
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "Labels" not in wb.sheetnames:
+            return {}
+        ws = wb["Labels"]
+        catalog: dict[str, list[str]] = {}
+        for row in range(2, ws.max_row + 1):
+            canonical, synonyms = ws.cell(row, 1).value, ws.cell(row, 2).value
+            if not canonical:
+                continue
+            labels = [str(canonical).strip()]
+            if synonyms:
+                labels.extend(part.strip() for part in str(synonyms).split("|") if part.strip())
+            catalog[str(canonical).strip()] = labels
+        return catalog
+    finally:
+        wb.close()
+
+
+def read_urdu_character_map(path: str | Path) -> dict[int, str]:
+    """Load the workbook's Unicode-codepoint to base-letter map."""
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "Urdu_Map" not in wb.sheetnames:
+            return {}
+        ws = wb["Urdu_Map"]
+        mapping = {}
+        for code, base in ws.iter_rows(min_row=2, max_col=2, values_only=True):
+            try:
+                if code is not None and base:
+                    mapping[int(code)] = str(base)
+            except (TypeError, ValueError):
+                continue
+        return mapping
+    finally:
+        wb.close()
+
+
+def normalize_urdu_text(text: str, mapping: dict[int, str]) -> str:
+    """Replace private/custom mapped codepoints with the workbook's base letters."""
+    return "".join(mapping.get(ord(char), char) for char in text)
