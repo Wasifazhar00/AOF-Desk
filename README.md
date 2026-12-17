@@ -6,7 +6,9 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and re
 
 - Native PDF text extraction preferred, with bundled Tesseract OCR supplementation for image-only pages and broken embedded-font text.
 - Greek/Cyrillic mojibake detection for PDFs whose embedded Urdu font maps to unreadable symbols.
-- Bundled Tesseract English + Urdu language models, page-level confidence and weak-word counts.
+- Bundled Tesseract English + Urdu language models with multiple offline OCR passes (mixed-language, English-only, Urdu-only), image enhancement, page-level confidence and weak-word counts.
+- Corrupted embedded-font text is excluded from field matching when the visible page is being OCR-processed, so symbol-like PDF text cannot silently outrank readable OCR candidates.
+- Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service.
 - Workbook-driven extraction using `PDF_Extractor`, `Labels`, `Urdu_Map`, and `Data`.
 - Exact labels can be found in the middle of a line, supporting two-column PDF rows.
 - English synonyms and Urdu printed labels are read from the workbook.
@@ -25,9 +27,9 @@ The form preview and PDF/print output preserve cell text and basic cell styling,
 
 ## Release status
 
-GitHub Actions has successfully produced an initial Windows installer and portable artifact. New code changes trigger a queued Windows build; manual builds are also available through the Actions tab.
+GitHub Actions has produced earlier development installers and portable artifacts. The separate Windows Validation Build runs tests and packages a validation build after relevant source changes. The specifically named FINAL VERSION workflow remains manual-only and should be run only after validation is complete.
 
-The current development build still needs validation on a clean Windows 11 x64 computer and against representative Urdu/English PDFs and the real workbook. A successful CI run does not replace this acceptance test. See `docs/RELEASE_CHECKLIST.md`.
+The current build still needs validation on a clean Windows 11 x64 computer and against representative Urdu/English PDFs and the real workbook. OCR quality can vary with scan resolution, skew, handwriting, and print quality; extracted values always require human review. A successful CI run does not replace this acceptance test. See `docs/RELEASE_CHECKLIST.md`.
 
 ## Safety
 
