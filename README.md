@@ -9,16 +9,18 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and re
 - Bundled Tesseract English + Urdu language models with multiple offline OCR passes (mixed-language, English-only, Urdu-only), image enhancement, page-level confidence and weak-word counts.
 - Corrupted embedded-font text is excluded from field matching when the visible page is being OCR-processed, so symbol-like PDF text cannot silently outrank readable OCR candidates.
 - Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service.
-- Workbook-driven extraction using `PDF_Extractor`, `Labels`, `Urdu_Map`, and `Data`.
+- **Data-first extraction:** every labelled destination in the workbook's `Data` sheet defines a field to search, including blank destination cells. `PDF_Extractor` supplies matching hints and value types only; it can never silently replace the Data field list.
+- The supplied AOF workbook layout is detected across its D/E, G/H, and J/K label/value blocks (46 labelled destinations in the supplied template).
 - Exact labels can be found in the middle of a line, supporting two-column PDF rows.
 - English synonyms and Urdu printed labels are read from the workbook.
 - Per-field review with editable values and Keep / Update / Clear decisions, including bulk decision controls.
-- Customer identity checks using account number, CIF, and CNIC; conflicts or no strong match block saving.
+- Customer identity checks using account number, CIF, and CNIC; conflicting identifiers hard-block saving, while missing identifiers require explicit manual confirmation.
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore.
-- New-output workbook saving with source protection and backup creation.
-- Multi-sheet form selection, HTML preview, selected-sheet PDF export, and print-dialog support.
+- New-output workbook saving with source protection and backup creation; Excel is instructed to recalculate formulas so linked form sheets refresh from Data when opened.
+- Multi-sheet form selection, HTML preview, selected-sheet PDF export, and print-dialog support. The PDF matching profile is separate from output form selection.
+- Responsive, scrollable desktop pages for smaller Windows displays.
 - Windows x64 PyInstaller and Inno Setup installer workflow.
 
 ## Important preview limitation
