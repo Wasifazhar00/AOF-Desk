@@ -19,3 +19,5 @@ Final code review: Data-sheet multi-block label detection, repeated-label target
 Final review completion: form-specific learning overrides global rules; Data-sheet fallback discovers adjacent label/value blocks across multiple columns and keeps repeated labels distinct.
 
 Final learning precedence test correction included in the release source.
+
+Simple extractor label/value grouping is verified; learned rules persist only the field label, not the customer's extracted value.
