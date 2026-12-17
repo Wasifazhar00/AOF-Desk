@@ -38,7 +38,7 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
     image = ImageEnhance.Contrast(image).enhance(1.5)
     try:
         data = pytesseract.image_to_data(image, lang=languages,
-                                         config="--oem 1 --psm 6", output_type=Output.DICT)
+                                         config=f'--oem 1 --psm 6 --tessdata-dir "{binary.parent / "tessdata"}"', output_type=Output.DICT)
     except pytesseract.TesseractError as exc:
         raise RuntimeError("Urdu/English OCR language data is unavailable in this installation.") from exc
     words = []
