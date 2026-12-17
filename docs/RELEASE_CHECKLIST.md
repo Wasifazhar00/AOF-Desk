@@ -21,7 +21,7 @@ A successful CI build proves packaging and automated tests pass, not full produc
 - Verify exact labels mid-line, different aliases, Urdu labels, repeated labels, and two fields sharing one label.
 - Verify the PDF matching profile remains selected after re-running extraction and does not control output form selection.
 - Verify output form selection is independent, and Excel recalculates linked form formulas after Data changes.
-- Verify conflicting account/CIF/CNIC blocks updates.
+- Verify deliberately different old account/CIF/CNIC values already present in Excel do NOT block extraction or saving; the reviewed PDF values replace them in Data.
 - Verify each field can be Update, Keep, or Clear and blank OCR never clears a cell.
 - Correct a candidate manually and confirm the corrected value is what gets saved.
 - Teach a new alias and a new field with a target cell; restart and confirm the rule persists.
