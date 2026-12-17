@@ -1,0 +1,15 @@
+AOF Desk — FINAL VERSION
+Version: 0.3.0
+Platform: Windows 11 x64
+Release build trigger: GitHub Actions windows-build.yml
+
+This marker starts the final Windows x64 build after the current source changes.
+The build runs the full automated test suite, packages the offline English/Urdu OCR
+runtime and language models, and produces both an installer and portable package.
+
+Operational requirements:
+- English is the only output language. Urdu is a secondary field-label detection aid.
+- Customer PDFs and workbooks stay local and must never be committed to this repository.
+- Corrected PDF labels are learned locally without storing extracted customer values.
+- Identity conflicts must block updates.
+- All extracted values still require human review.
