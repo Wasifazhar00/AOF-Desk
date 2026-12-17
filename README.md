@@ -19,17 +19,19 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and fi
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore.
 - New-output workbook saving with source protection and backup creation; Excel is instructed to recalculate formulas so linked form sheets refresh from Data when opened.
-- Multi-sheet form selection, HTML preview, selected-sheet PDF export, and print-dialog support. The PDF matching profile is separate from output form selection.
+- Multi-sheet form selection and HTML preview. Selected-sheet PDF export uses Microsoft Excel's native print engine when installed; if Excel automation is unavailable, the app asks before producing a clearly labelled approximate PDF. The PDF matching profile is separate from output form selection.
+- Beginner/Advanced navigation, an interactive first-run guided tour, a searchable offline Help Centre, and a synthetic sample-practice workflow that does not require customer files.
+- One-click redacted diagnostics that report technical environment and OCR asset status without reading customer documents or including personal paths or customer values.
 - Responsive, scrollable desktop pages for smaller Windows displays.
 - Windows x64 PyInstaller and Inno Setup installer workflow.
 
 ## Important preview limitation
 
-The form preview and PDF/print output preserve cell text and basic cell styling, but are not guaranteed to be pixel-identical to Excel. Complex shapes, floating objects, exact print areas, row/column pagination, and some workbook-specific rendering may differ. Treat the preview as a review aid until compared with Excel output.
+The built-in HTML preview and optional approximate PDF fallback preserve cell text and basic styling but are not guaranteed to be pixel-identical to Excel. The preferred PDF export opens the reviewed workbook read-only in installed Microsoft Excel and uses Excel's own print engine and original worksheet print settings. If Excel is unavailable, AOF Desk asks before creating an approximate PDF; do not use that fallback as a pixel-perfect bank form.
 
 ## Release status
 
-GitHub Actions has produced earlier development installers and portable artifacts. The separate Windows Validation Build runs tests and packages a validation build after relevant source changes. The specifically named FINAL VERSION workflow remains manual-only and should be run only after validation is complete.
+GitHub Actions has produced earlier development installers and portable artifacts. The FINAL VERSION Windows workflow runs after the release marker file is updated. It runs automated tests and lint, verifies bundled English/Urdu OCR, packages the portable app and installer, and uploads both artifacts only when every step passes.
 
 The current build still needs validation on a clean Windows 11 x64 computer and against representative Urdu/English PDFs and the real workbook. OCR quality can vary with scan resolution, skew, handwriting, and print quality; extracted values always require human review. A successful CI run does not replace this acceptance test. See `docs/RELEASE_CHECKLIST.md`.
 
