@@ -19,7 +19,7 @@ from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.workbook_render import workbook_sheets_html
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSizePolicy
 
 
 STYLE = """
@@ -39,7 +39,8 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("AOF Desk")
-        self.resize(1180, 760)
+        self.resize(1280, 850)
+        self.setMinimumSize(1000, 680)
         self.workbook_path = None
         self.output_workbook_path = None
         self.pdf_path = None
@@ -53,6 +54,8 @@ class MainWindow(QMainWindow):
 
         root = QWidget()
         layout = QVBoxLayout(root)
+        layout.setContentsMargins(20, 16, 20, 18)
+        layout.setSpacing(12)
         header = QHBoxLayout()
         brand = QLabel("AOF Desk")
         brand.setObjectName("brand")
@@ -79,8 +82,11 @@ class MainWindow(QMainWindow):
         self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
                            "4  Select forms", "5  Preview & print", "6  Teach labels",
                            "7  Backups & restore"])
-        self.nav.setFixedWidth(205)
+        self.nav.setFixedWidth(218)
+        self.nav.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.stack = QStackedWidget()
+        self.stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.stack.setMinimumHeight(560)
         self.stack.addWidget(self._import_page())
         self.stack.addWidget(self._extract_page())
         self.stack.addWidget(self._approval_page())
@@ -92,7 +98,10 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(0)
         split.addWidget(self.nav)
         split.addWidget(self.stack)
-        layout.addWidget(split)
+        split.setChildrenCollapsible(False)
+        split.setSizes([218, 1040])
+        split.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        layout.addWidget(split, 1)
         self.setCentralWidget(root)
 
     def _import_page(self):
@@ -134,7 +143,7 @@ class MainWindow(QMainWindow):
         box.addWidget(heading)
         box.addWidget(QLabel("Choose an action on each row: Keep leaves Excel unchanged, Update uses the reviewed PDF value, and Clear empties that cell. Nothing is saved until approval."))
         scope_row = QHBoxLayout()
-        scope_row.addWidget(QLabel("PDF form / learning scope"))
+        scope_row.addWidget(QLabel("PDF form / learning scope (your selection is kept)"))
         self.form_scope_combo = QComboBox()
         self.form_scope_combo.addItem("*")
         scope_row.addWidget(self.form_scope_combo)
@@ -144,6 +153,17 @@ class MainWindow(QMainWindow):
             ["English field", "Candidate value (English)", "PDF page", "Source",
              "OCR confidence", "Target", "Mapping", "PDF label (editable)", "Decision"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
+        self.candidate_table.setAlternatingRowColors(True)
+        self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.candidate_table.verticalHeader().setDefaultSectionSize(38)
+        self.candidate_table.setColumnWidth(0, 190)
+        self.candidate_table.setColumnWidth(1, 230)
+        self.candidate_table.setColumnWidth(2, 70)
+        self.candidate_table.setColumnWidth(3, 135)
+        self.candidate_table.setColumnWidth(4, 95)
+        self.candidate_table.setColumnWidth(5, 145)
+        self.candidate_table.setColumnWidth(6, 120)
+        self.candidate_table.setColumnWidth(7, 190)
         self.candidate_table.itemChanged.connect(self._candidate_item_changed)
         box.addWidget(self.candidate_table, 1)
         buttons = QHBoxLayout()
