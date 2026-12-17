@@ -13,7 +13,8 @@ from aofdesk.services.workbook import inspect_workbook
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
-                                             read_urdu_character_map, normalize_urdu_text)
+                                             read_urdu_character_map, normalize_urdu_text, read_master_identity)
+from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 
 
 STYLE = """
@@ -272,11 +273,22 @@ class MainWindow(QMainWindow):
                 decision.setCurrentText("Keep")
                 self.candidate_table.setCellWidget(row, 6, decision)
             total_words = sum(p.word_count for p in pages)
+            identity_note = ""
+            if self.workbook_path:
+                identity = compare_identity(read_master_identity(self.workbook_path),
+                                            candidates_to_identity(self.candidates))
+                identity_note = f" Identity check: {identity['reason']}"
+                if identity["blocked"]:
+                    identity_note += " BULK UPDATES BLOCKED."
+                    self.status.setText("Identity conflict / insufficient match · updates blocked")
+                else:
+                    self.status.setText("Identity partially matched · manual review required")
+            else:
+                self.status.setText("PDF extraction complete · review required")
             self.pdf_summary.setText(
                 f"{len(pages)} pages · {total_words} extracted words · "
                 f"{ocr_pages} pages OCR processed · {len(self.candidates)} field candidates. "
-                "All candidates require human review.")
-            self.status.setText("PDF extraction complete · review required")
+                "All candidates require human review." + identity_note)
         except Exception as exc:
             QMessageBox.critical(self, "Extraction error", str(exc))
 
