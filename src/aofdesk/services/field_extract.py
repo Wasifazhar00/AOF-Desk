@@ -40,7 +40,7 @@ def _page_sources(page: ExtractedPage):
                 if line.strip() and not looks_garbled(line)
             ]
             if readable_lines:
-                yield "\\n".join(readable_lines), "Native PDF text", None
+                yield "\n".join(readable_lines), "Native PDF text", None
     if page.ocr_text:
         yield page.ocr_text, "Tesseract OCR", page.ocr_confidence
 
