@@ -13,7 +13,15 @@ AOF Desk reads a completed customer PDF, finds the fields defined by the Excel w
 - It creates an isolated working copy, then saves the reviewed workbook as another new file.
 - No AI mode, cloud OCR, telemetry, or automatic update checker is included.
 
-## 2. Before starting
+## 2. First launch, help and practice
+
+- The first-run guided tour explains the safe workbook/PDF workflow. Open it again with **Guided tour**.
+- **Beginner** mode keeps the main workflow visible. Switch to **Advanced** to show label-learning and backup/recovery pages.
+- Use **Help centre** to search offline help topics.
+- If you do not have an Excel workbook or PDF yet, choose **Try sample practice** on the Import page. AOF Desk creates a synthetic training workbook and PDF; no customer files are needed.
+- **Diagnostics** exports a technical JSON report. It includes OS/app/dependency and OCR asset status only. It does not read customer PDFs or workbooks and does not include extracted values, account identifiers, filenames, or personal paths.
+
+## 3. Before starting
 
 1. Copy the complete AOF Desk portable folder to a writable local folder or USB drive. Keep all companion files and the `tesseract` folder together.
 2. Start `AOF-Desk.exe`. Do not launch it from inside a ZIP archive.
