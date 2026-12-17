@@ -85,3 +85,32 @@ def test_region_ocr_cache_uses_selection_and_pdf_version(tmp_path, monkeypatch):
     assert len(calls) == 1
     ocr.ocr_pdf_region_data(pdf, 0, (0.1, 0.2, 0.7, 0.3))
     assert len(calls) == 2
+
+
+def test_startup_ocr_asset_check_reports_missing_language_files(tmp_path, monkeypatch):
+    import sys
+    from aofdesk.services.ocr import validate_bundled_ocr_assets
+
+    root = tmp_path / "app"
+    tess = root / "tesseract"
+    (tess / "tessdata").mkdir(parents=True)
+    (tess / "tesseract.exe").write_bytes(b"placeholder")
+    monkeypatch.setattr(sys, "_MEIPASS", str(root), raising=False)
+    warnings = validate_bundled_ocr_assets()
+    assert len(warnings) == 2
+    assert any("ENG" in warning for warning in warnings)
+    assert any("URD" in warning for warning in warnings)
+
+
+def test_startup_ocr_asset_check_passes_when_both_models_exist(tmp_path, monkeypatch):
+    import sys
+    from aofdesk.services.ocr import validate_bundled_ocr_assets
+
+    root = tmp_path / "app"
+    tess = root / "tesseract"
+    (tess / "tessdata").mkdir(parents=True)
+    (tess / "tesseract.exe").write_bytes(b"placeholder")
+    (tess / "tessdata" / "eng.traineddata").write_bytes(b"x" * 2048)
+    (tess / "tessdata" / "urd.traineddata").write_bytes(b"x" * 2048)
+    monkeypatch.setattr(sys, "_MEIPASS", str(root), raising=False)
+    assert validate_bundled_ocr_assets() == []
