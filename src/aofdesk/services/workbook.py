@@ -95,3 +95,40 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
     finally:
         wb.close()
     return destination
+
+
+def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> None:
+    """Refresh the app-owned extraction review sheet in the working copy."""
+    path = Path(path)
+    wb = load_workbook(path, keep_vba=path.suffix.lower() == ".xlsm")
+    try:
+        if "AOF_Extraction" not in wb.sheetnames:
+            ws = wb.create_sheet("AOF_Extraction")
+            ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"])
+            ws.freeze_panes = "A2"
+            ws.auto_filter.ref = "A1:J1"
+        ws = wb["AOF_Extraction"]
+        if ws.max_row > 1:
+            ws.delete_rows(2, ws.max_row - 1)
+        for item in candidates:
+            if item.get("not_found"):
+                status = "Not found"
+            elif item.get("ambiguous"):
+                status = "Ambiguous - review"
+            elif item.get("suspicious_value"):
+                status = "Suspicious - review"
+            else:
+                status = "Needs review"
+            ws.append([
+                item.get("field", ""), item.get("target_sheet", "Data"),
+                item.get("target_cell", ""), item.get("source_label", ""),
+                item.get("value", ""), item.get("page", ""),
+                item.get("source", ""), item.get("confidence", ""), status, "",
+            ])
+        if getattr(wb, "calculation", None) is not None:
+            wb.calculation.calcMode = "auto"
+            wb.calculation.fullCalcOnLoad = True
+            wb.calculation.forceFullCalc = True
+        wb.save(path)
+    finally:
+        wb.close()
