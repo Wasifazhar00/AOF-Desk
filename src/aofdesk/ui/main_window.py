@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 
 from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
 from aofdesk.services.ocr import ocr_pdf_page_data
-from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema
+from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
@@ -466,6 +466,8 @@ class MainWindow(QMainWindow):
                 return
             value_item = self.candidate_table.item(row, 1)
             corrected_value = value_item.text() if value_item else candidate.get("value")
+            corrected_value = normalize_candidate_value(
+                corrected_value, candidate.get("value_type", "Text"))
             updates.append({"sheet": candidate.get("target_sheet") or "Data",
                             "cell": target_cell, "decision": decision, "value": corrected_value})
         if not updates:
