@@ -128,7 +128,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 "target_cell": next((r.get("target_cell") for r in matching_rules if r.get("target_cell")), item["target_cell"]),
                 "target_sheet": next((r.get("target_sheet") for r in matching_rules if r.get("target_sheet")), "Data"),
                 "extractor_row": item.get("extractor_row"),
-                "confidence": 0.65, "needs_review": True,
+                "confidence": page.ocr_confidence, "needs_review": True,
                 "ambiguous": sum(1 for other, other_aliases, _ in prepared
                                  if set(a.casefold() for a in aliases) &
                                     set(a.casefold() for a in other_aliases)) > 1,
@@ -165,7 +165,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     "page": found["page"], "source": "user_learning_rule",
                     "source_label": found["source_label"], "target_cell": target_cell,
                     "target_sheet": rule.get("target_sheet") or "Data",
-                    "confidence": 0.60, "needs_review": True, "ambiguous": False,
+                    "confidence": page.ocr_confidence, "needs_review": True, "ambiguous": False,
                     "value_type": "Text",
                 })
     return results
