@@ -161,11 +161,12 @@ class MainWindow(QMainWindow):
         heading.setObjectName("brand")
         box.addWidget(heading)
         box.addWidget(QLabel("Map a new or alternate printed label to a standard field. "
-                             "Use form scope when the same wording means different things elsewhere."))
+                             "Use form scope when the same wording means different things elsewhere. "
+                             "For a field missing from PDF_Extractor, enter its target cell (for example H30)."))
         self.alias_input = QLineEdit()
         self.alias_input.setPlaceholderText("Printed label, e.g. Customer's Full Name")
         self.field_input = QLineEdit()
-        self.field_input.setPlaceholderText("Canonical field key, e.g. name")
+        self.field_input.setPlaceholderText("Exact field name from PDF_Extractor, or a new field name")
         self.form_input = QLineEdit()
         self.form_input.setPlaceholderText("Form scope (optional; * means all forms)")
         self.sheet_input = QLineEdit()
@@ -182,13 +183,18 @@ class MainWindow(QMainWindow):
         export.clicked.connect(self.export_rules)
         imp = QPushButton("Import rules")
         imp.clicked.connect(self.import_rules)
+        remove = QPushButton("Remove selected rule")
+        remove.clicked.connect(self.remove_selected_rule)
         row.addWidget(teach)
         row.addWidget(export)
         row.addWidget(imp)
+        row.addWidget(remove)
         box.addLayout(row)
         self.rules_summary = QLabel(f"{len(self.learning.rules)} saved local rules")
         box.addWidget(self.rules_summary)
-        box.addStretch()
+        self.rules_list = QListWidget()
+        box.addWidget(self.rules_list, 1)
+        self.refresh_rules_list()
         return page
 
     def _backup_page(self):
@@ -567,13 +573,34 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Save error", str(exc))
 
+
+    def refresh_rules_list(self):
+        if not hasattr(self, "rules_list"):
+            return
+        self.rules_list.clear()
+        for rule in self.learning.rules:
+            scope = rule.get("form", "*")
+            target = (rule.get("target_sheet") or "Data") + "!" + (rule.get("target_cell") or "schema")
+            self.rules_list.addItem(rule.get("alias", "") + "  ->  " +
+                                    rule.get("field", "") + "  [" + scope + "; " + target + "]")
+        self.rules_summary.setText(str(len(self.learning.rules)) + " saved local rules")
+
+    def remove_selected_rule(self):
+        row = self.rules_list.currentRow()
+        if row < 0:
+            QMessageBox.information(self, "Select rule", "Choose a learning rule to remove.")
+            return
+        self.learning.rules.pop(row)
+        self.learning.save()
+        self.refresh_rules_list()
+
     def teach_label(self):
         try:
             self.learning.teach(self.alias_input.text(), self.field_input.text(),
                                 form=self.form_input.text() or "*",
                                 target_sheet=self.sheet_input.text(),
                                 target_cell=self.cell_input.text())
-            self.rules_summary.setText(f"{len(self.learning.rules)} saved local rules")
+            self.refresh_rules_list()
             QMessageBox.information(self, "Saved", "This label rule will be used in future extraction.")
         except Exception as exc:
             QMessageBox.warning(self, "Cannot save rule", str(exc))
@@ -593,7 +620,7 @@ class MainWindow(QMainWindow):
         if path:
             try:
                 count = self.learning.import_rules(path)
-                self.rules_summary.setText(f"{len(self.learning.rules)} saved local rules")
+                self.refresh_rules_list()
                 QMessageBox.information(self, "Imported", f"Imported {count} rules.")
             except Exception as exc:
                 QMessageBox.critical(self, "Import error", str(exc))
