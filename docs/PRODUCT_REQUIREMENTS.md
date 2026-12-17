@@ -157,7 +157,7 @@ A release is not considered compliant until tests and a Windows acceptance run v
 - A confirmed selection may be saved as a reusable rule only after explicit operator approval. Store the label/field mapping, profile, region anchor, and context—not the selected image, OCR text, or customer value.
 - If the same label appears more than once, show each occurrence and ask the operator to select the correct one. Never infer the destination from occurrence order alone.
 - Provide a separate app-owned `AOF_Extraction` sheet in the working copy. It must list required Data fields, destination cells, matched PDF label, extracted candidate, page, source method, confidence, status, and a verified correction column. It is a review/audit surface, not a replacement for Data as the authoritative schema.
-- If `AOF_Extraction` is missing, create it in the working copy. Never add it to or modify the original source workbook. If Data is missing, explain that the required field schema cannot be inferred safely; do not fabricate a Data field list.
+- If `AOF_Extraction` is missing, create it in the working copy. If `Data` is missing, create a clearly marked blank Data setup sheet in the working copy and guide the operator to add required labels/destinations. Do not infer or fabricate the required field list from form sheets or PDF_Extractor. Never add sheets to or modify the original source workbook.
 - Corrections entered in `AOF_Extraction` must synchronize with the review screen and be revalidated before any Data cell is updated.
 
 ## 16. Source workbook isolation and optional update feature
