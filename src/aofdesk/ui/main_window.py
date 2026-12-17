@@ -1086,8 +1086,8 @@ class MainWindow(QMainWindow):
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
             if self.pdf_path:
-                self.run_extraction()
                 self.nav.setCurrentRow(1)
+                self.run_extraction()
             return True
         except Exception as exc:
             self._workflow_failed("Workbook setup", exc, "Close the workbook in Excel, check that the file is not read-only or locked, confirm you have write access to its folder, then select it again.")
@@ -1108,8 +1108,8 @@ class MainWindow(QMainWindow):
                 return
             self.pdf_path = pdf_path
             self.pdf_label.setText(pdf_path.name + "  ·  synthetic practice data")
-            self.run_extraction()
             self.nav.setCurrentRow(1)
+            self.run_extraction()
             QMessageBox.information(
                 self, "Practice files ready",
                 "AOF Desk loaded a synthetic sample workbook and PDF. No customer files were used.\n\n"
