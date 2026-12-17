@@ -109,3 +109,8 @@ Final UI hardening — 17 December 2026
 - Made sample practice isolate its synthetic PDF so a previously selected customer PDF cannot be extracted accidentally.
 - Refined regression coverage for the final progress, navigation, file-selection, and error states.
 - This commit is the final validation target. Build and test the exact branch head; do not publish a release unless pytest, Ruff, bundled bilingual OCR smoke testing, installer packaging and portable packaging all succeed.
+
+
+Final UI validation target — 17 December 2026
+- Final interaction polish: warning and error states are visually distinct, the final navigation button is labelled End of steps, and all workflow actions have explicit success/recovery states.
+- Validate the exact final branch head including all UI, OCR progress, test and documentation changes.
