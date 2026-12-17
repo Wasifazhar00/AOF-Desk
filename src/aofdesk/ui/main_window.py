@@ -139,10 +139,12 @@ class MainWindow(QMainWindow):
         self.form_scope_combo.addItem("*")
         scope_row.addWidget(self.form_scope_combo)
         box.addLayout(scope_row)
-        self.candidate_table = QTableWidget(0, 8)
+        self.candidate_table = QTableWidget(0, 9)
         self.candidate_table.setHorizontalHeaderLabels(
-            ["Field", "Candidate value", "PDF page", "Source", "OCR confidence", "Target", "Mapping", "Decision"])
+            ["English field", "Candidate value (English)", "PDF page", "Source",
+             "OCR confidence", "Target", "Mapping", "PDF label (editable)", "Decision"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
+        self.candidate_table.itemChanged.connect(self._candidate_item_changed)
         box.addWidget(self.candidate_table, 1)
         buttons = QHBoxLayout()
         refresh = QPushButton("Re-run extraction")
@@ -238,10 +240,11 @@ class MainWindow(QMainWindow):
             "THE SIMPLE WORKFLOW\\n\\n"
             "1. Choose your existing Excel workbook. The app reads its Data and PDF_Extractor sheets.\\n"
             "2. Choose the customer's filled PDF. Native PDF text is preferred; bundled OCR handles scanned pages offline.\\n"
-            "3. Review detected values. Click Keep, Update or Clear. Double-click a value to correct it.\\n"
+            "3. Review detected values. Click Keep, Update or Clear. Edit the candidate value in English.\\n"
+             "   Correct English field or PDF label in the review table to teach the mapping automatically.\\n"
             "4. Check customer identity. A real identifier conflict cannot be overridden. If identifiers are missing, continue only after personally confirming the same customer.\\n"
             "5. Continue to approval and save as a NEW workbook. The original is not overwritten.\\n\\n"
-            "Fields absent from a particular form are left unchanged. Joint, Asaan, current and savings forms can contain different fields; only mapped fields are proposed. Teaching labels is optional."
+            "Urdu is only a fallback for locating labels; values saved to the workbook must be English. Fields absent from a form are left unchanged."
         )
 
     def _install_decision_buttons(self, row, selected="Keep"):
@@ -258,15 +261,43 @@ class MainWindow(QMainWindow):
             buttons[label] = button
             layout.addWidget(button)
         holder._decision_buttons = buttons
-        self.candidate_table.setCellWidget(row, 7, holder)
+        self.candidate_table.setCellWidget(row, 8, holder)
         self._set_row_decision(row, selected)
 
+    def _candidate_item_changed(self, item):
+        """Persist a corrected source-label to English-field mapping automatically."""
+        if getattr(self, "_loading_candidates", False) or item is None:
+            return
+        row = item.row()
+        if row >= len(self.candidates) or item.column() not in (0, 7):
+            return
+        candidate = self.candidates[row]
+        if item.column() == 0:
+            candidate["field"] = item.text().strip()
+        else:
+            candidate["source_label"] = item.text().strip()
+        alias = str(candidate.get("source_label", "")).strip()
+        field = str(candidate.get("field", "")).strip()
+        if not alias or not field:
+            return
+        try:
+            self.learning.teach(
+                alias, field, form=self.form_scope_combo.currentText() or "*",
+                target_sheet=candidate.get("target_sheet") or "Data",
+                target_cell=candidate.get("target_cell") or "",
+                note="Automatically learned from review-table correction",
+            )
+            self.refresh_rules_list()
+            self.status.setText(f"Learned label: {alias} → {field} (saved locally)")
+        except Exception as exc:
+            self.status.setText(f"Could not save learning correction: {exc}")
+
     def _row_decision(self, row):
-        holder = self.candidate_table.cellWidget(row, 7)
+        holder = self.candidate_table.cellWidget(row, 8)
         return getattr(holder, "_selected_decision", "Keep") if holder else "Keep"
 
     def _set_row_decision(self, row, decision):
-        holder = self.candidate_table.cellWidget(row, 7)
+        holder = self.candidate_table.cellWidget(row, 8)
         if not holder:
             return
         holder._selected_decision = decision
@@ -562,6 +593,7 @@ class MainWindow(QMainWindow):
             else:
                 self.schema = []
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.form_scope_combo.currentText())
+            self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
                 mapping = ("Suspicious value" if item.get("suspicious_value") else
@@ -571,10 +603,12 @@ class MainWindow(QMainWindow):
                 confidence = ("Not scored" if item.get("confidence") is None
                               else str(round(item["confidence"], 1)) + "%")
                 values = [item["field"], item["value"], str(item["page"]),
-                          item["source"], confidence, target_display, mapping]
+                          item["source"], confidence, target_display, mapping,
+                          item.get("source_label", "")]
                 for col, value in enumerate(values):
                     self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
                 self._install_decision_buttons(row, "Keep")
+            self._loading_candidates = False
             total_words = sum(p.word_count for p in pages)
             identity_note = ""
             if self.workbook_path:
@@ -654,6 +688,12 @@ class MainWindow(QMainWindow):
                 return
             value_item = self.candidate_table.item(row, 1)
             corrected_value = value_item.text() if value_item else candidate.get("value")
+            if decision == "update" and any("\\u0600" <= ch <= "\\u06ff" for ch in str(corrected_value or "")):
+                QMessageBox.warning(
+                    self, "English value required",
+                    "Urdu is used only to find fields. The master Data sheet and forms are English-only. "
+                    "Replace this candidate with its English value before approving Update.")
+                return
             if (decision == "update" and candidate.get("suspicious_value")
                     and is_suspicious_value(corrected_value)):
                 QMessageBox.warning(
