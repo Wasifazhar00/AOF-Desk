@@ -1085,6 +1085,9 @@ class MainWindow(QMainWindow):
                 f"Safety backup of original:\n{backup}\n\n"
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
+            if self.pdf_path:
+                self.run_extraction()
+                self.nav.setCurrentRow(1)
             return True
         except Exception as exc:
             self._workflow_failed("Workbook setup", exc, "Close the workbook in Excel, check that the file is not read-only or locked, confirm you have write access to its folder, then select it again.")
@@ -1124,6 +1127,13 @@ class MainWindow(QMainWindow):
         try:
             self.pdf_path = Path(path)
             self.pdf_label.setText(self.pdf_path.name)
+            if not self.workbook_path:
+                self.workflow_panel.show_step(
+                    "PDF selected",
+                    "Now choose the Excel master workbook. AOF Desk will start extraction automatically once both files are selected.",
+                )
+                self.status.setText("PDF selected · waiting for Excel workbook")
+                return
             self.run_extraction()
             self.nav.setCurrentRow(1)
         except Exception as exc:
