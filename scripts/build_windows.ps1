@@ -77,8 +77,9 @@ if (!(Test-Path "$Bundle\tesseract.exe")) { throw "Tesseract binary missing from
 if (!(Test-Path "$Bundle\tessdata\eng.traineddata")) { throw "English OCR model missing." }
 if (!(Test-Path "$Bundle\tessdata\urd.traineddata")) { throw "Urdu OCR model missing." }
 $LanguageCheck = & "$Bundle\tesseract.exe" --tessdata-dir "$Bundle\tessdata" --list-langs 2>&1
-if ($LASTEXITCODE -ne 0 -or ($LanguageCheck -notmatch "(?m)^eng$") -or ($LanguageCheck -notmatch "(?m)^urd$")) {
-    throw "Bundled Tesseract cannot load both required language models: $LanguageCheck"
+$LanguageCheckText = $LanguageCheck -join "`n"
+if ($LASTEXITCODE -ne 0 -or ($LanguageCheckText -notmatch "(?m)^\s*eng\s*$") -or ($LanguageCheckText -notmatch "(?m)^\s*urd\s*$")) {
+    throw "Bundled Tesseract cannot load both required language models: $LanguageCheckText"
 }
 
 choco install innosetup --yes --no-progress
