@@ -53,7 +53,15 @@ def test_garbled_native_pdf_text_is_ignored_when_ocr_is_available():
 
 def test_english_label_with_urdu_value_is_kept_as_unicode():
     page = ExtractedPage(1, "", True, 0,
-                         ocr_text="Account Holder Name: محمد علی",
+                         ocr_text="Customer Name: محمد علی",
                          ocr_confidence=91.0)
     result = extract_labeled_candidates([page])
     assert result[0]["value"] == "محمد علی"
+
+
+
+def test_joint_savings_form_scope_matches_combined_workbook_sheet():
+    from aofdesk.services.field_extract import detect_form_scope
+
+    page = ExtractedPage(1, "Application for Joint Savings Account", False, 6)
+    assert detect_form_scope([page], ["Current", "Savings", "Joint Savings"]) == "Joint Savings"
