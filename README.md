@@ -1,6 +1,6 @@
 # AOF Desk 0.3.0 release candidate
 
-Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and reconciling them with an existing Excel banking-form workbook.
+Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and filling an Excel banking-form workbook. The selected PDF is the source of customer values; the workbook supplies the destination structure.
 
 ## Implemented in the current development build
 
@@ -14,7 +14,7 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and re
 - Exact labels can be found in the middle of a line, supporting two-column PDF rows.
 - English synonyms and Urdu printed labels are read from the workbook.
 - Per-field review with editable values and Keep / Update / Clear decisions, including bulk decision controls.
-- Customer identity checks using account number, CIF, and CNIC; conflicting identifiers hard-block saving, while missing identifiers require explicit manual confirmation.
+- PDF-first customer data extraction: existing values in the Excel Data sheet are treated as potentially stale and are never compared with PDF identifiers or used to block extraction / saving.
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore.
@@ -39,7 +39,7 @@ The current build still needs validation on a clean Windows 11 x64 computer and 
 - Source workbooks are never edited in place.
 - OCR candidates are suggestions, not verified facts.
 - Blank OCR output never means Clear.
-- Conflicting or insufficient customer identity blocks saving.
+- Existing Excel customer values may belong to a previous customer; they are replaced only through reviewed PDF extraction decisions.
 - Keep backups in a trusted local or encrypted location.
 
 ## Development
