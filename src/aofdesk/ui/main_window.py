@@ -1104,7 +1104,10 @@ class MainWindow(QMainWindow):
         """Load a synthetic workbook/PDF pair so new users can practise immediately."""
         try:
             workbook_path, pdf_path = create_practice_files()
+            previous_pdf_path = self.pdf_path
+            self.pdf_path = None
             if not self.load_workbook_path(workbook_path):
+                self.pdf_path = previous_pdf_path
                 return
             self.pdf_path = pdf_path
             self.pdf_label.setText(pdf_path.name + "  ·  synthetic practice data")
