@@ -4,6 +4,10 @@ run-name: "AOF Desk — FINAL VERSION — Windows x64"
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "release/FINAL_VERSION.txt"
 
 concurrency:
   group: aof-desk-windows-build-${{ github.ref }}
