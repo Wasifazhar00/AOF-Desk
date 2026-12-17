@@ -1,5 +1,5 @@
 #define AppName "AOF Desk"
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 #define Publisher "AOF Desk"
 #define ExeName "AOF-Desk.exe"
 
