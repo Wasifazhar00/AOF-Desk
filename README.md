@@ -18,7 +18,7 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and fi
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore.
-- New-output workbook saving with source protection and backup creation; Excel is instructed to recalculate formulas so linked form sheets refresh from Data when opened.
+- New-output workbook saving with source protection and backup creation. When Microsoft Excel is installed, AOF Desk edits the isolated copy through Excel automation to preserve workbook-native shapes, drawings, VBA and print settings, then recalculates linked form formulas. If Excel automation is unavailable, a clearly warned compatibility save is offered; complex workbook objects may not survive that fallback.
 - Multi-sheet form selection and HTML preview. Selected-sheet PDF export uses Microsoft Excel's native print engine when installed; if Excel automation is unavailable, the app asks before producing a clearly labelled approximate PDF. The PDF matching profile is separate from output form selection.
 - Beginner/Advanced navigation, an interactive first-run guided tour, a searchable offline Help Centre, and a synthetic sample-practice workflow that does not require customer files.
 - One-click redacted diagnostics that report technical environment and OCR asset status without reading customer documents or including personal paths or customer values.
