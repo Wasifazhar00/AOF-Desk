@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 from aofdesk.services.pdf_reader import extract_pdf
 from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_region_data
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
-from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates
+from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
@@ -217,6 +217,9 @@ class MainWindow(QMainWindow):
         select_region = QPushButton("Select PDF area for selected field")
         select_region.clicked.connect(lambda: _select_pdf_region(self))
         buttons.addWidget(select_region)
+        sheet_corrections = QPushButton("Load verified corrections from sheet")
+        sheet_corrections.clicked.connect(lambda: _load_sheet_corrections(self))
+        buttons.addWidget(sheet_corrections)
         mark_update = QPushButton("Set all to Update")
         mark_update.clicked.connect(lambda: self.set_all_decisions("Update"))
         mark_keep = QPushButton("Set all to Keep")
@@ -1037,3 +1040,35 @@ def _select_pdf_region(window):
     except Exception as exc:
         QMessageBox.critical(window, "PDF selection OCR failed",
             f"Could not read the selected PDF area.\n\nReason: {exc}\n\nTry another page or a larger, clearer selection. The source workbook remains unchanged.")
+
+
+def _load_sheet_corrections(window):
+    """Import operator-verified AOF_Extraction column J values into review."""
+    workbook = window.active_workbook_path()
+    if not workbook or not workbook.is_file():
+        QMessageBox.information(window, "No working workbook", "Select an Excel workbook first.")
+        return
+    try:
+        corrections = read_extraction_corrections(workbook)
+        if not corrections:
+            QMessageBox.information(window, "No corrections found",
+                "Enter verified values in column J (Verified Correction) of the AOF_Extraction sheet, save the workbook, then click this button.")
+            return
+        changed = 0
+        for row, candidate in enumerate(window.candidates):
+            target = str(candidate.get("target_cell", "")).strip().upper()
+            if target and target in corrections:
+                candidate["value"] = corrections[target]
+                candidate["source"] = "Verified AOF_Extraction correction"
+                candidate["not_found"] = False
+                candidate["suspicious_value"] = is_suspicious_value(corrections[target])
+                window.candidate_table.item(row, 1).setText(corrections[target])
+                window.candidate_table.item(row, 3).setText(candidate["source"])
+                window.candidate_table.item(row, 6).setText("Verified sheet correction")
+                changed += 1
+        QMessageBox.information(window, "Corrections loaded",
+            f"Loaded {changed} verified correction(s). Review each value and choose Update before saving to Data.")
+        window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
+    except Exception as exc:
+        QMessageBox.critical(window, "Could not read corrections",
+            f"AOF_Extraction could not be read. Close it in Excel, save your changes, and try again.\n\n{exc}")
