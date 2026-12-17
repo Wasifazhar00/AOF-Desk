@@ -1,3 +1,5 @@
+import threading
+
 from aofdesk.services import ocr
 
 
@@ -7,6 +9,8 @@ def test_ocr_reports_each_page_completion_on_calling_thread(monkeypatch):
 
     monkeypatch.setattr(ocr, "ocr_pdf_page_data", fake_page)
     events = []
+    caller_thread = threading.get_ident()
+    callback_threads = []
     results, errors = ocr.ocr_pdf_pages_data(
         "sample.pdf", [0, 1, 2], max_workers=2,
         progress_callback=lambda done, total, index, ok: events.append(
