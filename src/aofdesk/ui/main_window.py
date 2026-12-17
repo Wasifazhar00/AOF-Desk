@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox,
     QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView, QSizePolicy, QScrollArea, QFrame
 )
@@ -713,6 +713,33 @@ class MainWindow(QMainWindow):
             else:
                 self.schema = []
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
+            # Re-run operator-approved page-relative region rules for this form.
+            active_scope = self.current_form_scope().strip()
+            for rule in self.learning.rules:
+                anchor = rule.get("region_anchor")
+                if not anchor or rule.get("form", "*") not in ("*", active_scope):
+                    continue
+                target_cell = str(rule.get("target_cell", "")).strip().upper()
+                candidate = next((item for item in self.candidates
+                                  if str(item.get("target_cell", "")).strip().upper() == target_cell
+                                  and target_cell), None)
+                if candidate is None:
+                    continue
+                try:
+                    region_page = int(anchor.get("page_index", 0))
+                    region_rect = tuple(anchor.get("rect", []))
+                    region_result = ocr_pdf_region_data(self.pdf_path, region_page, region_rect)
+                    region_value = " ".join(str(region_result.get("text", "")).split()).strip()
+                    if region_value:
+                        candidate["value"] = region_value
+                        candidate["page"] = region_page + 1
+                        candidate["source"] = "Learned region OCR"
+                        candidate["confidence"] = region_result.get("mean_word_confidence")
+                        candidate["not_found"] = False
+                        candidate["suspicious_value"] = is_suspicious_value(region_value)
+                        candidate["region_anchor"] = anchor
+                except Exception as region_error:
+                    self.status.setText("A saved PDF region needs review: " + str(region_error))
             # Mirror extracted evidence into the app-owned sheet in the isolated copy.
             active_copy = self.active_workbook_path()
             if active_copy and active_copy.is_file():
