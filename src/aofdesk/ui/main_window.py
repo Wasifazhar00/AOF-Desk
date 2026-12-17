@@ -987,7 +987,7 @@ class MainWindow(QMainWindow):
             except ExcelAutomationUnavailable as native_error:
                 answer = QMessageBox.question(
                     self, "Excel-native workbook editing unavailable",
-                    str(native_error) + "\\n\\n"
+                    str(native_error) + "\n\n"
                     "Compatibility saving uses a Python workbook library. It preserves cell values, "
                     "formulas and common formatting, but may not preserve every Excel drawing, shape, "
                     "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
@@ -1007,7 +1007,7 @@ class MainWindow(QMainWindow):
             )
             QMessageBox.information(
                 self, "Saved safely",
-                f"New workbook:\\n{path}\\n\\nSource backup:\\n{backup}\\n\\n{save_note}"
+                f"New workbook:\n{path}\n\nSource backup:\n{backup}\n\n{save_note}"
             )
         except Exception as exc:
             QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
