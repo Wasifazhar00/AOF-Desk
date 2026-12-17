@@ -13,7 +13,7 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and re
 - Per-field review with editable values and Keep / Update / Clear decisions, including bulk decision controls.
 - Customer identity checks using account number, CIF, and CNIC; conflicts or no strong match block saving.
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
-- Learning rules can be listed, removed, exported, and imported.
+- Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore.
 - New-output workbook saving with source protection and backup creation.
 - Multi-sheet form selection, HTML preview, selected-sheet PDF export, and print-dialog support.
