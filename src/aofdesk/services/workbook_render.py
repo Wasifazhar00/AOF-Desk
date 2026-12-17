@@ -28,6 +28,10 @@ def _color(color) -> str | None:
     return None
 
 
+def _contains_urdu(value: str) -> bool:
+    return any("\\u0600" <= char <= "\\u06ff" for char in str(value or ""))
+
+
 def _cell_text(cell) -> str:
     value = cell.value
     if value is None:
@@ -91,6 +95,11 @@ def workbook_sheets_html(path: str | Path, sheet_names: list[str]) -> str:
                     cell = ws.cell(row, col)
                     value_cell = value_ws.cell(row, col)
                     value = _cell_text(value_cell)
+                    # Formula cells are the dynamic values pulled from Data.
+                    # Keep static bilingual form labels untouched, but never
+                    # render an Urdu-script customer value into an output form.
+                    if cell.data_type == "f" and _contains_urdu(value):
+                        value = ""
                     styles = []
                     fill = _color(cell.fill.fgColor) if cell.fill and cell.fill.fill_type else None
                     font_color = _color(cell.font.color) if cell.font else None
