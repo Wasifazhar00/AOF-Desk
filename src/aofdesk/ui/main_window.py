@@ -690,9 +690,9 @@ class MainWindow(QMainWindow):
                     self.candidate_table.setRowCount(0)
                     self._loading_candidates = False
                     self.pdf_summary.setText(
-                        "DATA SHEET FOUND, BUT NO FIELD LABELS WERE RECOGNISED. "
+                        "NO DATA FIELD LABELS WERE RECOGNISED. If AOF Desk created a blank Data setup sheet, add your required English labels and destination cells there. "
                         "Nothing has been changed. AOF Desk will not fall back to the shorter PDF_Extractor list. "
-                        "Check that Data contains English field labels in cells immediately left of their destination values, "
+                        "Check that Data contains English field labels in cells immediately left of their destination values (D/E, G/H, or J/K), "
                         "then choose Re-run extraction."
                     )
                     self.status.setText("Data field layout not recognised · no updates allowed")
