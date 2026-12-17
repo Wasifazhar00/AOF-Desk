@@ -100,6 +100,8 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         workbook.ForceFullCalculation = True
         excel.CalculateFullRebuild()
         workbook.Save()
+        workbook.Close(SaveChanges=False)
+        workbook = None
         saved = True
         if target.exists():
             backup_file(target)
