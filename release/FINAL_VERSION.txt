@@ -71,3 +71,9 @@ UI stylesheet syntax repair validation — 17 December 2026
 - Close the application QSS stylesheet before MainWindow class definition.
 - Run full Windows tests, lint, bilingual OCR smoke test, and package both release artifacts.
 - Do not publish a release unless every validation stage succeeds.
+
+Test-hang diagnosis and prevention — 17 December 2026
+- The previous Windows job reached its 45-minute limit while pytest was still running; dependency installation had already completed, and lint/OCR/package steps were never reached.
+- Guard the delayed first-run Guided Tour callback so it cannot launch a modal dialog after the main window is hidden or closed.
+- Add a regression test for the hidden-window callback.
+- Run pytest verbosely with the 20 slowest durations and a 120-second per-test timeout so a future hang reports its test name and stack instead of consuming the full job timeout.
