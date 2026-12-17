@@ -1001,7 +1001,9 @@ def _select_pdf_region(window):
         return
     candidate = window.candidates[row]
     try:
-        dialog = PDFRegionDialog(str(window.pdf_path), int(candidate.get("page") or 1), window)
+        page_hint = candidate.get("page")
+        initial_page = int(page_hint) if str(page_hint or "").strip().isdigit() else 1
+        dialog = PDFRegionDialog(str(window.pdf_path), initial_page, window)
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selection:
             return
         selection = dialog.selection
@@ -1030,8 +1032,13 @@ def _select_pdf_region(window):
         if form_scope in ("", "*"):
             QMessageBox.information(window, "Value recovered", "The value is ready for review. Choose a specific PDF label profile before saving a reusable location rule.")
         else:
+            alias = str(candidate.get("source_label") or candidate["field"]).strip()
+            destination = str(candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
             answer = QMessageBox.question(window, "Remember this field location?",
-                f"Save this PDF region as a reusable rule for '{form_scope}' and '{candidate['field']}'? Only the page-relative box and field mapping are saved; the selected image and customer value are not stored.",
+                f"Save this verified mapping for future '{form_scope}' PDFs?\\n\\n"
+                f"PDF label: {alias}\\nData field: {candidate['field']}\\n"
+                f"Destination: {destination}\\nTemporary sample for confirmation: {value}\\n\\n"
+                "Only the page-relative box and mapping are saved. The sample value, selected image and customer data are not stored.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
             if answer == QMessageBox.StandardButton.Yes:
                 window.learning.teach(candidate.get("source_label") or candidate["field"], candidate["field"],
@@ -1097,7 +1104,7 @@ def _approve_selected_learning(window):
         QMessageBox.information(window, "Choose a form profile", "Select a specific PDF label profile before saving a reusable mapping.")
         return
     answer = QMessageBox.question(window, "Approve reusable label mapping?",
-        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nOnly the mapping is saved, never the extracted customer value.",
+        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nTemporary sample for confirmation: {candidate.get('value', '')}\\n\\nOnly the mapping is saved, never the sample value or extracted customer data.",
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
     if answer != QMessageBox.StandardButton.Yes:
         return
