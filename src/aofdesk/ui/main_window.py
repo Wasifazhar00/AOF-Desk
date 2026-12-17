@@ -911,11 +911,11 @@ class MainWindow(QMainWindow):
         if not names:
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
+        self.nav.setCurrentRow(4)
         self._workflow_start("Preview forms", "Rendering a preview of the selected output sheets.")
         try:
             self.preview.setHtml(workbook_sheets_html(source, names))
             self._workflow_complete("Preview ready", f"Previewed {len(names)} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.")
-            self.nav.setCurrentRow(4)
         except Exception as exc:
             self._workflow_failed("Preview forms", exc, "Confirm the workbook is saved and at least one output sheet is selected. If Excel has the file locked, close it and refresh the preview.")
             QMessageBox.critical(self, "Preview error", explain_error(exc, "PDF preview"))
@@ -1007,9 +1007,12 @@ class MainWindow(QMainWindow):
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
+                self._workflow_start("Print selected sheets", "Sending the selected sheets to the Windows print system.")
                 document.print(printer)
+                self._workflow_complete("Print job sent", "The approximate print job was sent. Check the printed layout against the Excel workbook.")
                 self.status.setText("Approximate print job sent")
         except Exception as exc:
+            self._workflow_failed("Print selected sheets", exc, "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.")
             QMessageBox.critical(self, "Print error", explain_error(exc, "printing"))
 
     def _placeholder(self, heading, detail):
