@@ -166,11 +166,16 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     prepared = []
     for item in schema:
         label = item["pdf_label"]
-        aliases = list(catalog.get(label, catalog.get(item["field"], [label])))
-        if label not in aliases:
-            aliases.insert(0, label)
-        if item["field"] not in aliases:
-            aliases.append(item["field"])
+        # Data's own label is the primary search term. PDF_Extractor and
+        # the Labels sheet add alternate printed wording, never replace the
+        # authoritative Data field list.
+        data_label = str(item.get("field", "")).strip()
+        aliases = [data_label] if data_label else []
+        if label and label not in aliases:
+            aliases.append(label)
+        aliases.extend(catalog.get(label, []))
+        aliases.extend(catalog.get(data_label, []))
+        aliases = list(dict.fromkeys(alias for alias in aliases if alias))
         matching_rules = []
         target_sheet_name = item.get("target_sheet") or "Data"
         if learning_store:
@@ -317,9 +322,9 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 "ambiguous": (
                     field_key not in ("branchname", "branchcode")
                     and sum(
-                        1 for other, other_aliases, _ in prepared
-                        if (set(a.casefold() for a in aliases) &
-                            set(a.casefold() for a in other_aliases)
+                        1 for other, _, _ in prepared
+                        if (re.sub(r"[^a-z0-9]", "", str(other.get("pdf_label", "")).casefold())
+                            == re.sub(r"[^a-z0-9]", "", str(item.get("pdf_label", "")).casefold())
                             and int(other.get("occurrence") or 1) ==
                                 int(item.get("occurrence") or 1))
                     ) > 1
