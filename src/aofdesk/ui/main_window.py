@@ -630,6 +630,7 @@ class MainWindow(QMainWindow):
                 for col, value in enumerate([sheet["name"], sheet["rows"],
                                              sheet["columns"], sheet["merged_ranges"]]):
                     self.summary.setItem(row, col, QTableWidgetItem(str(value)))
+            self.update_forms_summary()
             backup = backup_file(self.workbook_path)
             self.status.setText("Workbook loaded · safety backup created")
             QMessageBox.information(self, "Backup created", f"Safety copy saved to:\n{backup}")
