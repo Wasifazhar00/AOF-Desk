@@ -89,7 +89,7 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 - A test PDF containing customer, emergency, and NOK phone numbers maps each number only to its correctly labelled destination; ambiguous numbers require operator choice.
 - A two-line address retains Address Line 1 and the Tehsil/District continuation in Address Line 2.
 - English and Urdu PDFs are processed using embedded text extraction and OCR as applicable, with evidence and confidence visible for both detection paths.
-- Offline semantic suggestions work with networking disabled if the optional model is included; the application remains usable without the model.
+- Deterministic alias and region rules work with networking disabled; no AI model is included or required.
 - Learning suggestions are approval-gated and the local store contains no customer-specific values.
 - The final export step allows a subset of form sheets to be selected, and unselected sheets are not included in PDF output.
 - A4 page setup and each selected worksheet's existing print area are preserved and verified in the exported PDF.
@@ -128,7 +128,7 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 
 - The portable package starts on a clean compatible Windows x64 machine without Python, developer tools, a conventional installer, or network access.
 - The app can be launched from a removable drive and from a normal writable folder; it clearly handles read-only locations and offers an appropriate data-storage choice.
-- Required English and Urdu OCR works offline from the portable package. The app remains usable if the optional semantic model is absent.
+- Required English and Urdu OCR and deterministic local learning work offline. No AI model or network service is included or required.
 - The distributable excludes development-only files and is size-audited; release notes report actual installer/portable package sizes.
 - First-run tour, Beginner mode, Advanced mode, searchable help, and detailed error guidance are available offline.
 - Each major workflow step has contextual instructions, a clear next action, and recovery guidance.
@@ -148,7 +148,7 @@ A release is not considered compliant until tests and a Windows acceptance run v
 - Learned rules contain no customer-specific values.
 - Source files remain unchanged and output recovery/backup behavior works.
 
-## 15. Manual PDF region selection and guided recovery
+## 16. Manual PDF region selection and guided recovery
 
 - Every field in the Data sheet remains visible in review even when automatic extraction fails.
 - Provide a PDF page viewer with zoom, page navigation, and a rectangle selection tool. The operator can draw a box around a label, a value, or a complete field region.
@@ -160,7 +160,7 @@ A release is not considered compliant until tests and a Windows acceptance run v
 - If `AOF_Extraction` is missing, create it in the working copy. If `Data` is missing, create a clearly marked blank Data setup sheet in the working copy and guide the operator to add required labels/destinations. Do not infer or fabricate the required field list from form sheets or PDF_Extractor. Never add sheets to or modify the original source workbook.
 - Corrections entered in `AOF_Extraction` must synchronize with the review screen and be revalidated before any Data cell is updated.
 
-## 16. Source workbook isolation and optional update feature
+## 17. Source workbook isolation and offline operation
 
 - Immediately after a workbook is selected, create a separate working copy and use only that copy for app operations. The source workbook must remain byte-for-byte unchanged by AOF Desk.
 - Add app-owned sheets only to the working copy. Existing source form sheets, formulas, print areas, page setup, and VBA must be preserved in the copy; do not create or rewrite existing form sheets.
