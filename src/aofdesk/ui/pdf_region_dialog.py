@@ -117,11 +117,11 @@ class PDFRegionDialog(QDialog):
     def _render_page(self):
         with fitz.open(self.pdf_path) as document:
             page = document[self.page_spin.value() - 1]
-            pix = page.get_pixmap(matrix=fitz.Matrix(130 / 72, 130 / 72), alpha=False)
+            pix = page.get_pixmap(matrix=fitz.Matrix(160 / 72, 160 / 72), alpha=False)
             image = QPixmap()
             image.loadFromData(pix.tobytes("png"))
         scaled = image.scaled(
-            1000, 700, Qt.AspectRatioMode.KeepAspectRatio,
+            1200, 1600, Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
         self.image_label.set_page_pixmap(scaled)
