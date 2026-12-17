@@ -94,6 +94,10 @@ def test_workflow_panel_shows_percentage_completion_and_recovery(qapp):
     assert panel.progress.maximum() == 100
     assert panel.progress.value() == 45
     assert "45%" in panel.percent.text()
+    panel.attention("OCR warnings", "One page needs manual review.", "Select a larger PDF area.")
+    assert panel.progress.value() == 100
+    assert "Complete" in panel.percent.text()
+    assert "Select a larger PDF area" in panel.error.text()
     panel.failed("Import", "Workbook is locked.", "Close it in Excel and retry.")
     assert panel.progress.maximum() == 100
     assert panel.progress.value() == 0
