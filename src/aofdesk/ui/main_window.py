@@ -208,6 +208,9 @@ class MainWindow(QMainWindow):
         row.addWidget(xbtn)
         row.addWidget(self.xlsx_label, 1)
         box.addLayout(row)
+        practice_button = QPushButton("Try sample practice · no customer files needed")
+        practice_button.clicked.connect(self.start_practice_mode)
+        box.addWidget(practice_button)
         row2 = QHBoxLayout()
         self.pdf_label = QLabel("No PDF selected")
         pbtn = QPushButton("Choose filled PDF")
@@ -668,8 +671,10 @@ class MainWindow(QMainWindow):
     def choose_workbook(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Select Excel workbook", "", "Excel (*.xlsx *.xlsm)")
-        if not path:
-            return
+        if path:
+            self.load_workbook_path(path)
+
+    def load_workbook_path(self, path):
         try:
             source_path = Path(path)
             # Create and use a separate working copy immediately. The selected
@@ -700,13 +705,32 @@ class MainWindow(QMainWindow):
             self.update_forms_summary()
             self.status.setText("Source workbook protected · isolated working copy created")
             QMessageBox.information(self, "Safe working copy ready",
-                f"Original workbook (read-only):\n{source_path}\n\n"
-                f"Working copy used by AOF Desk:\n{working_copy}\n\n"
-                f"Safety backup of original:\n{backup}\n\n"
+                f"Original workbook (read-only):\\n{source_path}\\n\\n"
+                f"Working copy used by AOF Desk:\\n{working_copy}\\n\\n"
+                f"Safety backup of original:\\n{backup}\\n\\n"
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
         except Exception as exc:
             QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
+
+    def start_practice_mode(self):
+        """Load a synthetic workbook/PDF pair so new users can practise immediately."""
+        try:
+            workbook_path, pdf_path = create_practice_files()
+            self.load_workbook_path(workbook_path)
+            self.pdf_path = pdf_path
+            self.pdf_label.setText(pdf_path.name + "  ·  synthetic practice data")
+            self.run_extraction()
+            self.nav.setCurrentRow(1)
+            QMessageBox.information(
+                self, "Practice files ready",
+                "AOF Desk loaded a synthetic sample workbook and PDF. No customer files were used.\\n\\n"
+                "Try editing a value, using Keep or Update, and saving a new practice workbook. "
+                "The original sample files are only training material."
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, "Practice mode error",
+                                 explain_error(exc, "starting sample practice"))
 
     def choose_pdf(self):
         path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
