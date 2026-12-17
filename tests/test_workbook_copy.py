@@ -1,6 +1,6 @@
 from openpyxl import Workbook, load_workbook
 
-from aofdesk.services.workbook import prepare_working_copy, write_extraction_candidates
+from aofdesk.services.workbook import prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 
 
 def test_prepare_working_copy_never_changes_source_and_adds_private_sheet(tmp_path):
@@ -61,3 +61,16 @@ def test_extraction_candidates_are_written_only_to_working_copy(tmp_path):
     finally:
         check.close()
     assert source.read_bytes() == original_bytes
+
+
+def test_verified_extraction_sheet_corrections_are_read_by_target_cell(tmp_path):
+    source = tmp_path / "corrections.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    ws = wb.create_sheet("AOF_Extraction")
+    ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"])
+    ws.append(["Customer Name", "Data", "E7", "Name", "OCR text", 1, "OCR", 72, "Needs review", "Correct English Name"])
+    wb.save(source)
+    wb.close()
+
+    assert read_extraction_corrections(source) == {"E7": "Correct English Name"}
