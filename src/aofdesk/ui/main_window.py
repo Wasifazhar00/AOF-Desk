@@ -225,19 +225,19 @@ class MainWindow(QMainWindow):
         heading = QLabel("Teach AOF Desk your labels")
         heading.setObjectName("brand")
         box.addWidget(heading)
-        box.addWidget(QLabel("Map a new or alternate printed label to a standard field. "
-                             "Use form scope when the same wording means different things elsewhere. "
-                             "For a field missing from PDF_Extractor, enter its target cell (for example H30)."))
+        box.addWidget(QLabel("Map an alternate PDF label to the exact field label in Data. "
+                             "Use form scope when the same wording means different things on different forms. "
+                             "For a new field, add its label and destination to Data first; you can then teach its PDF label here."))
         self.alias_input = QLineEdit()
         self.alias_input.setPlaceholderText("Printed label, e.g. Customer's Full Name")
         self.field_input = QLineEdit()
-        self.field_input.setPlaceholderText("Exact field name from PDF_Extractor, or a new field name")
+        self.field_input.setPlaceholderText("Exact field label from Data sheet")
         self.form_input = QLineEdit()
         self.form_input.setPlaceholderText("Form scope (optional; * means all forms)")
         self.sheet_input = QLineEdit()
-        self.sheet_input.setPlaceholderText("Target sheet (optional)")
+        self.sheet_input.setPlaceholderText("Destination sheet (Data master)")
         self.cell_input = QLineEdit()
-        self.cell_input.setPlaceholderText("Target cell (optional, e.g. B4)")
+        self.cell_input.setPlaceholderText("Data destination cell (optional, e.g. E6)")
         for widget in (self.alias_input, self.field_input, self.form_input,
                        self.sheet_input, self.cell_input):
             box.addWidget(widget)
@@ -290,14 +290,14 @@ class MainWindow(QMainWindow):
     def show_user_guide(self):
         QMessageBox.information(
             self, "AOF Desk · Quick guide",
-            "THE SIMPLE WORKFLOW\\n\\n"
-            "1. Choose your existing Excel workbook. Data defines every field and target cell; PDF_Extractor only supplies printed-label hints.\\n"
-            "2. Choose the customer's filled PDF. Native PDF text is preferred; bundled OCR handles scanned pages offline.\\n"
-            "3. Review detected values. Click Keep, Update or Clear. Edit the candidate value in English.\\n"
-             "   Correct English field or PDF label in the review table to teach the mapping automatically.\\n"
-            "4. Check customer identity. A real identifier conflict cannot be overridden. If identifiers are missing, continue only after personally confirming the same customer.\\n"
-            "5. Continue to approval and save as a NEW workbook. Approved values go to Data; choose forms separately for preview / export. The original is not overwritten.\\n\\n"
-            "Urdu is only a fallback for locating labels; values saved to the workbook must be English. Fields absent from a form are left unchanged."
+            "THE SIMPLE WORKFLOW\n\n"
+            "1. Choose your existing Excel workbook. Data defines every field and target cell; PDF_Extractor only supplies printed-label hints.\n"
+            "2. Choose the customer's filled PDF. Readable English PDF text is preferred; bundled OCR supplements scanned or damaged text, offline.\n"
+            "3. Review every Data field. Click Keep, Update or Clear. Edit the candidate value in English.\n"
+            "   Correct the English field or PDF label in the review table to teach the mapping automatically.\n"
+            "4. Check customer identity. A real identifier conflict cannot be overridden. If identifiers are missing, continue only after personally confirming the same customer.\n"
+            "5. Save approved changes as a NEW workbook. Values go to Data; choose form sheets separately for preview / export. The original is not overwritten.\n\n"
+            "Urdu is a fallback for locating labels only; values saved to the workbook must be English. Fields absent from a PDF are left unchanged."
         )
 
     def _install_decision_buttons(self, row, selected="Keep"):
