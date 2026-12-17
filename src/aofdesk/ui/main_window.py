@@ -550,6 +550,7 @@ class MainWindow(QMainWindow):
                 char_map = read_urdu_character_map(active_workbook)
                 for extracted_page in pages:
                     extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
+                    extracted_page.ocr_text = normalize_urdu_text(extracted_page.ocr_text, char_map)
                 schema = read_extraction_schema(active_workbook)
                 # The explicit PDF_Extractor map takes priority. Add any remaining
                 # Data-sheet label/value pairs as automatic fallback search targets.
@@ -605,7 +606,7 @@ class MainWindow(QMainWindow):
                 + (" OCR warnings: " + "; ".join(ocr_errors) if ocr_errors else ""))
             if not self.candidates:
                 summary_text += (
-                    "\\n\\nNO FIELDS DETECTED — Nothing has been changed. "
+                    "\n\nNO FIELDS DETECTED — Nothing has been changed. "
                     "Check that the selected workbook belongs to this PDF, that Data contains "
                     "field labels beside their value cells, and that the PDF is readable. "
                     "If the PDF is a scan, check the OCR language pack and page quality. "
@@ -629,7 +630,7 @@ class MainWindow(QMainWindow):
                 return
             answer = QMessageBox.question(
                 self, "Confirm customer manually",
-                "The app could not find enough matching identifiers.\\n\\n"
+                "The app could not find enough matching identifiers.\n\n"
                 "Have you personally checked the PDF and Excel Data sheet and confirmed that they belong to the SAME customer?\\n\\n"
                 "Continue only if you are certain.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -681,7 +682,7 @@ class MainWindow(QMainWindow):
             self.output_workbook_path = Path(path)
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
             QMessageBox.information(self, "Saved safely",
-                                    f"New workbook:\\n{path}\\n\\nSource backup:\\n{backup}")
+                                    f"New workbook:\n{path}\n\nSource backup:\n{backup}")
         except Exception as exc:
             QMessageBox.critical(self, "Save error", str(exc))
 
