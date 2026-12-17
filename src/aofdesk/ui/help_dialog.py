@@ -46,9 +46,13 @@ class HelpCenterDialog(QDialog):
         for title, body in HELP_TOPICS.items():
             if not needle or needle in title.casefold() or needle in body.casefold():
                 self.topics.addItem(title)
-        matches = self.topics.findItems(current, 0) if current else []
-        if matches:
-            self.topics.setCurrentItem(matches[0])
+        current_row = next(
+            (index for index in range(self.topics.count())
+             if self.topics.item(index).text() == current),
+            -1,
+        )
+        if current_row >= 0:
+            self.topics.setCurrentRow(current_row)
         elif self.topics.count():
             self.topics.setCurrentRow(0)
         else:
