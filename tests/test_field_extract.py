@@ -176,7 +176,7 @@ def test_repeated_identical_pdf_labels_are_never_assigned_by_appearance_order():
 
     page = ExtractedPage(
         1,
-        "Contact Number: 03001111111\\nContact Number: 03002222222",
+        "Contact Number: 03001111111\nContact Number: 03002222222",
         False,
         6,
     )
