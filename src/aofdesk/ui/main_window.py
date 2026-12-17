@@ -255,7 +255,8 @@ class MainWindow(QMainWindow):
             self.approval_status.setText(
                 str(len(selected)) + " proposed change(s). Keep means no change; Clear is explicit. "
                 "The source workbook is never overwritten.")
-\n    def _forms_page(self):
+
+    def _forms_page(self):
         page = QWidget()
         box = QVBoxLayout(page)
         heading = QLabel("Choose form sheets")
