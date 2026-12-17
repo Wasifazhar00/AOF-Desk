@@ -26,6 +26,7 @@ from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
+from aofdesk.ui.workflow_panel import WorkflowPanel
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import Qt, QSettings, QTimer
@@ -143,6 +144,10 @@ class MainWindow(QMainWindow):
         header.addWidget(self.status)
         layout.addLayout(header)
 
+        self.workflow_panel = WorkflowPanel()
+        self.workflow_panel.help_requested.connect(self.show_user_guide)
+        layout.addWidget(self.workflow_panel)
+
         guide = QLabel("1  Select Excel + PDF     →     2  Review detected fields     →     3  Choose Keep / Update / Clear     →     4  Save a NEW workbook")
         guide.setWordWrap(True)
         guide.setStyleSheet("QLabel { background:#e8effb; color:#20385f; border:1px solid #d2def2; border-radius:10px; padding:12px 16px; font-size:10pt; font-weight:600; }")
@@ -165,7 +170,7 @@ class MainWindow(QMainWindow):
         self._add_page(self._preview_page())
         self._add_page(self._learning_page())
         self._add_page(self._backup_page())
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav.currentRowChanged.connect(self._on_workflow_step_changed)
         self.nav.setCurrentRow(0)
         split.addWidget(self.nav)
         split.addWidget(self.stack)
@@ -177,6 +182,43 @@ class MainWindow(QMainWindow):
         self.set_ui_mode(self.mode_combo.currentText())
         QTimer.singleShot(650, self.offer_first_run_tour)
 
+
+    def _on_workflow_step_changed(self, index):
+        self.stack.setCurrentIndex(index)
+        guidance = {
+            0: ("STEP 1 OF 7 · IMPORT FILES",
+                "Choose the Excel master workbook, then the completed customer PDF. AOF Desk creates a protected working copy; your originals stay unchanged."),
+            1: ("STEP 2 OF 7 · EXTRACT & REVIEW",
+                "Run extraction, check every proposed value against the PDF, and correct missing or uncertain fields. Urdu helps locate labels; approved Data values must be English."),
+            2: ("STEP 3 OF 7 · APPROVE UPDATES",
+                "Review the proposed changes. Keep leaves a value untouched, Update writes the verified value, and Clear is only for an intentional deletion."),
+            3: ("STEP 4 OF 7 · SELECT FORMS",
+                "Tick only the form sheets needed for this customer. This selection is separate from PDF field matching."),
+            4: ("STEP 5 OF 7 · PREVIEW & EXPORT",
+                "Preview the selected sheets. Prefer Microsoft Excel's native PDF export for the closest match to the original print layout."),
+            5: ("STEP 6 OF 7 · TEACH LABELS",
+                "Save a reusable mapping only after verifying the PDF label and exact Data destination. Learning stays on this PC."),
+            6: ("STEP 7 OF 7 · BACKUPS & RESTORE",
+                "Create a backup before recovery. Restore only the backup that belongs to the workbook you intend to recover."),
+        }
+        title, detail = guidance.get(index, ("AOF DESK", "Follow the steps in order."))
+        self.workflow_panel.show_step(title, detail)
+
+    def _workflow_start(self, title, detail):
+        self.workflow_panel.update_progress(title, detail, 5)
+        QApplication.processEvents()
+
+    def _workflow_progress(self, title, detail, value):
+        self.workflow_panel.update_progress(title, detail, value)
+        QApplication.processEvents()
+
+    def _workflow_complete(self, title, detail):
+        self.workflow_panel.complete(title, detail)
+        QApplication.processEvents()
+
+    def _workflow_failed(self, title, exc, solution):
+        self.workflow_panel.failed(title, explain_error(exc, title), solution)
+        QApplication.processEvents()
 
     def set_ui_mode(self, mode):
         """Beginner mode keeps the core workflow visible; advanced tools remain available."""
