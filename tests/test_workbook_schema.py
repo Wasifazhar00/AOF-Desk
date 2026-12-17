@@ -190,7 +190,7 @@ def test_repeated_data_label_maps_to_distinct_pdf_occurrences():
         {"field": "Address line 2", "target_cell": "E10", "pdf_label": "City",
          "match_mode": "Exact", "occurrence": 1},
         {"field": "City / State", "target_cell": "H11", "pdf_label": "City",
-         "match_mode": "Exact", "occurrence": 1},
+         "match_mode": "Exact", "occurrence": 2},
     ]
     result = extract_from_workbook_schema(pages, schema)
     assert {item["field"]: item["value"] for item in result} == {
