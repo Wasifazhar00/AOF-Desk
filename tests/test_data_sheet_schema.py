@@ -75,9 +75,13 @@ def test_repeated_data_label_uses_second_pdf_occurrence(tmp_path):
     ws.title = "Data"
     ws["D1"] = "Address line 2"
     ws["E1"] = ""
+    ws["D2"] = "Address line 1"
+    ws["E2"] = ""
     ws["G1"] = "City / State"
     ws["H1"] = ""
-    for cell in ("D1", "G1"):
+    ws["G2"] = "Country"
+    ws["H2"] = ""
+    for cell in ("D1", "D2", "G1", "G2"):
         ws[cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     wb.save(path)
     wb.close()
