@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import re
 from .pdf_reader import ExtractedPage
-from .learning import LabelLearningStore, normalize_label
+from .learning import LabelLearningStore
 
 LABELS = {
     "account_number": [r"Account Number", r"Account No"],
     "name": [r"Title of Account", r"Name as per CNIC", r"Customer Name", r"Full Name"],
     "cif": [r"CIF No", r"CIF Number"],
-    "father_name": [r"Father\s*/\s*Husband Name", r"Father Name", r"Husband Name"],
+    "father_name": [r"Father\\s*/\\s*Husband Name", r"Father Name", r"Husband Name"],
     "mother_name": [r"Mother Name"],
     "date_of_birth": [r"Date of Birth", r"DOB"],
     "cnic": [r"Identity No", r"CNIC No", r"National Identity Number"],
@@ -38,6 +38,23 @@ def _label_patterns(store: LabelLearningStore | None, form: str) -> dict[str, li
     return patterns
 
 
+def _looks_like_label(text: str, patterns: list[str]) -> bool:
+    return any(re.search(rf"^\\s*(?:{pattern})\\b", text, re.IGNORECASE)
+               for pattern in patterns)
+
+
+def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
+    tail = line[end:]
+    positions = []
+    for alias in aliases:
+        match = re.search(re.escape(alias), tail, re.IGNORECASE)
+        if match:
+            positions.append(match.start())
+    if positions:
+        tail = tail[:min(positions)]
+    return tail.strip(" :：-\\t")
+
+
 def extract_labeled_candidates(pages: list[ExtractedPage],
                                learning_store: LabelLearningStore | None = None,
                                form: str = "*") -> list[dict]:
@@ -45,12 +62,12 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
     patterns = _label_patterns(learning_store, form)
     all_patterns = [p for group in patterns.values() for p in group]
     for page in pages:
-        lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
+        lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
         for index, line in enumerate(lines):
             for field, aliases in patterns.items():
-                match = next((re.search(rf"^\s*(?:{p})\s*[:：\-]?\s*(.*?)\s*$",
-                                        line, re.IGNORECASE) for p in aliases
-                              if re.search(rf"^\s*(?:{p})\b", line, re.IGNORECASE)), None)
+                match = next((re.search(rf"^\\s*(?:{pattern})\\s*[:：-]?\\s*(.*?)\\s*$",
+                                        line, re.IGNORECASE) for pattern in aliases
+                              if re.search(rf"^\\s*(?:{pattern})\\b", line, re.IGNORECASE)), None)
                 if not match:
                     continue
                 value = (match.group(1) or "").strip(" :-：")
@@ -58,26 +75,14 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
                     value = next((candidate for candidate in lines[index + 1:index + 4]
                                   if candidate and not _looks_like_label(candidate, all_patterns)), "")
                 if value:
-                    results.append({"field": field, "value": value, "page": page.page_number,
-                                    "source": "native_pdf_text", "confidence": 0.65,
-                                    "needs_review": True, "source_label": line,
-                                    "form": form})
+                    results.append({
+                        "field": field, "value": value, "page": page.page_number,
+                        "source": "Tesseract OCR" if page.ocr_confidence is not None else "Native PDF text",
+                        "confidence": page.ocr_confidence, "needs_review": True,
+                        "source_label": line, "form": form,
+                    })
                 break
-    # Keep first candidate per field/page; duplicates across pages are retained for review.
     return results
-
-
-def _looks_like_label(text: str, patterns: list[str]) -> bool:
-    return any(re.search(rf"^\s*(?:{p})\b", text, re.IGNORECASE) for p in patterns)
-
-
-def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
-    tail = line[end:]
-    next_positions = [match.start() for alias in aliases
-                      if (match := re.search(re.escape(alias), tail, re.IGNORECASE))]
-    if next_positions:
-        tail = tail[:min(next_positions)]
-    return tail.strip(" :：-\\t")
 
 
 def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
@@ -94,54 +99,66 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         matching_rules = []
         if learning_store:
             for rule in learning_store.rules:
-                if (rule.get("form", "*") in ("*", form)
-                        and rule.get("field") == item["field"]):
+                if rule.get("form", "*") in ("*", form) and rule.get("field") == item["field"]:
                     aliases.append(rule.get("alias", ""))
                     matching_rules.append(rule)
         aliases = [alias for alias in aliases if alias]
         all_labels.extend(aliases)
         prepared.append((item, aliases, matching_rules))
+
     results = []
     for item, aliases, matching_rules in prepared:
         mode = item.get("match_mode", "Exact").casefold()
         occurrences = []
         for page in pages:
-            lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
+            lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
             for index, line in enumerate(lines):
                 for alias in aliases:
                     escaped = re.escape(alias)
                     if mode == "contains":
                         matched = re.search(escaped, line, re.IGNORECASE)
                     elif mode == "starts":
-                        matched = re.search(rf"^\s*{escaped}\b", line, re.IGNORECASE)
+                        matched = re.search(rf"^\\s*{escaped}\\b", line, re.IGNORECASE)
                     else:
-                        matched = re.search(rf"^\s*{escaped}\s*[:：-]?", line, re.IGNORECASE)
+                        matched = re.search(rf"^\\s*{escaped}\\s*[:：-]?", line, re.IGNORECASE)
                     if not matched:
                         continue
-                    tail = _value_after_label(line, matched.end(), all_labels)
-                    value = tail or next((candidate for candidate in lines[index + 1:index + 4]
-                                          if candidate and not _looks_like_label(candidate,
-                                              [re.escape(x) for x in all_labels])), "")
+                    value = _value_after_label(line, matched.end(), all_labels)
+                    if not value:
+                        value = next((candidate for candidate in lines[index + 1:index + 4]
+                                      if candidate and not _looks_like_label(
+                                          candidate, [re.escape(x) for x in all_labels])), "")
                     if value:
-                        occurrences.append({"value": value, "page": page.page_number,
-                                            "source_label": line, "source": "Tesseract OCR" if page.ocr_confidence is not None else "Native PDF text"})
+                        occurrences.append({
+                            "value": value, "page": page.page_number,
+                            "source_label": line,
+                            "source": "Tesseract OCR" if page.ocr_confidence is not None else "Native PDF text",
+                            "confidence": page.ocr_confidence,
+                        })
                     break
+
         occurrence = max(1, int(item.get("occurrence", 1))) - 1
         if occurrence < len(occurrences):
             found = occurrences[occurrence]
+            target_cell = next((rule.get("target_cell") for rule in matching_rules
+                                if rule.get("target_cell")), item["target_cell"])
+            target_sheet = next((rule.get("target_sheet") for rule in matching_rules
+                                 if rule.get("target_sheet")), "Data")
             results.append({
                 "field": item["field"], "value": found["value"],
                 "page": found["page"], "source": found["source"],
                 "source_label": found["source_label"],
-                "target_cell": next((r.get("target_cell") for r in matching_rules if r.get("target_cell")), item["target_cell"]),
-                "target_sheet": next((r.get("target_sheet") for r in matching_rules if r.get("target_sheet")), "Data"),
+                "target_cell": target_cell, "target_sheet": target_sheet,
                 "extractor_row": item.get("extractor_row"),
-                "confidence": page.ocr_confidence, "needs_review": True,
-                "ambiguous": sum(1 for other, other_aliases, _ in prepared
-                                 if set(a.casefold() for a in aliases) &
-                                    set(a.casefold() for a in other_aliases)) > 1,
+                "confidence": found["confidence"], "needs_review": True,
+                "ambiguous": sum(
+                    1 for other, other_aliases, _ in prepared
+                    if set(a.casefold() for a in aliases) &
+                       set(a.casefold() for a in other_aliases)
+                ) > 1,
                 "value_type": item.get("value_type", "Text"),
             })
+
     # User-taught standalone rules can add a field missing from PDF_Extractor.
     if learning_store:
         known_targets = {item.get("target_cell") for item in schema}
@@ -153,28 +170,37 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 continue
             found = None
             for page in pages:
-                lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
+                lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
                 for index, line in enumerate(lines):
-                    match = re.search(rf"^\s*{re.escape(alias)}\s*[:：-]?\s*(.*?)\s*$",
-                                      line, re.IGNORECASE)
+                    match = re.search(
+                        rf"^\\s*{re.escape(alias)}\\s*[:：-]?\\s*(.*?)\\s*$",
+                        line, re.IGNORECASE)
                     if match:
                         value = (match.group(1) or "").strip(" :：-")
                         if not value:
-                            value = next((v for v in lines[index + 1:index + 4]
-                                          if v and not _looks_like_label(v, [re.escape(x) for x in all_labels])), "")
+                            value = next((candidate for candidate in lines[index + 1:index + 4]
+                                          if candidate and not _looks_like_label(
+                                              candidate, [re.escape(x) for x in all_labels])), "")
                         if value:
-                            found = {"value": value, "page": page.page_number, "source_label": line}
+                            found = {
+                                "value": value, "page": page.page_number,
+                                "source_label": line,
+                                "source": "Tesseract OCR + learned label"
+                                if page.ocr_confidence is not None
+                                else "Native PDF text + learned label",
+                                "confidence": page.ocr_confidence,
+                            }
                             break
                 if found:
                     break
             if found:
                 results.append({
                     "field": rule.get("field", alias), "value": found["value"],
-                    "page": found["page"], "source": "Tesseract OCR + learned label" if page.ocr_confidence is not None else "Native PDF text + learned label",
+                    "page": found["page"], "source": found["source"],
                     "source_label": found["source_label"], "target_cell": target_cell,
                     "target_sheet": rule.get("target_sheet") or "Data",
-                    "confidence": page.ocr_confidence, "needs_review": True, "ambiguous": False,
-                    "value_type": "Text",
+                    "confidence": found["confidence"], "needs_review": True,
+                    "ambiguous": False, "value_type": "Text",
                 })
     return results
 
