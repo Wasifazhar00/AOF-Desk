@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 import fitz
 import pytesseract
-from PIL import Image
+from pytesseract import Output
+from PIL import Image, ImageOps, ImageEnhance
 
 
 def bundled_tesseract() -> Path | None:
@@ -18,15 +19,39 @@ def bundled_tesseract() -> Path | None:
 
 
 def ocr_pdf_page(path: str | Path, page_index: int, languages: str = "eng+urd") -> str:
-    """OCR a page at 300 DPI. Requires the packaged Tesseract binary and language data."""
+    return ocr_pdf_page_data(path, page_index, languages)["text"]
+
+
+def ocr_pdf_page_data(path: str | Path, page_index: int,
+                      languages: str = "eng+urd") -> dict:
+    """Return text and word-level OCR confidence; confidence is not a correctness guarantee."""
     binary = bundled_tesseract()
     if binary is None:
         raise RuntimeError("The bundled OCR engine is missing. Reinstall AOF Desk.")
     with fitz.open(path) as doc:
+        if page_index < 0 or page_index >= len(doc):
+            raise IndexError("PDF page index is out of range.")
         page = doc[page_index]
         pix = page.get_pixmap(matrix=fitz.Matrix(300 / 72, 300 / 72), alpha=False)
         image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+    image = ImageOps.grayscale(image)
+    image = ImageEnhance.Contrast(image).enhance(1.5)
     try:
-        return pytesseract.image_to_string(image, lang=languages, config="--oem 1 --psm 6")
+        data = pytesseract.image_to_data(image, lang=languages,
+                                         config="--oem 1 --psm 6", output_type=Output.DICT)
     except pytesseract.TesseractError as exc:
         raise RuntimeError("Urdu/English OCR language data is unavailable in this installation.") from exc
+    words = []
+    scores = []
+    for word, raw in zip(data["text"], data["conf"]):
+        word = word.strip()
+        try:
+            score = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if word and score >= 0:
+            words.append(word)
+            scores.append(score)
+    return {"text": " ".join(words), "mean_word_confidence": (
+        round(sum(scores) / len(scores), 1) if scores else 0.0),
+        "word_count": len(words), "engine": "Tesseract eng+urd"}
