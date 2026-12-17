@@ -29,7 +29,7 @@ A successful CI build proves packaging and automated tests pass, not full produc
 - Confirm a timestamped backup is created and restore works.
 - Verify formulas, macros, formatting, print areas, merged cells, images, and page setup after saving a new workbook.
 - Select several form sheets, preview them, export to PDF, and print them.
-- Compare PDF/print output with Excel. The current HTML renderer is not guaranteed pixel-identical.
+- Compare PDF/print output with Excel. Native PDF export must use installed Excel's own print engine; if unavailable, the user must explicitly accept the approximate HTML renderer.
 - Test uninstall and upgrade without deleting user rules or backups.
 
 Do not label a release production-ready until real-workbook acceptance tests and a clean-machine
