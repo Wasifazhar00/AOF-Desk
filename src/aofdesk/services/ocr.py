@@ -1,6 +1,7 @@
 """Bundled, fully offline Tesseract OCR for mixed Urdu/English PDF pages."""
 from pathlib import Path
 from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
 import fitz
@@ -259,3 +260,25 @@ def validate_bundled_ocr_assets() -> list[str]:
         if not model.is_file() or model.stat().st_size < 1024:
             warnings.append(f"The bundled {language.upper()} OCR language model is missing or incomplete.")
     return warnings
+
+
+def ocr_pdf_pages_data(path: str | Path, page_indices: list[int],
+                       languages: str = "eng+urd", max_workers: int = 2) -> tuple[dict, dict]:
+    """OCR a bounded number of pages concurrently; return results and per-page errors."""
+    indices = list(dict.fromkeys(int(index) for index in page_indices))
+    if not indices:
+        return {}, {}
+    workers = max(1, min(int(max_workers), 2, len(indices)))
+    results, errors = {}, {}
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="aofdesk-ocr") as pool:
+        futures = {
+            pool.submit(ocr_pdf_page_data, path, index, languages): index
+            for index in indices
+        }
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                results[index] = future.result()
+            except Exception as exc:
+                errors[index] = str(exc)
+    return results, errors
