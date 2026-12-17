@@ -173,9 +173,20 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 or (len(populated) == 1 and pair_ratio >= 1.0 and label_like >= 1)):
                 candidate_columns.add(col)
 
-        label_columns = sorted(
-            col for col in candidate_columns if col - 1 not in candidate_columns
-        )
+        # In compact alternating layouts, multiword customer values can
+        # resemble labels. Treat each contiguous run as alternating
+        # label/value columns, starting with the leftmost candidate.
+        label_columns: list[int] = []
+        ordered_candidates = sorted(candidate_columns)
+        index = 0
+        while index < len(ordered_candidates):
+            run = [ordered_candidates[index]]
+            index += 1
+            while (index < len(ordered_candidates)
+                   and ordered_candidates[index] == run[-1] + 1):
+                run.append(ordered_candidates[index])
+                index += 1
+            label_columns.extend(run[::2])
         results: list[dict] = []
         seen_targets: set[str] = set()
         for row in range(1, ws.max_row + 1):
