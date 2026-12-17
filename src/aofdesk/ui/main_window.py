@@ -128,9 +128,9 @@ class MainWindow(QMainWindow):
         box.addWidget(heading)
         box.addWidget(QLabel("These are suggestions, not verified values. Review every row. "
                              "OCR confidence measures recognition confidence, not correctness."))
-        self.candidate_table = QTableWidget(0, 7)
+        self.candidate_table = QTableWidget(0, 8)
         self.candidate_table.setHorizontalHeaderLabels(
-            ["Field", "Candidate value", "PDF page", "Source", "Target cell", "Mapping", "Decision"])
+            ["Field", "Candidate value", "PDF page", "Source", "OCR confidence", "Target", "Mapping", "Decision"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         box.addWidget(self.candidate_table, 1)
         buttons = QHBoxLayout()
@@ -382,6 +382,8 @@ class MainWindow(QMainWindow):
                     result = ocr_pdf_page_data(self.pdf_path, index)
                     page.text = result["text"]
                     page.word_count = result["word_count"]
+                    page.ocr_confidence = result["mean_word_confidence"]
+                    page.low_confidence_words = result.get("low_confidence_words", 0)
                     ocr_pages += 1
             self.pages = pages
             if self.workbook_path:
@@ -399,14 +401,16 @@ class MainWindow(QMainWindow):
                 mapping = "Ambiguous label" if item.get("ambiguous") else "Review"
                 target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                                   if item.get("target_cell") else "")
+                confidence = ("Not scored" if item.get("confidence") is None
+                              else str(round(item["confidence"], 1)) + "%")
                 values = [item["field"], item["value"], str(item["page"]),
-                          item["source"], target_display, mapping]
+                          item["source"], confidence, target_display, mapping]
                 for col, value in enumerate(values):
                     self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
                 decision = QComboBox()
                 decision.addItems(["Keep", "Update", "Clear"])
                 decision.setCurrentText("Keep")
-                self.candidate_table.setCellWidget(row, 6, decision)
+                self.candidate_table.setCellWidget(row, 7, decision)
             total_words = sum(p.word_count for p in pages)
             identity_note = ""
             if self.workbook_path:
@@ -442,7 +446,7 @@ class MainWindow(QMainWindow):
             return
         updates = []
         for row, candidate in enumerate(self.candidates):
-            control = self.candidate_table.cellWidget(row, 6)
+            control = self.candidate_table.cellWidget(row, 7)
             decision = control.currentText().casefold() if control else "keep"
             if decision == "keep":
                 continue
