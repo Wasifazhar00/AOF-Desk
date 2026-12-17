@@ -54,6 +54,11 @@ def _looks_like_label(text: str, patterns: list[str]) -> bool:
                for pattern in patterns)
 
 
+def contains_urdu(value: str) -> bool:
+    """Urdu helps locate fields but is never accepted as an English output value."""
+    return any("\\u0600" <= char <= "\\u06ff" for char in str(value or ""))
+
+
 def is_suspicious_value(value: str) -> bool:
     text = str(value or "")
     if not text:
@@ -199,6 +204,11 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             item for item in ocr_occurrences
             if (item["page"], item["value"].casefold()) not in native_keys
         ]
+        # English labels always outrank Urdu fallback labels, regardless of page order.
+        occurrences.sort(key=lambda found: (
+            contains_urdu(found.get("source_label", "")),
+            found.get("source") != "Native PDF text",
+        ))
         occurrence = max(1, int(item.get("occurrence", 1))) - 1
         if occurrence < len(occurrences):
             found = occurrences[occurrence]
@@ -220,6 +230,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 ) > 1,
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": is_suspicious_value(found["value"]),
+                "requires_english": contains_urdu(found["value"]),
             })
 
     # User-taught standalone rules can add a field missing from PDF_Extractor.
@@ -266,6 +277,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     "confidence": found["confidence"], "needs_review": True,
                     "ambiguous": False, "value_type": "Text",
                     "suspicious_value": is_suspicious_value(found["value"]),
+                    "requires_english": contains_urdu(found["value"]),
                 })
     return results
 
