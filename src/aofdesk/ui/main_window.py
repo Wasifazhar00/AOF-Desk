@@ -40,6 +40,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("AOF Desk")
         self.resize(1180, 760)
         self.workbook_path = None
+        self.output_workbook_path = None
         self.pdf_path = None
         self.pages = []
         self.candidates = []
@@ -330,6 +331,11 @@ class MainWindow(QMainWindow):
         box.addLayout(row)
         return page
 
+    def active_workbook_path(self):
+        if self.output_workbook_path and self.output_workbook_path.is_file():
+            return self.output_workbook_path
+        return self.workbook_path
+
     def selected_form_names(self):
         return [self.forms_list.item(i).text() for i in range(self.forms_list.count())
                 if self.forms_list.item(i).checkState() == Qt.CheckState.Checked]
@@ -340,7 +346,8 @@ class MainWindow(QMainWindow):
             self.forms_list.item(i).setCheckState(state)
 
     def refresh_preview(self):
-        if not self.workbook_path:
+        source = self.active_workbook_path()
+        if not source:
             QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
             return
         names = self.selected_form_names()
@@ -348,26 +355,27 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
         try:
-            self.preview.setHtml(workbook_sheets_html(self.workbook_path, names))
+            self.preview.setHtml(workbook_sheets_html(source, names))
             self.nav.setCurrentRow(4)
         except Exception as exc:
             QMessageBox.critical(self, "Preview error", str(exc))
 
     def export_selected_pdf(self):
-        if not self.workbook_path:
+        source = self.active_workbook_path()
+        if not source:
             QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
             return
         names = self.selected_form_names()
         if not names:
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
-        default = self.workbook_path.with_name(self.workbook_path.stem + "_selected_forms.pdf")
+        default = source.with_name(source.stem + "_selected_forms.pdf")
         path, _ = QFileDialog.getSaveFileName(self, "Export selected forms", str(default), "PDF files (*.pdf)")
         if not path:
             return
         try:
             document = QTextDocument()
-            document.setHtml(workbook_sheets_html(self.workbook_path, names))
+            document.setHtml(workbook_sheets_html(source, names))
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
             printer.setOutputFileName(path)
@@ -378,7 +386,8 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "PDF export error", str(exc))
 
     def print_selected_sheets(self):
-        if not self.workbook_path:
+        source = self.active_workbook_path()
+        if not source:
             QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
             return
         names = self.selected_form_names()
@@ -387,7 +396,7 @@ class MainWindow(QMainWindow):
             return
         try:
             document = QTextDocument()
-            document.setHtml(workbook_sheets_html(self.workbook_path, names))
+            document.setHtml(workbook_sheets_html(source, names))
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
@@ -416,6 +425,7 @@ class MainWindow(QMainWindow):
         try:
             info = inspect_workbook(path)
             self.workbook_path = Path(path)
+            self.output_workbook_path = None
             self.xlsx_label.setText(self.workbook_path.name)
             self.summary.setRowCount(len(info["sheets"]))
             self.forms_list.clear()
@@ -578,7 +588,8 @@ class MainWindow(QMainWindow):
             if Path(path).resolve() == self.workbook_path.resolve():
                 raise ValueError("Choose a different output filename; the source workbook is read-only.")
             backup = save_cell_updates(self.workbook_path, path, updates)
-            self.status.setText("Reviewed output workbook saved")
+            self.output_workbook_path = Path(path)
+            self.status.setText("Reviewed output workbook saved · preview now uses this copy")
             QMessageBox.information(self, "Saved safely",
                                     f"New workbook:\\n{path}\\n\\nSource backup:\\n{backup}")
         except Exception as exc:
