@@ -1,7 +1,5 @@
 """Discover direct Data-cell dependencies used by selected form sheets."""
 
-from __future__ import annotations
-
 import re
 from pathlib import Path
 from openpyxl import load_workbook
