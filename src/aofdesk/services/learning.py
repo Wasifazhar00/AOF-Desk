@@ -80,7 +80,8 @@ class LabelLearningStore:
         self.rules = [r for r in self.rules if not (
             r.get("normalized_alias") == alias_key and
             r.get("form", "*") == rule["form"] and
-            r.get("target_sheet", "") == rule["target_sheet"])]
+            r.get("target_sheet", "") == rule["target_sheet"] and
+            r.get("target_cell", "") == rule["target_cell"])]
         self.rules.append(rule)
         self.save()
 
