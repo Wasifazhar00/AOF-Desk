@@ -184,12 +184,33 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             if repeated_block or styled_empty_block or single_row_pair:
                 possible_label_columns.add(col)
 
-        # In alternating A/B, C/D layouts a value such as "John Smith"
-        # can resemble a label. If its following column is itself a label
-        # column, treat the current column as the preceding value column.
+        label_terms = {
+            "account", "number", "name", "mobile", "branch", "address",
+            "cnic", "cif", "date", "country", "city", "income",
+            "occupation", "contact", "type", "email", "iban", "relation",
+            "relationship", "father", "mother", "source", "fund",
+            "employer", "department", "remitter", "title", "birth",
+            "expiry", "issue", "dob", "code", "mode",
+        }
+        # A value cell may itself look like a label (e.g. "John Smith").
+        # If the next cell contains a known label phrase, this column is the
+        # preceding value column, not another label column.
+        for col in list(possible_label_columns):
+            next_values = [
+                ws.cell(row, col + 1).value for row in range(1, ws.max_row + 1)
+            ]
+            if any(
+                isinstance(value, str)
+                and any(term in value.casefold() for term in label_terms)
+                for value in next_values
+            ):
+                possible_label_columns.discard(col)
+
+        # If two adjacent columns still look like label columns, the latter
+        # is normally the value column of the former (for example J/K).
         label_columns = sorted(
             col for col in possible_label_columns
-            if col + 1 not in possible_label_columns
+            if col - 1 not in possible_label_columns
         )
 
         section_terms = (
