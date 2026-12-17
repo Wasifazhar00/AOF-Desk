@@ -1,6 +1,7 @@
 """Bundled, fully offline Tesseract OCR for mixed Urdu/English PDF pages."""
 from pathlib import Path
 from functools import lru_cache
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
@@ -49,7 +50,14 @@ def _ocr_quality(data: dict, language: str, psm: int) -> float:
 
 
 def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
-    config = f'--oem 1 --psm {psm} --tessdata-dir "{binary.parent / "tessdata"}"'
+    # Avoid quoted --tessdata-dir arguments: pytesseract can preserve literal
+    # quotes when tokenizing config on Windows. TESSDATA_PREFIX also supports
+    # portable paths containing spaces and is inherited by bounded OCR workers.
+    tessdata = binary.parent / "tessdata"
+    if not tessdata.is_dir():
+        raise RuntimeError(f"Bundled Tesseract data directory is missing: {tessdata}")
+    os.environ["TESSDATA_PREFIX"] = str(tessdata)
+    config = f"--oem 1 --psm {psm}"
     return pytesseract.image_to_data(
         image, lang=language, config=config, output_type=Output.DICT
     )
