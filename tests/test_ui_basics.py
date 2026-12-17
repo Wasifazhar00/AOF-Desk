@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QPushButton
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.main_window import MainWindow
 from aofdesk.ui.tour_dialog import GuidedTour
+from aofdesk.ui.workflow_panel import WorkflowPanel
 
 
 @pytest.fixture(scope="module")
@@ -77,4 +78,31 @@ def test_first_run_tour_is_not_opened_for_hidden_window(qapp, monkeypatch):
     window.offer_first_run_tour()
 
     assert calls == []
+    window.close()
+
+
+
+def test_workflow_panel_shows_percentage_completion_and_recovery(qapp):
+    panel = WorkflowPanel()
+    panel.show_step("STEP 1", "Choose the Excel workbook.")
+    assert panel.progress.value() == 0
+    panel.update_progress("Import", "Inspecting workbook.", 45)
+    assert panel.progress.value() == 45
+    assert "45%" in panel.percent.text()
+    panel.failed("Import", "Workbook is locked.", "Close it in Excel and retry.")
+    assert panel.error.isVisible()
+    assert "Close it in Excel" in panel.error.text()
+    panel.complete("Import", "Workbook ready.")
+    assert panel.progress.value() == 100
+    assert not panel.error.isVisible()
+    panel.close()
+
+
+def test_navigation_updates_per_step_usage_guide(qapp):
+    window = MainWindow()
+    window.nav.setCurrentRow(1)
+    assert "EXTRACT & REVIEW" in window.workflow_panel.title.text()
+    assert "correct" in window.workflow_panel.detail.text().casefold()
+    window.nav.setCurrentRow(6)
+    assert "BACKUPS & RESTORE" in window.workflow_panel.title.text()
     window.close()
