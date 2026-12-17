@@ -616,19 +616,22 @@ class MainWindow(QMainWindow):
             if active_workbook:
                 scopes = [self.form_scope_combo.itemText(i)
                           for i in range(1, self.form_scope_combo.count())]
+                selected_scope = self.form_scope_combo.currentText().strip()
                 detected_scope = detect_form_scope(pages, scopes)
-                if detected_scope != "*":
+                # Auto-detect only while the operator leaves the selector at "*".
+                # Never overwrite an explicit selection when extraction is rerun.
+                if selected_scope in ("", "*") and detected_scope != "*":
                     self.form_scope_combo.setCurrentText(detected_scope)
-                else:
-                    self.form_scope_combo.setCurrentIndex(0)
                 char_map = read_urdu_character_map(active_workbook)
                 for extracted_page in pages:
                     extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
                     extracted_page.ocr_text = normalize_urdu_text(extracted_page.ocr_text, char_map)
-                schema = read_extraction_schema(active_workbook)
-                # The explicit PDF_Extractor map takes priority. Add any remaining
-                # Data-sheet label/value pairs as automatic fallback search targets.
-                schema += read_data_extraction_schema(active_workbook, schema)
+                configured_schema = read_extraction_schema(active_workbook)
+                # Data is the authoritative field list. PDF_Extractor contributes
+                # only the known printed label / type for the same target cell.
+                schema = read_data_extraction_schema(active_workbook, configured_schema)
+                if not schema:
+                    schema = configured_schema
                 self.schema = schema
                 catalog = read_label_catalog(active_workbook)
                 self.candidates = extract_from_workbook_schema(
