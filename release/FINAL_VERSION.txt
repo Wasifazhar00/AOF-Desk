@@ -1,16 +1,28 @@
-AOF Desk FINAL VERSION — Data-first extraction redesign
+AOF Desk FINAL VERSION — Windows x64 — Data-first workflow
 
-- Excel Data sheet is the authoritative list of fields and destination cells; all Data labels are searched.
-- PDF_Extractor and Labels provide alternate printed wording only.
-- Readable English PDF text is retained when embedded Urdu glyphs are damaged; offline OCR supplements it.
-- Matched and not-found fields are all shown; repeated labels are resolved by occurrence, with branch code/name split from one line.
-- The selected PDF form/learning scope is preserved when extraction is rerun.
-- Modernized UI and clearer separation of Data master output from form-sheet preview/export.
-- Customer identity conflicts remain a hard safety stop.
+Authoritative field discovery:
+- Excel Data is the sole source of required fields and destination cells.
+- Every labelled Data destination is searched, including blank cells across the supplied D/E, G/H and J/K blocks (46 fields in the supplied template).
+- PDF_Extractor and Labels provide alternate PDF wording and value-type hints only; they never replace or shorten the Data field list.
+- Missing Data labels produce an explicit diagnostic rather than silently falling back to PDF_Extractor.
 
+PDF extraction and learning:
+- English is the primary label language; Urdu is a fallback for locating labels only.
+- Broken embedded Urdu text triggers offline OCR while readable native English remains available.
+- Review lists matched and not-found fields, supports repeated labels and shared Branch labels, and saves local reusable corrections without customer values.
+- The PDF matching profile has a clear Auto-detect option and persists when extraction is re-run.
 
-Follow-up reliability work:
-- Responsive scrollable UI; PDF matching profile clearly separated from output form-sheet selection.
-- Data is mandatory and authoritative; no fallback to the shorter PDF_Extractor field list.
-- Output workbooks request full Excel formula recalculation so linked forms refresh from Data.
-- Regression tests cover all 46 supplied-template label destinations, missing Data sheets, formula refresh flags, and OCR routing for mixed English / broken embedded Urdu pages.
+UI and workbook workflow:
+- Responsive scrollable workspace pages and improved navigation.
+- PDF matching profile is separate from output form selection; output sheet selection is visible and retained on reruns.
+- Approved values are written only to Data. Linked formulas in KFS Current, KFS Saving and other form sheets are marked for full Excel recalculation when the output workbook is opened.
+- Source workbook is never overwritten; timestamped backup and restore remain available.
+
+Safety:
+- Urdu values are not accepted as English output.
+- Empty OCR results never mean Clear.
+- Conflicting account/CIF/CNIC identifiers hard-block updates; missing identifiers require explicit manual confirmation.
+- Customer documents are not included in the repository.
+
+Regression coverage:
+- Complete 46-field Data layout, no-Data-sheet rejection, formula recalculation flags, mixed-font OCR routing, label aliases, repeated fields, and identity conflicts.
