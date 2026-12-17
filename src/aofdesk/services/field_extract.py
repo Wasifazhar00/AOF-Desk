@@ -53,7 +53,10 @@ def _label_patterns(store: LabelLearningStore | None, form: str) -> dict[str, li
                 continue
             field = rule.get("field", "")
             alias = rule.get("alias", "")
-            if field in patterns and alias:
+            # Without a Data destination, only use aliases whose mapping is
+            # unambiguous across all saved target cells.
+            resolved = store.resolve(alias, form=form) if alias else None
+            if field in patterns and alias and resolved and resolved.get("field") == field:
                 patterns[field].append(re.escape(alias))
     return patterns
 
@@ -193,12 +196,15 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         if learning_store:
             for rule in learning_store.rules:
                 rule_sheet = rule.get("target_sheet", "")
+                rule_cell = str(rule.get("target_cell", "")).strip().upper()
+                item_cell = str(item.get("target_cell", "")).strip().upper()
+                cell_matches = bool(rule_cell and item_cell and rule_cell == item_cell)
+                # A target-specific rule must never leak to another Data cell,
+                # even if two Data labels happen to have identical wording.
+                unscoped_field_matches = not rule_cell and rule.get("field") == item["field"]
                 if (rule.get("form", "*") in ("*", form)
                         and rule_sheet in ("", target_sheet_name)
-                        and (rule.get("field") == item["field"]
-                             or (rule.get("target_cell") and
-                                 rule.get("target_cell").strip().upper() ==
-                                 item.get("target_cell", "").strip().upper()))):
+                        and (cell_matches or unscoped_field_matches)):
                     aliases.append(rule.get("alias", ""))
                     matching_rules.append(rule)
         matching_rules.sort(
