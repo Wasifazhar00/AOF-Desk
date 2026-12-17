@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
 from aofdesk.services.ocr import ocr_pdf_page_data
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema
-from aofdesk.services.workbook import inspect_workbook
+from aofdesk.services.workbook import inspect_workbook, save_cell_updates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
@@ -39,6 +39,8 @@ class MainWindow(QMainWindow):
         self.pdf_path = None
         self.pages = []
         self.candidates = []
+        self.identity_blocked = True
+        self.identity_reason = "Identity not checked."
         self.learning = LabelLearningStore()
         self.setStyleSheet(STYLE)
 
@@ -129,6 +131,9 @@ class MainWindow(QMainWindow):
         refresh = QPushButton("Re-run extraction")
         refresh.clicked.connect(self.run_extraction)
         buttons.addWidget(refresh)
+        apply_button = QPushButton("Save approved changes to a NEW workbook")
+        apply_button.clicked.connect(self.save_reviewed_workbook)
+        buttons.addWidget(apply_button)
         buttons.addStretch()
         box.addLayout(buttons)
         return page
@@ -278,12 +283,16 @@ class MainWindow(QMainWindow):
                 identity = compare_identity(read_master_identity(self.workbook_path),
                                             candidates_to_identity(self.candidates))
                 identity_note = f" Identity check: {identity['reason']}"
+                self.identity_blocked = identity["blocked"]
+                self.identity_reason = identity["reason"]
                 if identity["blocked"]:
                     identity_note += " BULK UPDATES BLOCKED."
                     self.status.setText("Identity conflict / insufficient match · updates blocked")
                 else:
                     self.status.setText("Identity partially matched · manual review required")
             else:
+                self.identity_blocked = True
+                self.identity_reason = "Select the source workbook before applying updates."
                 self.status.setText("PDF extraction complete · review required")
             self.pdf_summary.setText(
                 f"{len(pages)} pages · {total_words} extracted words · "
@@ -291,6 +300,48 @@ class MainWindow(QMainWindow):
                 "All candidates require human review." + identity_note)
         except Exception as exc:
             QMessageBox.critical(self, "Extraction error", str(exc))
+
+
+    def save_reviewed_workbook(self):
+        if not self.workbook_path or not self.candidates:
+            QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
+            return
+        if self.identity_blocked:
+            QMessageBox.warning(self, "Updates blocked", self.identity_reason +
+                                "\\nResolve customer identity conflicts or missing identifiers first.")
+            return
+        updates = []
+        for row, candidate in enumerate(self.candidates):
+            control = self.candidate_table.cellWidget(row, 6)
+            decision = control.currentText().casefold() if control else "keep"
+            if decision == "keep":
+                continue
+            target_cell = candidate.get("target_cell")
+            if not target_cell:
+                QMessageBox.warning(self, "Missing target",
+                                    f"No Data-sheet target cell is defined for {candidate['field']}.")
+                return
+            updates.append({"sheet": "Data", "cell": target_cell,
+                            "decision": decision, "value": candidate.get("value")})
+        if not updates:
+            QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
+            return
+        suffix = self.workbook_path.suffix.lower()
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save reviewed workbook as a new file",
+            str(self.workbook_path.with_name(self.workbook_path.stem + "_reviewed" + suffix)),
+            "Excel workbook (*.xlsx *.xlsm)")
+        if not path:
+            return
+        try:
+            if Path(path).resolve() == self.workbook_path.resolve():
+                raise ValueError("Choose a different output filename; the source workbook is read-only.")
+            backup = save_cell_updates(self.workbook_path, path, updates)
+            self.status.setText("Reviewed output workbook saved")
+            QMessageBox.information(self, "Saved safely",
+                                    f"New workbook:\\n{path}\\n\\nSource backup:\\n{backup}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Save error", str(exc))
 
     def teach_label(self):
         try:
