@@ -96,10 +96,10 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
             actual = [ws.cell(1, column).value for column in range(1, 11)]
             if actual != expected:
                 raise ValueError("A sheet named AOF_Extraction already exists with a different layout. Rename it in the working copy; AOF Desk will not overwrite it.")
-            ws.freeze_panes = "A2"
-            ws.auto_filter.ref = "A1:J1"
-            for column, width in {"A": 28, "B": 20, "C": 18, "D": 28, "E": 36, "F": 12, "G": 20, "H": 14, "I": 18, "J": 36}.items():
-                ws.column_dimensions[column].width = width
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = "A1:J1"
+        for column, width in {"A": 28, "B": 20, "C": 18, "D": 28, "E": 36, "F": 12, "G": 20, "H": 14, "I": 18, "J": 36}.items():
+            ws.column_dimensions[column].width = width
         if getattr(wb, "calculation", None) is not None:
             wb.calculation.calcMode = "auto"
             wb.calculation.fullCalcOnLoad = True
