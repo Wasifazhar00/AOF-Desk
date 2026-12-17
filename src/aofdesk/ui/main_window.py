@@ -1008,22 +1008,26 @@ class MainWindow(QMainWindow):
                 raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
             if selected_output.suffix.casefold() != suffix:
                 raise ValueError("Keep the same workbook file type as the source (" + suffix + ").")
-            native_excel_save = True
-            try:
-                backup = save_cell_updates_with_excel(source, path, updates)
-            except ExcelAutomationUnavailable as native_error:
-                answer = QMessageBox.question(
-                    self, "Excel-native workbook editing unavailable",
-                    str(native_error) + "\n\n"
-                    "Compatibility saving uses a Python workbook library. It preserves cell values, "
-                    "formulas and common formatting, but may not preserve every Excel drawing, shape, "
-                    "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if answer != QMessageBox.StandardButton.Yes:
-                    return
-                native_excel_save = False
+            native_excel_save = self.native_excel_mode
+            if native_excel_save:
+                try:
+                    backup = save_cell_updates_with_excel(source, path, updates)
+                except ExcelAutomationUnavailable as native_error:
+                    answer = QMessageBox.question(
+                        self, "Excel-native workbook editing unavailable",
+                        str(native_error) + "\n\n"
+                        "Compatibility saving uses a Python workbook library. It preserves cell values, "
+                        "formulas and common formatting, but may not preserve every Excel drawing, shape, "
+                        "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if answer != QMessageBox.StandardButton.Yes:
+                        return
+                    native_excel_save = False
+                    self.native_excel_mode = False
+                    backup = save_cell_updates(source, path, updates)
+            else:
                 backup = save_cell_updates(source, path, updates)
             self.output_workbook_path = Path(path)
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
