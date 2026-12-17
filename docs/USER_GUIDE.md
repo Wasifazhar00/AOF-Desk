@@ -140,7 +140,7 @@ Corrections are associated with the destination cell and are preserved when extr
 
 The temporary sample is shown for confirmation but is not stored. The rule stores only the label-to-field mapping and scope. Rules are local and work offline.
 
-For repeated labels that belong to different fields, teach separate rules with the correct target cells. If AOF Desk cannot distinguish repeated occurrences safely, leave them unresolved or select the correct PDF region manually.
+For repeated labels that belong to different fields, AOF Desk never assigns the first and second appearance to different Data destinations just because they occur in that order. The matching rows are marked Ambiguous and Update is blocked. Select the exact value region for each destination, then approve the target-specific region rule if you want to reuse it on future matching forms. An occurrence number in the workbook is treated as an explicit operator-authored distinction; do not set occurrence numbers unless you have verified the PDF layout.
 
 ## 10. Save the reviewed Excel workbook
 
