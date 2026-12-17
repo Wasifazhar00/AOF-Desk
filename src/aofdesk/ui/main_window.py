@@ -290,7 +290,7 @@ class MainWindow(QMainWindow):
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
             printer.setOutputFileName(path)
-            document.print_(printer)
+            document.print(printer)
             self.status.setText("Selected sheets exported to PDF")
             QMessageBox.information(self, "PDF exported", "Saved " + str(len(names)) + " sheet(s) to:\n" + path)
         except Exception as exc:
