@@ -10,12 +10,13 @@ on:
       - 'installer/**'
       - 'tests/**'
       - 'docs/**'
+      - 'README.md'
       - 'pyproject.toml'
       - '.github/workflows/windows-build.yml'
 
 concurrency:
   group: aof-desk-windows-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
