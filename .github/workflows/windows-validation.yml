@@ -1,0 +1,43 @@
+name: AOF Desk — Windows Validation Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "scripts/build_windows.ps1"
+      - "installer/**"
+      - "pyproject.toml"
+      - ".github/workflows/windows-validation.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: aof-desk-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+      - name: Run tests and build Windows app with offline OCR
+        shell: powershell
+        run: ./scripts/build_windows.ps1
+      - name: Upload validation installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AOF-Desk-Windows-x64-Validation-Installer
+          path: dist/installer/AOF-Desk-Setup-x64.exe
+          if-no-files-found: error
+      - name: Upload validation portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: AOF-Desk-Windows-x64-Validation-Portable
+          path: dist/AOF-Desk/
+          if-no-files-found: error
