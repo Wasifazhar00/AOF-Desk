@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
-from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_pages_data, ocr_pdf_region_data, validate_bundled_ocr_assets
+from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, validate_bundled_ocr_assets
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 from aofdesk.services.learning import LabelLearningStore, normalize_label
