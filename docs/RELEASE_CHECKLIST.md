@@ -34,3 +34,19 @@ A successful CI build proves packaging and automated tests pass, not full produc
 
 Do not label a release production-ready until real-workbook acceptance tests and a clean-machine
 installation test have passed.
+
+## New offline OCR, workbook isolation, and portable workflow checks
+
+- Confirm the selected source workbook is byte-for-byte unchanged after import, extraction, manual correction, and final save.
+- Confirm an isolated working copy is created immediately; missing Data and AOF_Extraction sheets are created only in that copy.
+- Confirm an unrelated pre-existing AOF_Extraction sheet is not cleared or overwritten.
+- Confirm the AOF_Extraction sheet lists each Data destination and preserves Verified Correction values across extraction reruns.
+- Edit column J in AOF_Extraction, save/close the workbook, load corrections in AOF Desk, and verify they still require explicit Update approval.
+- Select a field row, draw a rectangle on any PDF page, OCR the crop offline, and verify page, source, confidence, and value appear in review.
+- Approve a region-learning rule, restart the app, and confirm it is reused only for the exact selected profile, matching page size, and page containing the taught label.
+- Verify declining learning approval leaves the learning store unchanged and that no customer values or selected images are stored in rules.
+- Verify one PDF label can be taught to multiple target cells without one rule replacing the other; ambiguous lookup must remain unresolved without a target cell.
+- Verify approved rules are stored beside the portable executable when writable and fall back to LOCALAPPDATA when the app folder is read-only.
+- Verify the portable folder launches from USB on a clean Windows x64 machine without Python, installation, or internet access.
+- Verify no AI mode, cloud OCR, telemetry, or automatic update checker is present.
+- Record actual portable and installer sizes; confirm the build no longer collects every PySide6, fitz, and openpyxl submodule indiscriminately.
