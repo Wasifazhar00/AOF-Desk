@@ -1650,11 +1650,19 @@ def _select_pdf_region(window):
         initial_page = int(page_hint) if str(page_hint or "").strip().isdigit() else 1
         dialog = PDFRegionDialog(str(window.pdf_path), initial_page, window)
         if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selection:
+            window.workflow_panel.show_step("PDF area selection cancelled", "No field value was changed. Select a review row and try again when ready.")
             return
         selection = dialog.selection
+        window._workflow_start("Manual PDF field reading", "Reading the selected value area with bundled offline English/Urdu OCR.")
         result = ocr_pdf_region_data(window.pdf_path, selection["page_index"], tuple(selection["rect"]))
+        window._workflow_progress("Manual PDF field reading", "Selected region OCR finished. Checking the recognized value.", 80)
         value = " ".join(str(result.get("text", "")).split()).strip()
         if not value:
+            window._workflow_failed(
+                "Manual PDF field reading",
+                "No readable text was found in the selected PDF area.",
+                "Select a slightly larger box around the complete value, check page rotation and image clarity, or type the verified English value directly into the review table.",
+            )
             QMessageBox.warning(window, "No text recognized", "OCR found no readable text. Select a larger, clearer area.")
             return
         candidate["value"] = value
@@ -1697,9 +1705,17 @@ def _select_pdf_region(window):
                 window.status.setText("PDF value recovered · approved region rule saved locally")
             else:
                 window.status.setText("PDF value recovered · no learning rule saved")
+        window._workflow_complete(
+            "Field value recovered",
+            "The value is ready for review. Compare it with the PDF and choose Update only after verification.",
+        )
         QMessageBox.information(window, "Value recovered",
             f"Recognized value for {candidate['field']}:\n{value}\n\nReview and approve it before writing to the Data sheet.")
     except Exception as exc:
+        window._workflow_failed(
+            "Manual PDF field reading", exc,
+            "Select the full value area on a readable page. If OCR still fails, enter the verified English value manually and compare it with the source PDF.",
+        )
         QMessageBox.critical(window, "PDF selection OCR failed",
             explain_error(exc, "manual PDF region OCR"))
 
@@ -1710,9 +1726,15 @@ def _load_sheet_corrections(window):
     if not workbook or not workbook.is_file():
         QMessageBox.information(window, "No working workbook", "Select an Excel workbook first.")
         return
+    window._workflow_start("Load verified corrections", "Reading operator-entered corrections from the AOF_Extraction sheet.")
     try:
         corrections = read_extraction_corrections(workbook)
         if not corrections:
+            window._workflow_failed(
+                "No verified corrections found",
+                "The AOF_Extraction sheet contains no verified correction values in column J.",
+                "Open the AOF_Extraction sheet in the working copy, enter a verified English value in column J beside the exact Data destination, save and close Excel, then retry.",
+            )
             QMessageBox.information(window, "No corrections found",
                 "Enter verified values in column J (Verified Correction) of the AOF_Extraction sheet, save the workbook, then click this button.")
             return
@@ -1732,10 +1754,25 @@ def _load_sheet_corrections(window):
                 window.candidate_table.item(row, 3).setText(candidate["source"])
                 window.candidate_table.item(row, 6).setText("Verified sheet correction")
                 changed += 1
+        if changed:
+            window._workflow_complete(
+                "Corrections loaded",
+                f"Loaded {changed} verified correction(s). Review every value and choose Update before saving to Data.",
+            )
+        else:
+            window._workflow_failed(
+                "No matching corrections",
+                "No correction destination matched a field in the current extraction review.",
+                "Check that the correction sheet uses the exact Data destination cell and that extraction has been run for the current workbook.",
+            )
         QMessageBox.information(window, "Corrections loaded",
             f"Loaded {changed} verified correction(s). Review each value and choose Update before saving to Data.")
         window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
     except Exception as exc:
+        window._workflow_failed(
+            "Load verified corrections", exc,
+            "Close the working workbook in Excel and confirm the AOF_Extraction sheet uses the current AOF Desk layout.",
+        )
         QMessageBox.critical(window, "Could not read corrections",
             explain_error(exc, "loading verified extraction-sheet corrections"))
 
@@ -1761,6 +1798,7 @@ def _approve_selected_learning(window):
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
     if answer != QMessageBox.StandardButton.Yes:
         return
+    window._workflow_start("Approve label learning", "Saving the operator-approved label-to-Data-field mapping locally.")
     try:
         window.learning.teach(alias, field, form=scope,
             target_sheet=candidate.get("target_sheet") or "Data",
@@ -1768,6 +1806,8 @@ def _approve_selected_learning(window):
             note="Operator-approved label mapping")
         window.refresh_rules_list()
         window.status.setText("Label mapping approved and saved locally for " + scope)
+        window._workflow_complete("Learning saved", "The approved mapping is stored locally and can be reused offline for this form profile.")
         QMessageBox.information(window, "Learning saved", "This approved label mapping will be reused for matching forms.")
     except Exception as exc:
+        window._workflow_failed("Approve label learning", exc, "Confirm the PDF label, exact Data field and form profile. Keep the mapping target-specific when identical labels mean different fields.")
         QMessageBox.critical(window, "Could not save learning rule", explain_error(exc, "saving a learning rule"))
