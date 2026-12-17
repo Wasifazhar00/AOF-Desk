@@ -134,7 +134,7 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
         ws[value_cell] = value
         ws[label_cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     ws["G4"] = "ADDITIONAL AOF / KYC DETAILS"
-    ws["J4"] = "E REMITTANCE ANNEXURE 10"
+    ws["J4"] = "E REMITTANCE ANEXURE 10"
     wb.save(path)
     wb.close()
 
