@@ -282,8 +282,9 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             found = occurrences[occurrence]
             target_cell = next((rule.get("target_cell") for rule in matching_rules
                                 if rule.get("target_cell")), item["target_cell"])
-            target_sheet = next((rule.get("target_sheet") for rule in matching_rules
-                                 if rule.get("target_sheet")), "Data")
+            # Data-sheet destinations are authoritative; a learned alias
+            # must never redirect a field into a form sheet.
+            target_sheet = item.get("target_sheet") or "Data"
             learned_field = next((rule.get("field") for rule in matching_rules
                                   if rule.get("field")), item["field"])
             value = found["value"]
