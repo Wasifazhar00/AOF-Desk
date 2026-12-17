@@ -673,8 +673,20 @@ class MainWindow(QMainWindow):
         allowed_stems = {self.workbook_path.stem}
         if self.output_workbook_path:
             allowed_stems.add(self.output_workbook_path.stem)
-        backups = [path for path in list_backups(folder)
-                   if any(path.name.startswith(stem + "_") for stem in allowed_stems)]
+        self.backup_targets = {}
+        backups = []
+        for backup in list_backups(folder):
+            matching = [(stem, target) for stem, target in (
+                (self.workbook_path.stem, self.workbook_path),
+                *(([(self.output_workbook_path.stem, self.output_workbook_path)]
+                   if self.output_workbook_path else []))
+            ) if backup.name.startswith(stem + "_")]
+            if not matching:
+                continue
+            # Prefer the longest stem so similarly named workbooks cannot be confused.
+            _, target = max(matching, key=lambda item: len(item[0]))
+            backups.append(backup)
+            self.backup_targets[str(backup)] = target
         self.backup_list.addItems([str(path) for path in backups])
 
     def restore_selected_backup(self):
@@ -691,7 +703,12 @@ class MainWindow(QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            restore_backup(selected.text(), self.workbook_path)
+            destination = getattr(self, "backup_targets", {}).get(selected.text())
+            if destination is None:
+                raise ValueError("Could not determine which workbook this backup belongs to. Refresh the backup list and try again.")
+            restore_backup(selected.text(), destination)
+            if destination == self.output_workbook_path:
+                self.output_workbook_path = destination
             self.status.setText("Workbook restored from backup")
             QMessageBox.information(self, "Restored", "Workbook restored successfully.")
             self.refresh_backups()
