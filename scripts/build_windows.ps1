@@ -19,18 +19,67 @@ if (!(Test-Path "$Tess\tesseract.exe")) { throw "Tesseract installation not foun
 
 # Let PyInstaller's PySide6/PyMuPDF hooks collect only imported modules and required Qt plugins.
 # Broad --collect-all flags copied unused Qt modules, PDF helpers, and package data into the portable bundle.
-python -m PyInstaller --noconfirm --clean --windowed --name AOF-Desk src/aofdesk/__main__.py
+$PyInstallerArgs = @(
+    "--noconfirm", "--clean", "--windowed", "--name", "AOF-Desk",
+    "--exclude-module", "PySide6.Qt3DCore",
+    "--exclude-module", "PySide6.Qt3DAnimation",
+    "--exclude-module", "PySide6.Qt3DExtras",
+    "--exclude-module", "PySide6.Qt3DInput",
+    "--exclude-module", "PySide6.Qt3DLogic",
+    "--exclude-module", "PySide6.Qt3DRender",
+    "--exclude-module", "PySide6.QtCharts",
+    "--exclude-module", "PySide6.QtDataVisualization",
+    "--exclude-module", "PySide6.QtGraphs",
+    "--exclude-module", "PySide6.QtLocation",
+    "--exclude-module", "PySide6.QtMultimedia",
+    "--exclude-module", "PySide6.QtNetworkAuth",
+    "--exclude-module", "PySide6.QtNfc",
+    "--exclude-module", "PySide6.QtPdf",
+    "--exclude-module", "PySide6.QtPositioning",
+    "--exclude-module", "PySide6.QtQml",
+    "--exclude-module", "PySide6.QtQuick",
+    "--exclude-module", "PySide6.QtQuick3D",
+    "--exclude-module", "PySide6.QtRemoteObjects",
+    "--exclude-module", "PySide6.QtScxml",
+    "--exclude-module", "PySide6.QtSensors",
+    "--exclude-module", "PySide6.QtSerialPort",
+    "--exclude-module", "PySide6.QtSpatialAudio",
+    "--exclude-module", "PySide6.QtSql",
+    "--exclude-module", "PySide6.QtTest",
+    "--exclude-module", "PySide6.QtWebChannel",
+    "--exclude-module", "PySide6.QtWebEngineCore",
+    "--exclude-module", "PySide6.QtWebEngineWidgets",
+    "--exclude-module", "PySide6.QtWebSockets",
+    "--exclude-module", "PySide6.QtXmlPatterns",
+    "--exclude-module", "torch",
+    "--exclude-module", "torchvision",
+    "--exclude-module", "easyocr",
+    "--exclude-module", "onnxruntime",
+    "--exclude-module", "cv2",
+    "--exclude-module", "matplotlib",
+    "--exclude-module", "pandas",
+    "--exclude-module", "IPython",
+    "--exclude-module", "pytest",
+    "--exclude-module", "ruff",
+    "src/aofdesk/__main__.py"
+)
+python -m PyInstaller @PyInstallerArgs
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller packaging failed." }
 
 $Bundle = "dist\AOF-Desk\tesseract"
 New-Item -ItemType Directory -Force -Path "$Bundle\tessdata" | Out-Null
 Copy-Item "$Tess\tesseract.exe" $Bundle -Force
 Get-ChildItem "$Tess\*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination $Bundle -Force
-Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_best/raw/main/eng.traineddata" -OutFile "$Bundle\tessdata\eng.traineddata"
-Invoke-WebRequest "https://github.com/tesseract-ocr/tessdata_best/raw/main/urd.traineddata" -OutFile "$Bundle\tessdata\urd.traineddata"
+$TessdataCommit = "e12c65a915945e4c28e237a9b52bc4a8f39a0cec"
+Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/$TessdataCommit/eng.traineddata" -OutFile "$Bundle\tessdata\eng.traineddata"
+Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/$TessdataCommit/urd.traineddata" -OutFile "$Bundle\tessdata\urd.traineddata"
 if (!(Test-Path "$Bundle\tesseract.exe")) { throw "Tesseract binary missing from final bundle." }
 if (!(Test-Path "$Bundle\tessdata\eng.traineddata")) { throw "English OCR model missing." }
 if (!(Test-Path "$Bundle\tessdata\urd.traineddata")) { throw "Urdu OCR model missing." }
+$LanguageCheck = & "$Bundle\tesseract.exe" --tessdata-dir "$Bundle\tessdata" --list-langs 2>&1
+if ($LASTEXITCODE -ne 0 -or ($LanguageCheck -notmatch "(?m)^eng$") -or ($LanguageCheck -notmatch "(?m)^urd$")) {
+    throw "Bundled Tesseract cannot load both required language models: $LanguageCheck"
+}
 
 choco install innosetup --yes --no-progress
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
@@ -40,3 +89,20 @@ if (!(Test-Path $Iscc)) { throw "Inno Setup compiler not found." }
 & $Iscc "installer\AOF-Desk.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 if (!(Test-Path "dist\installer\AOF-Desk-Setup-x64.exe")) { throw "Installer output missing." }
+
+
+# Report actual distributable footprint and keep it with the portable build.
+$PortableFiles = Get-ChildItem "dist\AOF-Desk" -File -Recurse
+$PortableBytes = ($PortableFiles | Measure-Object -Property Length -Sum).Sum
+$InstallerBytes = (Get-Item "dist\installer\AOF-Desk-Setup-x64.exe").Length
+$SizeReport = @(
+    "AOF Desk Windows x64 build size report",
+    "Portable folder bytes: $PortableBytes",
+    "Portable folder MiB: $([math]::Round($PortableBytes / 1MB, 2))",
+    "Installer bytes: $InstallerBytes",
+    "Installer MiB: $([math]::Round($InstallerBytes / 1MB, 2))",
+    "Tesseract traineddata commit: $TessdataCommit",
+    "OCR languages: eng, urd"
+)
+$SizeReport | Set-Content "dist\AOF-Desk\RELEASE-SIZES.txt" -Encoding UTF8
+Write-Host ($SizeReport -join "`n")
