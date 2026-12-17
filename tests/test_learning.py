@@ -44,3 +44,6 @@ def test_same_pdf_label_can_be_learned_for_two_distinct_destinations(tmp_path):
     matching = [rule for rule in store.rules if rule["normalized_alias"] == "phone number"]
     assert len(matching) == 2
     assert {rule["target_cell"] for rule in matching} == {"E20", "E21"}
+    assert store.resolve("Phone Number", form="AOF", target_sheet="Data") is None
+    assert store.resolve("Phone Number", form="AOF", target_sheet="Data",
+                         target_cell="E20")["field"] == "Customer Contact Number"
