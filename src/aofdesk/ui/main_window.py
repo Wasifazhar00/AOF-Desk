@@ -1134,8 +1134,8 @@ class MainWindow(QMainWindow):
                 )
                 self.status.setText("PDF selected · waiting for Excel workbook")
                 return
-            self.run_extraction()
             self.nav.setCurrentRow(1)
+            self.run_extraction()
         except Exception as exc:
             QMessageBox.critical(self, "PDF error", explain_error(exc, "PDF selection"))
 
