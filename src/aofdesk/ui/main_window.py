@@ -10,7 +10,7 @@ from aofdesk.services.pdf_reader import extract_pdf
 from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_region_data
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
-from aofdesk.services.learning import LabelLearningStore
+from aofdesk.services.learning import LabelLearningStore, normalize_label
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
                                              read_urdu_character_map, normalize_urdu_text,
@@ -718,6 +718,12 @@ class MainWindow(QMainWindow):
                     continue
                 try:
                     region_page = int(anchor.get("page_index", 0))
+                    if region_page < 0 or region_page >= len(pages):
+                        continue
+                    expected_alias = normalize_label(rule.get("alias", ""))
+                    page_evidence = normalize_label(pages[region_page].text + " " + pages[region_page].ocr_text)
+                    if expected_alias and expected_alias not in page_evidence:
+                        continue
                     region_rect = tuple(anchor.get("rect", []))
                     region_result = ocr_pdf_region_data(self.pdf_path, region_page, region_rect)
                     expected_size = anchor.get("page_size", [])
