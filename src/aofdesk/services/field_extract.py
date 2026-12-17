@@ -214,8 +214,11 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                               candidate, [re.escape(x) for x in all_labels])), "")
                         key = (page.page_number, value.casefold())
                         if source == "Native PDF text":
-                            if value and key not in seen_native:
-                                seen_native.add(key)
+                            # Preserve two occurrences of the same label/value
+                            # on one page; only collapse OCR duplicates later.
+                            native_key = (page.page_number, index, value.casefold())
+                            if value and native_key not in seen_native:
+                                seen_native.add(native_key)
                                 native_occurrences.append({
                                     "value": value, "page": page.page_number,
                                     "source_label": matched.group(0).strip(" :：-\t"), "source_line": line, "source": source,
