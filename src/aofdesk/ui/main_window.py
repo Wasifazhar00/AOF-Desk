@@ -13,7 +13,8 @@ from aofdesk.services.workbook import inspect_workbook, save_cell_updates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
-                                             read_urdu_character_map, normalize_urdu_text, read_master_identity)
+                                             read_urdu_character_map, normalize_urdu_text, read_master_identity,
+                                             read_data_extraction_schema)
 from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.workbook_render import workbook_sheets_html
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
@@ -538,6 +539,9 @@ class MainWindow(QMainWindow):
                 for extracted_page in pages:
                     extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
                 schema = read_extraction_schema(active_workbook)
+                # The explicit PDF_Extractor map takes priority. Add any remaining
+                # Data-sheet label/value pairs as automatic fallback search targets.
+                schema += read_data_extraction_schema(active_workbook, schema)
                 self.schema = schema
                 catalog = read_label_catalog(active_workbook)
                 self.candidates = extract_from_workbook_schema(
