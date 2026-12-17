@@ -40,6 +40,8 @@ A successful CI build proves packaging and automated tests pass, not full produc
 - Verify formulas, macros, formatting, print areas, merged cells, images, and page setup after saving a new workbook.
 - Select several form sheets, preview them, export to PDF, and print them.
 - Compare PDF/print output with Excel. Native PDF export must use installed Excel's own print engine; if unavailable, the user must explicitly accept the approximate HTML renderer.
+- Confirm native Excel workbook saving edits an isolated temporary copy, disables macros and external-link updates, applies only approved Data-cell changes, recalculates formulas, preserves VBA/drawings, and atomically replaces only the chosen output path after success.
+- Confirm compatibility saving is offered only after an explicit warning when Excel automation is unavailable; never silently imply complex shapes or ActiveX objects are preserved.
 - Test uninstall and upgrade without deleting user rules or backups.
 
 Do not label a release production-ready until real-workbook acceptance tests and a clean-machine
@@ -75,4 +77,4 @@ installation test have passed.
 - A target-specific learned alias must not be applied to a different Data destination even when the Data labels are identical.
 - Learning confirmation shows the PDF label, Data field, destination and temporary sample; confirm the sample is not written into the learning JSON.
 - Review the complete operator manual at `docs/USER_GUIDE.md`; confirm it states current limitations and does not claim the planned UI tour/modes already exist.
-- Confirm the built-in PDF export is described as an approximation, not a pixel-perfect Excel renderer; use Excel print for strict visual fidelity.
+- Confirm the built-in HTML preview and approximate PDF fallback are described as non-pixel-perfect; native Excel export is the preferred PDF route.
