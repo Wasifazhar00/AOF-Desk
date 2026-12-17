@@ -25,6 +25,14 @@ LABELS = {
 }
 
 
+def _page_sources(page: ExtractedPage):
+    """Native extraction is preferred; OCR supplements broken or missing glyphs."""
+    if page.text:
+        yield page.text, "Native PDF text", None
+    if page.ocr_text:
+        yield page.ocr_text, "Tesseract OCR", page.ocr_confidence
+
+
 def _label_patterns(store: LabelLearningStore | None, form: str) -> dict[str, list[str]]:
     patterns = {key: list(values) for key, values in LABELS.items()}
     if store:
@@ -55,33 +63,46 @@ def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
     return tail.strip(" :：-\t")
 
 
+def _find_label(line: str, alias: str, mode: str):
+    escaped = re.escape(alias)
+    if mode == "starts":
+        return re.search(rf"^\s*{escaped}\b\s*[:：-]?", line, re.IGNORECASE)
+    if mode == "contains":
+        return re.search(escaped, line, re.IGNORECASE)
+    # Exact means exact label wording, but the label may be in the middle of a row.
+    return re.search(rf"(?<!\w){escaped}(?!\w)\s*[:：-]?", line, re.IGNORECASE)
+
+
 def extract_labeled_candidates(pages: list[ExtractedPage],
                                learning_store: LabelLearningStore | None = None,
                                form: str = "*") -> list[dict]:
     results = []
     patterns = _label_patterns(learning_store, form)
     all_patterns = [p for group in patterns.values() for p in group]
+    seen = set()
     for page in pages:
-        lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
-        for index, line in enumerate(lines):
-            for field, aliases in patterns.items():
-                match = next((re.search(rf"^\s*(?:{pattern})\s*[:：-]?\s*(.*?)\s*$",
-                                        line, re.IGNORECASE) for pattern in aliases
-                              if re.search(rf"^\s*(?:{pattern})\b", line, re.IGNORECASE)), None)
-                if not match:
-                    continue
-                value = (match.group(1) or "").strip(" :-：")
-                if not value:
-                    value = next((candidate for candidate in lines[index + 1:index + 4]
-                                  if candidate and not _looks_like_label(candidate, all_patterns)), "")
-                if value:
-                    results.append({
-                        "field": field, "value": value, "page": page.page_number,
-                        "source": "Tesseract OCR" if page.ocr_confidence is not None else "Native PDF text",
-                        "confidence": page.ocr_confidence, "needs_review": True,
-                        "source_label": line, "form": form,
-                    })
-                break
+        for text, source, confidence in _page_sources(page):
+            lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+            for index, line in enumerate(lines):
+                for field, aliases in patterns.items():
+                    match = next((re.search(rf"^\s*(?:{pattern})\s*[:：-]?\s*(.*?)\s*$",
+                                            line, re.IGNORECASE) for pattern in aliases
+                                  if re.search(rf"^\s*(?:{pattern})\b", line, re.IGNORECASE)), None)
+                    if not match:
+                        continue
+                    value = (match.group(1) or "").strip(" :-：")
+                    if not value:
+                        value = next((candidate for candidate in lines[index + 1:index + 4]
+                                      if candidate and not _looks_like_label(candidate, all_patterns)), "")
+                    key = (field, page.page_number, value.casefold())
+                    if value and key not in seen:
+                        seen.add(key)
+                        results.append({
+                            "field": field, "value": value, "page": page.page_number,
+                            "source": source, "confidence": confidence,
+                            "needs_review": True, "source_label": line, "form": form,
+                        })
+                    break
     return results
 
 
@@ -110,32 +131,29 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     for item, aliases, matching_rules in prepared:
         mode = item.get("match_mode", "Exact").casefold()
         occurrences = []
+        seen_values = set()
         for page in pages:
-            lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
-            for index, line in enumerate(lines):
-                for alias in aliases:
-                    escaped = re.escape(alias)
-                    if mode == "contains":
-                        matched = re.search(escaped, line, re.IGNORECASE)
-                    elif mode == "starts":
-                        matched = re.search(rf"^\s*{escaped}\b", line, re.IGNORECASE)
-                    else:
-                        matched = re.search(rf"^\s*{escaped}\s*[:：-]?", line, re.IGNORECASE)
-                    if not matched:
-                        continue
-                    value = _value_after_label(line, matched.end(), all_labels)
-                    if not value:
-                        value = next((candidate for candidate in lines[index + 1:index + 4]
-                                      if candidate and not _looks_like_label(
-                                          candidate, [re.escape(x) for x in all_labels])), "")
-                    if value:
-                        occurrences.append({
-                            "value": value, "page": page.page_number,
-                            "source_label": line,
-                            "source": "Tesseract OCR" if page.ocr_confidence is not None else "Native PDF text",
-                            "confidence": page.ocr_confidence,
-                        })
-                    break
+            for text, source, confidence in _page_sources(page):
+                lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+                for index, line in enumerate(lines):
+                    for alias in aliases:
+                        matched = _find_label(line, alias, mode)
+                        if not matched:
+                            continue
+                        value = _value_after_label(line, matched.end(), all_labels)
+                        if not value:
+                            value = next((candidate for candidate in lines[index + 1:index + 4]
+                                          if candidate and not _looks_like_label(
+                                              candidate, [re.escape(x) for x in all_labels])), "")
+                        key = (page.page_number, value.casefold())
+                        if value and key not in seen_values:
+                            seen_values.add(key)
+                            occurrences.append({
+                                "value": value, "page": page.page_number,
+                                "source_label": line, "source": source,
+                                "confidence": confidence,
+                            })
+                        break
 
         occurrence = max(1, int(item.get("occurrence", 1))) - 1
         if occurrence < len(occurrences):
@@ -170,13 +188,13 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 continue
             found = None
             for page in pages:
-                lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
-                for index, line in enumerate(lines):
-                    match = re.search(
-                        rf"^\s*{re.escape(alias)}\s*[:：-]?\s*(.*?)\s*$",
-                        line, re.IGNORECASE)
-                    if match:
-                        value = (match.group(1) or "").strip(" :：-")
+                for text, source, confidence in _page_sources(page):
+                    lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
+                    for index, line in enumerate(lines):
+                        match = _find_label(line, alias, "exact")
+                        if not match:
+                            continue
+                        value = _value_after_label(line, match.end(), all_labels)
                         if not value:
                             value = next((candidate for candidate in lines[index + 1:index + 4]
                                           if candidate and not _looks_like_label(
@@ -185,12 +203,12 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                             found = {
                                 "value": value, "page": page.page_number,
                                 "source_label": line,
-                                "source": "Tesseract OCR + learned label"
-                                if page.ocr_confidence is not None
-                                else "Native PDF text + learned label",
-                                "confidence": page.ocr_confidence,
+                                "source": source + " + learned label",
+                                "confidence": confidence,
                             }
                             break
+                    if found:
+                        break
                 if found:
                     break
             if found:
