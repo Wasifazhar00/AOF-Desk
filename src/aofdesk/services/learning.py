@@ -118,17 +118,59 @@ class LabelLearningStore:
         return target
 
     def import_rules(self, source: str | Path) -> int:
+        """Import only validated mapping metadata; ignore arbitrary/customer-data keys."""
         payload = json.loads(Path(source).read_text(encoding="utf-8"))
-        incoming = payload.get("rules")
+        incoming = payload.get("rules") if isinstance(payload, dict) else None
         if not isinstance(incoming, list):
             raise ValueError("Invalid label-rules file.")
-        count = 0
+        validated = []
         for item in incoming:
-            if not isinstance(item, dict) or not item.get("normalized_alias") or not item.get("field"):
+            if not isinstance(item, dict):
                 continue
-            self.teach(item.get("alias", item["normalized_alias"]), item["field"],
-                       form=item.get("form", "*"), target_sheet=item.get("target_sheet", ""),
-                       target_cell=item.get("target_cell", ""), note=item.get("note", ""),
-                       region_anchor=item.get("region_anchor"))
-            count += 1
-        return count
+            alias = str(item.get("alias") or item.get("normalized_alias") or "").strip()
+            field = str(item.get("field") or "").strip()
+            form = str(item.get("form") or "*").strip() or "*"
+            target_sheet = str(item.get("target_sheet") or "").strip()
+            target_cell = str(item.get("target_cell") or "").strip().upper()
+            if not alias or not field or len(alias) > 160 or len(field) > 160 or len(form) > 120:
+                continue
+            if target_sheet not in ("", "Data"):
+                continue
+            if target_cell and not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", target_cell):
+                continue
+            anchor = item.get("region_anchor")
+            clean_anchor = None
+            if anchor is not None:
+                if not isinstance(anchor, dict):
+                    continue
+                try:
+                    page_index = int(anchor.get("page_index", -1))
+                    rect = [float(value) for value in anchor.get("rect", [])]
+                    page_size = [float(value) for value in anchor.get("page_size", [])]
+                except (TypeError, ValueError):
+                    continue
+                if (page_index < 0 or len(rect) != 4 or len(page_size) != 2
+                        or any(value < 0 or value > 1 for value in rect)
+                        or rect[2] <= rect[0] or rect[3] <= rect[1]
+                        or any(value <= 0 for value in page_size)):
+                    continue
+                clean_anchor = {"page_index": page_index, "rect": rect, "page_size": page_size}
+            validated.append({
+                "alias": alias, "normalized_alias": normalize_label(alias),
+                "field": field, "form": form, "target_sheet": target_sheet,
+                "target_cell": target_cell,
+                # Never import arbitrary notes or extra fields that could contain PII.
+                "note": "Imported operator-approved mapping",
+                **({"region_anchor": clean_anchor} if clean_anchor else {}),
+            })
+        if not validated:
+            raise ValueError("The rules file contains no valid label mappings.")
+        for rule in validated:
+            self.rules = [existing for existing in self.rules if not (
+                existing.get("normalized_alias") == rule["normalized_alias"]
+                and existing.get("form", "*") == rule["form"]
+                and existing.get("target_sheet", "") == rule["target_sheet"]
+                and existing.get("target_cell", "") == rule["target_cell"])]
+            self.rules.append(rule)
+        self.save()
+        return len(validated)
