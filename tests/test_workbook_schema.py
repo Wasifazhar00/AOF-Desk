@@ -69,7 +69,8 @@ def test_same_line_two_fields_are_split_at_next_label():
 
 
 def test_type_hints_preserve_identifiers_and_apply_uppercase():
-    assert normalize_candidate_value("000123", "Number") == "000123"\n    assert normalize_candidate_value("123", "Number") == 123
+    assert normalize_candidate_value("000123", "Number") == "000123"
+    assert normalize_candidate_value("123", "Number") == 123
     assert normalize_candidate_value("ab-123", "CNIC") == "ab-123"
     assert normalize_candidate_value("sample name", "Upper") == "SAMPLE NAME"
 
