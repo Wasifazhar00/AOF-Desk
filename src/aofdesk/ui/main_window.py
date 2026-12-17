@@ -945,6 +945,19 @@ class MainWindow(QMainWindow):
                 raise ValueError("No required fields were detected on the Data master sheet.")
             result = find_data_fields_used_by_sheets(source, names, schema)
             self.form_field_discovery = result
+            relevant_targets = {
+                str(item.get("target_cell", "")).replace("$", "").upper()
+                for item in (result["fields"] if result["has_direct_links"] else schema)
+            }
+            for row, candidate in enumerate(self.candidates):
+                target = str(candidate.get("target_cell", "")).replace("$", "").upper()
+                candidate["selected_form_relevant"] = bool(target and target in relevant_targets)
+                if hasattr(self, "candidate_table") and row < self.candidate_table.rowCount():
+                    status_item = self.candidate_table.item(row, 6)
+                    if status_item:
+                        suffix = " · selected-form linked" if candidate["selected_form_relevant"] else " · other Data field (kept)"
+                        status_item.setText(status_item.text().split(" · selected-form", 1)[0]
+                                             .split(" · other Data field", 1)[0] + suffix)
             shown_fields = result["fields"] if result["has_direct_links"] else schema
             self.form_discovery_table.setRowCount(len(shown_fields))
             for row, field in enumerate(shown_fields):
