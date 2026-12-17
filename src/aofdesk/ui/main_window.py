@@ -1325,7 +1325,20 @@ class MainWindow(QMainWindow):
                     "You can still use How to use for a step-by-step guide.")
                 self.status.setText("No fields detected · source files unchanged")
             self.pdf_summary.setText(summary_text)
-            self._workflow_complete("Extraction ready", f"Processed {len(pages)} page(s). Review every value and correct uncertain fields before approval.")
+            if not self.candidates:
+                self._workflow_failed(
+                    "No fields detected",
+                    f"PDF processing finished for {len(pages)} page(s), but no usable fields were matched. Nothing was approved or written to Data.",
+                    "Confirm that this is the completed customer PDF for the selected workbook. Check that the Data sheet has English labels beside destination cells, then retry. For scanned or unclear text, select a field and use Read selected PDF area; compare the result with the PDF before approving it.",
+                )
+            else:
+                completion_detail = (
+                    f"Processed {len(pages)} page(s) and prepared {len(self.candidates)} review rows. "
+                    "Check every value before approving changes."
+                )
+                if ocr_errors:
+                    completion_detail += f" OCR could not read {len(ocr_errors)} page(s); use manual PDF-area reading for those fields."
+                self._workflow_complete("Extraction ready", completion_detail)
         except Exception as exc:
             self._workflow_failed("PDF extraction", exc, "Confirm the PDF opens normally, select the matching Excel workbook first, keep the bundled OCR folder beside the app, and retry. If only one page fails, use the manual PDF-area reader for that field.")
             QMessageBox.critical(self, "Extraction error", explain_error(exc, "PDF extraction"))
