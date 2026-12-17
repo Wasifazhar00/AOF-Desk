@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 from aofdesk.services.pdf_reader import extract_pdf
 from aofdesk.services.ocr import ocr_pdf_page_data
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
-from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy
+from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
@@ -709,6 +709,10 @@ class MainWindow(QMainWindow):
             else:
                 self.schema = []
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
+            # Mirror extracted evidence into the app-owned sheet in the isolated copy.
+            active_copy = self.active_workbook_path()
+            if active_copy and active_copy.is_file():
+                write_extraction_candidates(active_copy, self.candidates)
             self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
