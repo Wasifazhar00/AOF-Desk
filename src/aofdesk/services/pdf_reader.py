@@ -23,6 +23,9 @@ def looks_garbled(text: str) -> bool:
         1 for char in meaningful
         if char == "\ufffd" or "\ue000" <= char <= "\uf8ff"
         or (ord(char) < 32 and char not in "\n\r\t")
+        # This bank PDF's broken embedded Urdu font maps into Greek-looking glyphs.
+        or "\u0370" <= char <= "\u03ff"
+        or "\u0400" <= char <= "\u04ff"
     )
     return suspicious / len(meaningful) > 0.02
 
