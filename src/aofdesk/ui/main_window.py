@@ -668,25 +668,22 @@ class MainWindow(QMainWindow):
     def refresh_backups(self):
         if not hasattr(self, "backup_list") or not self.workbook_path:
             return
-        folder = self.workbook_path.parent / "AOF-Desk Backups"
         self.backup_list.clear()
-        allowed_stems = {self.workbook_path.stem}
+        targets = [self.workbook_path]
         if self.output_workbook_path:
-            allowed_stems.add(self.output_workbook_path.stem)
+            targets.append(self.output_workbook_path)
         self.backup_targets = {}
         backups = []
-        for backup in list_backups(folder):
-            matching = [(stem, target) for stem, target in (
-                (self.workbook_path.stem, self.workbook_path),
-                *(([(self.output_workbook_path.stem, self.output_workbook_path)]
-                   if self.output_workbook_path else []))
-            ) if backup.name.startswith(stem + "_")]
-            if not matching:
-                continue
-            # Prefer the longest stem so similarly named workbooks cannot be confused.
-            _, target = max(matching, key=lambda item: len(item[0]))
-            backups.append(backup)
-            self.backup_targets[str(backup)] = target
+        seen = set()
+        for target in targets:
+            folder = target.parent / "AOF-Desk Backups"
+            for backup in list_backups(folder):
+                if not backup.name.startswith(target.stem + "_") or backup in seen:
+                    continue
+                seen.add(backup)
+                backups.append(backup)
+                self.backup_targets[str(backup)] = target
+        backups.sort(key=lambda item: item.stat().st_mtime, reverse=True)
         self.backup_list.addItems([str(path) for path in backups])
 
     def restore_selected_backup(self):
@@ -698,7 +695,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Select backup", "Choose a backup from the list.")
             return
         answer = QMessageBox.question(self, "Confirm restore",
-                                      "Restore this backup over the selected workbook? "
+                                      "Restore this backup over its matching workbook? "
                                       "The current workbook will first be backed up.")
         if answer != QMessageBox.StandardButton.Yes:
             return
