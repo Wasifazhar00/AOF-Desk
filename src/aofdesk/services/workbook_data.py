@@ -172,7 +172,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 if not isinstance(label_cell.value, str):
                     continue
                 label_text = label_cell.value.strip()
-                if not label_text or len(label_text) > 100 or "\\n" in label_text:
+                if not label_text or len(label_text) > 100 or "\n" in label_text:
                     continue
                 upper = label_text.upper()
                 if any(term in upper for term in section_terms):
