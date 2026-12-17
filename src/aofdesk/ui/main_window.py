@@ -992,9 +992,9 @@ def main():
         QMessageBox.warning(
             window, "Offline OCR needs attention",
             "AOF Desk can still read native PDF text, but one or more OCR assets are unavailable. "
-            "Scanned Urdu/English pages and manual PDF-region OCR may not work.\\n\\n"
-            + "\\n".join(ocr_warnings)
-            + "\\n\\nKeep the complete portable AOF Desk folder together or re-extract the official package."
+            "Scanned Urdu/English pages and manual PDF-region OCR may not work.\n\n"
+            + "\n".join(ocr_warnings)
+            + "\n\nKeep the complete portable AOF Desk folder together or re-extract the official package."
         )
     app.exec()
 
