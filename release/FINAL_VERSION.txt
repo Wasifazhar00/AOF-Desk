@@ -40,3 +40,5 @@ Final validation batch — 17 December 2026
 - Portable package size report and optional Qt/ML dependency exclusions.
 
 Validation rerun after correcting the extraction-sheet rerun assertion and adding safe import validation.
+
+Windows validation rerun: Tesseract language-list parsing now accepts both single-line and multi-line output; the build also runs a real PDF OCR smoke test before packaging.
