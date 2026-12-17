@@ -49,6 +49,9 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
             str(source), UpdateLinks=0, ReadOnly=True,
             IgnoreReadOnlyRecommended=True, AddToMru=False,
         )
+        # Recalculate linked Data-to-form formulas in Excel without saving
+        # any changes back to the reviewed workbook.
+        excel.CalculateFullRebuild()
         available = {str(workbook.Worksheets(index).Name)
                      for index in range(1, workbook.Worksheets.Count + 1)}
         missing = [name for name in names if name not in available]
