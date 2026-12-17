@@ -688,7 +688,7 @@ class MainWindow(QMainWindow):
                 return
             value_item = self.candidate_table.item(row, 1)
             corrected_value = value_item.text() if value_item else candidate.get("value")
-            if decision == "update" and any("\\u0600" <= ch <= "\\u06ff" for ch in str(corrected_value or "")):
+            if decision == "update" and any("\u0600" <= ch <= "\u06ff" for ch in str(corrected_value or "")):
                 QMessageBox.warning(
                     self, "English value required",
                     "Urdu is used only to find fields. The master Data sheet and forms are English-only. "
