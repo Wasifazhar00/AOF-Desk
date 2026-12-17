@@ -45,11 +45,18 @@ def test_extraction_candidates_are_written_only_to_working_copy(tmp_path):
     working = prepare_working_copy(source)
     original_bytes = source.read_bytes()
 
-    write_extraction_candidates(working, [{
+    candidate = {
         "field": "Customer Name", "target_sheet": "Data", "target_cell": "E7",
         "source_label": "Name as per CNIC", "value": "Example Person",
         "page": 1, "source": "Tesseract OCR", "confidence": 82.5,
-    }])
+    }
+    write_extraction_candidates(working, [candidate])
+    edit = load_workbook(working)
+    edit["AOF_Extraction"]["J2"] = "Verified English Name"
+    edit.save(working)
+    edit.close()
+    candidate["value"] = "Second OCR pass"
+    write_extraction_candidates(working, [candidate])
 
     check = load_workbook(working, read_only=True, data_only=True)
     try:
@@ -58,6 +65,7 @@ def test_extraction_candidates_are_written_only_to_working_copy(tmp_path):
         assert row[4] == "Example Person"
         assert row[7] == 82.5
         assert row[8] == "Needs review"
+        assert row[9] == "Verified English Name"
     finally:
         check.close()
     assert source.read_bytes() == original_bytes
