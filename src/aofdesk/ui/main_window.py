@@ -911,10 +911,13 @@ class MainWindow(QMainWindow):
         if not names:
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
+        self._workflow_start("Preview forms", "Rendering a preview of the selected output sheets.")
         try:
             self.preview.setHtml(workbook_sheets_html(source, names))
+            self._workflow_complete("Preview ready", f"Previewed {len(names)} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.")
             self.nav.setCurrentRow(4)
         except Exception as exc:
+            self._workflow_failed("Preview forms", exc, "Confirm the workbook is saved and at least one output sheet is selected. If Excel has the file locked, close it and refresh the preview.")
             QMessageBox.critical(self, "Preview error", explain_error(exc, "PDF preview"))
 
     def export_selected_pdf(self):
@@ -1497,50 +1500,68 @@ class MainWindow(QMainWindow):
         if row < 0:
             QMessageBox.information(self, "Select rule", "Choose a learning rule to remove.")
             return
-        self.learning.rules.pop(row)
-        self.learning.save()
-        self.refresh_rules_list()
+        self._workflow_start("Remove learning rule", "Removing the selected local mapping rule.")
+        try:
+            self.learning.rules.pop(row)
+            self.learning.save()
+            self.refresh_rules_list()
+            self._workflow_complete("Learning rule removed", "The selected mapping was removed from local learning.")
+        except Exception as exc:
+            self._workflow_failed("Remove learning rule", exc, "Close any program using the local AOF Desk data folder, then retry.")
+            QMessageBox.critical(self, "Remove rule error", explain_error(exc, "removing a learning rule"))
 
     def teach_label(self):
+        self._workflow_start("Save learning rule", "Validating and saving a reusable label mapping locally.")
         try:
             self.learning.teach(self.alias_input.text(), self.field_input.text(),
                                 form=self.form_input.text() or "*",
                                 target_sheet=self.sheet_input.text(),
                                 target_cell=self.cell_input.text())
             self.refresh_rules_list()
+            self._workflow_complete("Learning rule saved", "The verified label mapping is stored locally and can be reused offline.")
             QMessageBox.information(self, "Saved", "This label rule will be used in future extraction.")
         except Exception as exc:
+            self._workflow_failed("Save learning rule", exc, "Enter both the printed PDF label and exact Data field. Choose a specific form profile and confirm the destination cell.")
             QMessageBox.warning(self, "Cannot save rule", str(exc))
 
     def export_rules(self):
         path, _ = QFileDialog.getSaveFileName(self, "Export learning rules",
                                                "AOF-Desk-label-rules.json", "JSON (*.json)")
         if path:
+            self._workflow_start("Export learning rules", "Saving approved label mappings to a JSON file. Customer values are not included.")
             try:
                 self.learning.export_rules(path)
+                self._workflow_complete("Learning rules exported", "The local mapping rules were exported without customer values.")
                 QMessageBox.information(self, "Exported", "Learning rules exported.")
             except Exception as exc:
+                self._workflow_failed("Export learning rules", exc, "Choose a writable folder and a .json filename, then retry.")
                 QMessageBox.critical(self, "Export error", explain_error(exc, "exporting learning rules"))
 
     def import_rules(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import learning rules", "", "JSON (*.json)")
         if path:
+            self._workflow_start("Import learning rules", "Checking the selected local rules file and merging valid mappings.")
             try:
                 count = self.learning.import_rules(path)
                 self.refresh_rules_list()
+                self._workflow_complete("Learning rules imported", f"Imported {count} reusable mapping rule(s).")
                 QMessageBox.information(self, "Imported", f"Imported {count} rules.")
             except Exception as exc:
+                self._workflow_failed("Import learning rules", exc, "Select a valid AOF Desk rules JSON export. Do not import customer records or unrelated JSON files.")
                 QMessageBox.critical(self, "Import error", explain_error(exc, "importing learning rules"))
 
     def create_backup(self):
         if not self.workbook_path:
             QMessageBox.information(self, "No workbook", "Choose a workbook first.")
             return
+        self._workflow_start("Create backup", "Creating a timestamped backup of the selected working workbook.")
         try:
             target = backup_file(self.active_workbook_path())
             self.refresh_backups()
+            self._workflow_complete("Backup created", "A timestamped workbook backup is ready.")
             QMessageBox.information(self, "Backup created", str(target))
         except Exception as exc:
+            self._workflow_failed("Create backup", exc, "Check that the workbook is closed in Excel, the destination drive is connected, and enough free disk space is available.")
             QMessageBox.critical(self, "Backup error", explain_error(exc, "creating a backup"))
 
     def refresh_backups(self):
@@ -1577,6 +1598,7 @@ class MainWindow(QMainWindow):
                                       "The current workbook will first be backed up.")
         if answer != QMessageBox.StandardButton.Yes:
             return
+        self._workflow_start("Restore backup", "Checking the selected backup and protecting the current workbook before restore.")
         try:
             destination = getattr(self, "backup_targets", {}).get(selected.text())
             if destination is None:
@@ -1585,9 +1607,11 @@ class MainWindow(QMainWindow):
             if destination == self.output_workbook_path:
                 self.output_workbook_path = destination
             self.status.setText("Workbook restored from backup")
+            self._workflow_complete("Backup restored", "The selected backup was restored. The previous destination was backed up first.")
             QMessageBox.information(self, "Restored", "Workbook restored successfully.")
             self.refresh_backups()
         except Exception as exc:
+            self._workflow_failed("Restore backup", exc, "Refresh the backup list, confirm the selected backup belongs to this workbook, and check that the destination file is not open in Excel.")
             QMessageBox.critical(self, "Restore error", explain_error(exc, "restoring a backup"))
 
 
