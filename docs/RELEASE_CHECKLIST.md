@@ -2,6 +2,16 @@
 
 A successful CI build proves packaging and automated tests pass, not full product acceptance.
 
+## Operator usability and privacy checks
+
+- Confirm Beginner mode hides advanced navigation without hiding the core import, extraction, approval, forms, and preview workflow.
+- Confirm Advanced mode reveals label learning and backup/recovery pages and the selected mode persists after restart.
+- Confirm the first-run guided tour opens once, can be reopened from the header, and can be dismissed.
+- Search the offline Help Centre by topic and verify empty searches show a useful no-results message.
+- Start sample practice without selecting customer files; verify the generated synthetic workbook and PDF extract four sample fields and do not touch real customer files.
+- Export redacted diagnostics and inspect the JSON: it must contain only technical environment and OCR asset status, with no usernames, personal paths, filenames, customer documents, extracted values, or account identifiers.
+- Verify practice mode remains fully offline and uses only synthetic data.
+
 ## Automated build coverage
 
 - Python tests pass on Windows 11 x64.
