@@ -1,4 +1,4 @@
-from aofdesk.services.field_extract import extract_from_workbook_schema
+from aofdesk.services.field_extract import extract_from_workbook_schema, normalize_candidate_value
 from aofdesk.services.pdf_reader import ExtractedPage
 from aofdesk.services.workbook_data import normalize_urdu_text
 
@@ -53,3 +53,22 @@ def test_urdu_label_is_supported_as_an_alias():
     result = extract_from_workbook_schema(
         pages, schema, {"Account Number": ["Account Number", "اکاؤنٹ نمبر"]})
     assert result[0]["value"] == "12345"
+
+
+def test_same_line_two_fields_are_split_at_next_label():
+    pages = [ExtractedPage(1, "Account Number 12345 CIF No 67890", False, 6)]
+    schema = [
+        {"field": "Account Number", "target_cell": "E6", "pdf_label": "Account Number",
+         "match_mode": "Exact", "occurrence": 1},
+        {"field": "CIF Number", "target_cell": "H8", "pdf_label": "CIF No",
+         "match_mode": "Exact", "occurrence": 1},
+    ]
+    result = extract_from_workbook_schema(pages, schema)
+    assert result[0]["value"] == "12345"
+    assert result[1]["value"] == "67890"
+
+
+def test_type_hints_preserve_identifiers_and_apply_uppercase():
+    assert normalize_candidate_value("000123", "Number") == 123
+    assert normalize_candidate_value("ab-123", "CNIC") == "ab-123"
+    assert normalize_candidate_value("sample name", "Upper") == "SAMPLE NAME"
