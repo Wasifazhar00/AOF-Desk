@@ -240,6 +240,11 @@ class MainWindow(QMainWindow):
     def _update_step_navigation(self, index):
         visible_rows = [row for row in range(self.nav.count())
                         if not self.nav.isRowHidden(row)]
+        if index < 0 or index >= self.nav.count():
+            self.step_hint.setText("SELECT A WORKFLOW STEP")
+            self.previous_step_button.setEnabled(False)
+            self.next_step_button.setEnabled(False)
+            return
         if index not in visible_rows:
             self.step_hint.setText("ADVANCED TOOL · " + self.nav.item(index).text().upper())
             self.previous_step_button.setEnabled(True)
