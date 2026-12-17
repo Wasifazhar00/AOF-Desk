@@ -34,14 +34,29 @@ from PySide6.QtCore import Qt, QSettings, QTimer
 
 STYLE = """
 QMainWindow, QWidget {
-    background: #f5f7fb; color: #182338; font-family: "Segoe UI"; font-size: 10pt;
+    background: #f4f7fb; color: #182338; font-family: "Segoe UI"; font-size: 10pt;
 }
 QLabel#brand { font-size: 19pt; font-weight: 700; color: #14233f; }
 QLabel#muted { color: #66758c; }
+QListWidget#workflowNav {
+    background: #f8faff; border: 1px solid #e0e7f1;
+    border-radius: 13px; padding: 8px; outline: 0;
+}
+QListWidget#workflowNav::item {
+    color: #42536c; padding: 13px 11px; border-radius: 9px;
+    margin: 3px 1px; font-weight: 600;
+}
+QListWidget#workflowNav::item:hover { background: #edf3fb; color: #1b3c6b; }
+QListWidget#workflowNav::item:selected {
+    background: #e6efff; color: #174783; font-weight: 700;
+    border-left: 3px solid #3974c6; padding-left: 8px;
+}
+QLabel#muted { color: #66758c; }
 QPushButton {
     background: #ffffff; color: #1d2b43; border: 1px solid #d8e0ec;
-    border-radius: 9px; padding: 9px 15px; font-weight: 600;
+    border-radius: 9px; padding: 9px 15px; min-height: 18px; font-weight: 600;
 }
+QPushButton:disabled { color: #9aa7b8; background: #f0f3f7; border-color: #e3e8ef; }
 QPushButton:hover { background: #edf4ff; border-color: #8aa9dc; }
 QPushButton:pressed { background: #e2ecfb; }
 QTableWidget {
@@ -155,10 +170,11 @@ class MainWindow(QMainWindow):
 
         split = QSplitter()
         self.nav = QListWidget()
+        self.nav.setObjectName("workflowNav")
         self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
                            "4  Select forms", "5  Preview & print", "6  Teach labels",
                            "7  Backups & restore"])
-        self.nav.setFixedWidth(205)
+        self.nav.setFixedWidth(218)
         self.nav.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.stack = QStackedWidget()
         self.stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
