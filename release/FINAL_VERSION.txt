@@ -128,3 +128,8 @@ Selected-form field discovery — 17 December 2026
 Final form-to-field review polish — 17 December 2026
 - After scanning selected sheets, mark each extracted candidate as directly linked to the selected forms or retained as another authoritative Data field. This makes the dependency scan visible in the extraction review while keeping safety coverage for indirect dependencies.
 - Validate the exact final branch head with the complete Windows build before distributing installer or portable artifacts.
+
+
+Final lint correction and validation trigger — 17 December 2026
+- Removed the unnecessary future-annotations import from the form-field discovery service so module imports satisfy Ruff E402.
+- Trigger the full Windows validation on this exact branch head. Require all tests, lint, offline bilingual OCR smoke test, installer and portable packaging to pass before distributing artifacts.
