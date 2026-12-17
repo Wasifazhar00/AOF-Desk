@@ -187,7 +187,6 @@ class MainWindow(QMainWindow):
         self._add_page(self._learning_page())
         self._add_page(self._backup_page())
         self.nav.currentRowChanged.connect(self._on_workflow_step_changed)
-        self.nav.setCurrentRow(0)
         split.addWidget(self.nav)
         split.addWidget(self.stack)
         split.setChildrenCollapsible(False)
@@ -211,6 +210,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(step_footer)
 
         self.setCentralWidget(root)
+        self.nav.setCurrentRow(0)
         self.set_ui_mode(self.mode_combo.currentText())
         QTimer.singleShot(650, self.offer_first_run_tour)
 
