@@ -29,7 +29,13 @@ def _color(color) -> str | None:
 
 
 def _contains_urdu(value: str) -> bool:
-    return any("\u0600" <= char <= "\u06ff" for char in str(value or ""))
+    return any(
+        "\u0600" <= char <= "\u06ff"
+        or "\u0750" <= char <= "\u077f"
+        or "\ufb50" <= char <= "\ufdff"
+        or "\ufe70" <= char <= "\ufeff"
+        for char in str(value or "")
+    )
 
 
 def _cell_text(cell) -> str:
