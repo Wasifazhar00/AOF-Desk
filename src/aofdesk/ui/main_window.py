@@ -205,7 +205,7 @@ class MainWindow(QMainWindow):
         self.workflow_panel.show_step(title, detail)
 
     def _workflow_start(self, title, detail):
-        self.workflow_panel.update_progress(title, detail, 5)
+        self.workflow_panel.set_busy(title, detail)
         QApplication.processEvents()
 
     def _workflow_progress(self, title, detail, value):
@@ -837,7 +837,8 @@ class MainWindow(QMainWindow):
             return
         self._workflow_start("PDF export", "Preparing the selected form sheets for PDF export. Native Excel layout is preferred.")
         try:
-            self._workflow_progress("PDF export", "Using Microsoft Excel native print engine to preserve print areas and pagination.", 35)
+            self.workflow_panel.set_busy("PDF export", "Microsoft Excel is rendering the selected sheets with their native print settings.")
+            QApplication.processEvents()
             try:
                 export_sheets_to_pdf(source, names, path)
                 self._workflow_complete("PDF exported", "Selected sheets were exported using Microsoft Excel native print settings.")
@@ -860,7 +861,10 @@ class MainWindow(QMainWindow):
                 )
                 if answer != QMessageBox.StandardButton.Yes:
                     self.status.setText("PDF export cancelled · reviewed Excel workbook remains safe")
+                    self.workflow_panel.show_step("PDF export cancelled", "No PDF was created. Your reviewed Excel workbook is still safe.")
                     return
+            self.workflow_panel.set_busy("Approximate PDF export", "Reconstructing selected sheets. The final layout must be checked against Excel.")
+            QApplication.processEvents()
             document = QTextDocument()
             document.setHtml(workbook_sheets_html(source, names))
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
@@ -877,7 +881,6 @@ class MainWindow(QMainWindow):
             )
         except Exception as exc:
             self._workflow_failed("PDF export", exc, "Confirm the workbook opens in Excel, close any PDF with the same output name, and retry. If native Excel export is unavailable, review the explicit approximate-export warning before continuing.")
-        except Exception as exc:
             QMessageBox.critical(self, "PDF export error", explain_error(exc, "PDF export"))
 
     def print_selected_sheets(self):
@@ -936,7 +939,9 @@ class MainWindow(QMainWindow):
             # Create and use a separate working copy immediately. The selected
             # source workbook is never opened for writing.
             backup = backup_file(source_path)
-            self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 35)
+            self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 25)
+            self.workflow_panel.set_busy("Preparing workbook", "Excel is creating the protected working copy. Your original is not being edited.")
+            QApplication.processEvents()
             try:
                 working_copy = prepare_working_copy_with_excel(source_path)
                 self.native_excel_mode = True
@@ -953,10 +958,14 @@ class MainWindow(QMainWindow):
                     QMessageBox.StandardButton.No,
                 )
                 if answer != QMessageBox.StandardButton.Yes:
+                    self.workflow_panel.show_step("Import cancelled", "No working copy was created. Your original workbook remains unchanged.")
                     return False
+                self.workflow_panel.set_busy("Preparing workbook", "Creating a compatibility working copy. Complex Excel objects may not be preserved.")
+                QApplication.processEvents()
                 working_copy = prepare_working_copy(source_path)
                 self.native_excel_mode = False
-            self._workflow_progress("Preparing workbook", "Working copy ready. Inspecting sheets and field layout.", 75)
+            self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
+            QApplication.processEvents()
             info = inspect_workbook(working_copy)
             self.workbook_path = source_path
             self.output_workbook_path = working_copy
@@ -1041,13 +1050,33 @@ class MainWindow(QMainWindow):
             self._workflow_progress("PDF extraction", "PDF opened. Checking scanned pages and OCR requirements.", 20)
             ocr_pages = 0
             ocr_errors = []
-            # OCR only scanned/garbled pages, with a hard cap of two workers to
-            # improve throughput without allowing unbounded memory or CPU use.
+            # OCR only scanned/garbled pages, with a hard cap of two workers.
+            # Completion callbacks are delivered on this UI thread so progress
+            # remains responsive without touching Qt widgets from worker threads.
             pending_ocr = [index for index, page in enumerate(pages) if page.is_scanned]
-            ocr_results, ocr_failures = ocr_pdf_pages_data(
-                self.pdf_path, pending_ocr, max_workers=2
+            self._workflow_progress(
+                "PDF extraction",
+                f"PDF opened · {len(pending_ocr)} scanned page(s) need offline OCR.",
+                20,
             )
-            self._workflow_progress("PDF extraction", f"Processing {len(pending_ocr)} scanned page(s) with bundled offline OCR.", 40)
+
+            def report_ocr_progress(done, total, page_index, succeeded):
+                percent = 20 + round(50 * done / max(total, 1))
+                state = "read" if succeeded else "needs manual review"
+                self._workflow_progress(
+                    "PDF extraction",
+                    f"OCR page {page_index + 1} {state} · {done} of {total} scanned pages completed.",
+                    percent,
+                )
+
+            ocr_results, ocr_failures = ocr_pdf_pages_data(
+                self.pdf_path, pending_ocr, max_workers=2,
+                progress_callback=report_ocr_progress,
+            )
+            if not pending_ocr:
+                self._workflow_progress(
+                    "PDF extraction", "No scanned pages found · native PDF text is ready.", 70
+                )
             for index in pending_ocr:
                 if index in ocr_results:
                     result = ocr_results[index]
@@ -1058,7 +1087,7 @@ class MainWindow(QMainWindow):
                 else:
                     ocr_errors.append("Page " + str(index + 1) + ": " + ocr_failures.get(index, "OCR failed"))
             self.pages = pages
-            self._workflow_progress("PDF extraction", "PDF text and OCR are ready. Matching against the Data master fields.", 65)
+            self._workflow_progress("PDF extraction", "PDF text and OCR are ready. Preparing the Data master-field matching rules.", 72)
             active_workbook = self.active_workbook_path()
             if active_workbook:
                 scopes = [self.form_scope_combo.itemText(i)
@@ -1092,12 +1121,22 @@ class MainWindow(QMainWindow):
                         "then choose Re-run extraction."
                     )
                     self.status.setText("Data field layout not recognised · no updates allowed")
+                    self.workflow_panel.failed(
+                        "Data fields not recognised",
+                        "AOF Desk could not identify the required fields in the Excel Data sheet. No customer values were written.",
+                        "Open the Data sheet in the working copy. Put each English field label immediately beside its destination value cell in the supported D/E, G/H, or J/K blocks. Save the workbook, then re-run extraction. Do not use PDF_Extractor as a replacement for the Data field list.",
+                    )
+                    QApplication.processEvents()
                     return
                 catalog = read_label_catalog(active_workbook)
+                self.workflow_panel.set_busy("Matching PDF fields", f"Comparing PDF text with {len(schema)} authoritative Data fields.")
+                QApplication.processEvents()
                 self.candidates = extract_from_workbook_schema(
                     pages, schema, catalog, self.learning, self.current_form_scope())
             else:
                 self.schema = []
+                self.workflow_panel.set_busy("Matching PDF fields", "Matching extracted PDF labels against available field rules.")
+                QApplication.processEvents()
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
             # Re-run operator-approved page-relative region rules for this form.
             active_scope = self.current_form_scope().strip()
@@ -1143,9 +1182,10 @@ class MainWindow(QMainWindow):
             active_copy = self.active_workbook_path()
             if active_copy and active_copy.is_file():
                 self.write_candidates_to_workbook(active_copy)
-            self._workflow_progress("PDF extraction", "Field matching finished. Preparing the review table.", 88)
+            self._workflow_progress("PDF extraction", "Field matching finished. Building the review table.", 82)
             self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
+            total_candidates = max(len(self.candidates), 1)
             for row, item in enumerate(self.candidates):
                 mapping = ("Not found" if item.get("not_found") else
                            "Suspicious value" if item.get("suspicious_value") else
@@ -1163,6 +1203,13 @@ class MainWindow(QMainWindow):
                         table_item.setFlags(table_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     self.candidate_table.setItem(row, col, table_item)
                 self._install_decision_buttons(row, "Keep")
+                if row % 5 == 0 or row + 1 == len(self.candidates):
+                    percent = 82 + round(16 * (row + 1) / total_candidates)
+                    self._workflow_progress(
+                        "PDF extraction",
+                        f"Preparing review rows · {row + 1} of {len(self.candidates)} fields.",
+                        percent,
+                    )
             self._loading_candidates = False
             total_words = sum(p.word_count for p in pages)
             self.status.setText("PDF extraction complete · review extracted values before updating Data")
@@ -1259,7 +1306,11 @@ class MainWindow(QMainWindow):
                 raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
             if selected_output.suffix.casefold() != suffix:
                 raise ValueError("Keep the same workbook file type as the source (" + suffix + ").")
-            self._workflow_progress("Saving approved changes", f"Applying {len(updates)} approved change(s) to a separate output file.", 55)
+            self.workflow_panel.set_busy(
+                "Saving approved changes",
+                f"Applying {len(updates)} approved change(s) to a separate output file. This can take a little while.",
+            )
+            QApplication.processEvents()
             native_excel_save = self.native_excel_mode
             if native_excel_save:
                 try:
@@ -1275,7 +1326,10 @@ class MainWindow(QMainWindow):
                         QMessageBox.StandardButton.No,
                     )
                     if answer != QMessageBox.StandardButton.Yes:
+                        self.workflow_panel.show_step("Save cancelled", "No approved changes were written. Your source workbook remains unchanged.")
                         return
+                    self.workflow_panel.set_busy("Saving workbook", "Writing the approved values to the new compatibility copy.")
+                    QApplication.processEvents()
                     native_excel_save = False
                     self.native_excel_mode = False
                     backup = save_cell_updates(source, path, updates)
