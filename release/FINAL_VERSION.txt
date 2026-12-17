@@ -7,3 +7,10 @@ AOF Desk FINAL VERSION — Data-first extraction redesign
 - The selected PDF form/learning scope is preserved when extraction is rerun.
 - Modernized UI and clearer separation of Data master output from form-sheet preview/export.
 - Customer identity conflicts remain a hard safety stop.
+
+
+Follow-up reliability work:
+- Responsive scrollable UI; PDF matching profile clearly separated from output form-sheet selection.
+- Data is mandatory and authoritative; no fallback to the shorter PDF_Extractor field list.
+- Output workbooks request full Excel formula recalculation so linked forms refresh from Data.
+- Regression tests cover all 46 supplied-template label destinations, missing Data sheets, formula refresh flags, and OCR routing for mixed English / broken embedded Urdu pages.
