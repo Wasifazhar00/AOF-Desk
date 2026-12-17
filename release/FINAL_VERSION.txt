@@ -1,8 +1,9 @@
 AOF Desk FINAL VERSION — Data-first extraction redesign
 
-- Excel Data sheet is the authoritative field and destination list.
-- Search all Data fields in the PDF; PDF_Extractor provides alternate printed-label hints only.
-- Preserve readable English text when embedded Urdu glyphs are corrupted; OCR supplements the page offline.
-- Display matched and not-found fields, support repeated labels, and preserve the user's selected form scope.
-- Modernized layout and clarified Data master versus form-sheet selection.
-- Keep customer identity conflicts as a hard safety stop.
+- Excel Data sheet is the authoritative list of fields and destination cells; all Data labels are searched.
+- PDF_Extractor and Labels provide alternate printed wording only.
+- Readable English PDF text is retained when embedded Urdu glyphs are damaged; offline OCR supplements it.
+- Matched and not-found fields are all shown; repeated labels are resolved by occurrence, with branch code/name split from one line.
+- The selected PDF form/learning scope is preserved when extraction is rerun.
+- Modernized UI and clearer separation of Data master output from form-sheet preview/export.
+- Customer identity conflicts remain a hard safety stop.
