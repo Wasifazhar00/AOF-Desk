@@ -12,7 +12,7 @@ def test_native_export_validates_input_before_excel_automation(tmp_path):
 
     source = tmp_path / "sample.txt"
     source.write_text("not a workbook", encoding="utf-8")
-    with pytest.raises(ValueError, match="xlsx or xlsm"):
+    with pytest.raises(ValueError, match="\\.xlsx or \\.xlsm"):
         export_sheets_to_pdf(source, ["KFS Current"], tmp_path / "out.pdf")
 
     workbook = tmp_path / "sample.xlsx"
