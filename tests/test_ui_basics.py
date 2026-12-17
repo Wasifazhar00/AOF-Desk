@@ -86,10 +86,16 @@ def test_workflow_panel_shows_percentage_completion_and_recovery(qapp):
     panel = WorkflowPanel()
     panel.show_step("STEP 1", "Choose the Excel workbook.")
     assert panel.progress.value() == 0
+    panel.set_busy("Import", "Preparing the workbook.")
+    assert panel.progress.minimum() == 0
+    assert panel.progress.maximum() == 0
+    assert "Working" in panel.percent.text()
     panel.update_progress("Import", "Inspecting workbook.", 45)
+    assert panel.progress.maximum() == 100
     assert panel.progress.value() == 45
     assert "45%" in panel.percent.text()
     panel.failed("Import", "Workbook is locked.", "Close it in Excel and retry.")
+    assert panel.progress.maximum() == 100
     assert not panel.error.isHidden()
     assert "Close it in Excel" in panel.error.text()
     panel.complete("Import", "Workbook ready.")
