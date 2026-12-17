@@ -1,4 +1,4 @@
-from aofdesk.services.reconcile import compare_identity
+from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 
 
 def test_conflicting_customer_identity_blocks_updates():
@@ -17,3 +17,14 @@ def test_missing_identifiers_are_reported():
     )
     assert result["blocked"] is False
     assert "cif" in result["missing"]
+
+
+def test_candidates_map_to_identity_fields():
+    result = candidates_to_identity([
+        {"field": "Account Number", "value": "123"},
+        {"field": "CIF Number", "value": "456"},
+        {"field": "CNIC Number", "value": "789"},
+        {"field": "Account Holder Name (CNIC)", "value": "A Person"},
+    ])
+    assert result == {"account_number": "123", "cif": "456",
+                      "cnic": "789", "name": "A Person"}
