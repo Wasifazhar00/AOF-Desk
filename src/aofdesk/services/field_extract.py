@@ -145,9 +145,9 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 continue
             found = None
             for page in pages:
-                lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+                lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
                 for index, line in enumerate(lines):
-                    match = re.search(rf"^\\s*{re.escape(alias)}\\s*[:：-]?\\s*(.*?)\\s*$",
+                    match = re.search(rf"^\s*{re.escape(alias)}\s*[:：-]?\s*(.*?)\s*$",
                                       line, re.IGNORECASE)
                     if match:
                         value = (match.group(1) or "").strip(" :：-")
