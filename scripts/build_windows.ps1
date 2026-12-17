@@ -8,7 +8,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to install AOF Desk build dependencies.
 python -m pytest -q
 if ($LASTEXITCODE -ne 0) { throw "Automated tests failed. Windows packaging has been stopped." }
 
-python -m ruff check src tests
+python -m ruff check --select E4,E7,E9,F src tests
 if ($LASTEXITCODE -ne 0) { throw "Ruff lint checks failed. Windows packaging has been stopped." }
 
 # Bundle only the OCR runtime and the two language models used by this app.
