@@ -112,3 +112,22 @@ def test_navigation_updates_per_step_usage_guide(qapp):
     window.nav.setCurrentRow(6)
     assert "BACKUPS & RESTORE" in window.workflow_panel.title.text()
     window.close()
+
+
+
+def test_workflow_footer_tracks_beginner_and_advanced_steps(qapp):
+    QSettings("AOFDesk", "AOFDesk").setValue("ui_mode", "Beginner")
+    window = MainWindow()
+    assert not window.previous_step_button.isEnabled()
+    assert window.next_step_button.isEnabled()
+    assert "STEP 1 OF 5" in window.step_hint.text()
+
+    window.nav.setCurrentRow(1)
+    assert window.previous_step_button.isEnabled()
+    assert "STEP 2 OF 5" in window.step_hint.text()
+
+    window.mode_combo.setCurrentText("Advanced")
+    assert "OF 7" in window.step_hint.text()
+    window.nav.setCurrentRow(5)
+    assert "ADVANCED TOOL" in window.step_hint.text()
+    window.close()
