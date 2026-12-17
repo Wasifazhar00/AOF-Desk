@@ -128,6 +128,12 @@ class MainWindow(QMainWindow):
         box.addWidget(heading)
         box.addWidget(QLabel("These are suggestions, not verified values. Review every row. "
                              "OCR confidence measures recognition confidence, not correctness."))
+        scope_row = QHBoxLayout()
+        scope_row.addWidget(QLabel("PDF form / learning scope"))
+        self.form_scope_combo = QComboBox()
+        self.form_scope_combo.addItem("*")
+        scope_row.addWidget(self.form_scope_combo)
+        box.addLayout(scope_row)
         self.candidate_table = QTableWidget(0, 8)
         self.candidate_table.setHorizontalHeaderLabels(
             ["Field", "Candidate value", "PDF page", "Source", "OCR confidence", "Target", "Mapping", "Decision"])
@@ -338,10 +344,13 @@ class MainWindow(QMainWindow):
             self.xlsx_label.setText(self.workbook_path.name)
             self.summary.setRowCount(len(info["sheets"]))
             self.forms_list.clear()
+            self.form_scope_combo.clear()
+            self.form_scope_combo.addItem("*")
             helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup"}
             from PySide6.QtWidgets import QListWidgetItem
             for sheet in info["sheets"]:
                 if sheet["name"] not in helper_sheets:
+                    self.form_scope_combo.addItem(sheet["name"])
                     item = QListWidgetItem(sheet["name"])
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                     item.setCheckState(Qt.CheckState.Checked)
@@ -393,9 +402,9 @@ class MainWindow(QMainWindow):
                 schema = read_extraction_schema(self.workbook_path)
                 catalog = read_label_catalog(self.workbook_path)
                 self.candidates = extract_from_workbook_schema(
-                    pages, schema, catalog, self.learning)
+                    pages, schema, catalog, self.learning, self.form_scope_combo.currentText())
             else:
-                self.candidates = extract_labeled_candidates(pages, self.learning)
+                self.candidates = extract_labeled_candidates(pages, self.learning, self.form_scope_combo.currentText())
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
                 mapping = "Ambiguous label" if item.get("ambiguous") else "Review"
