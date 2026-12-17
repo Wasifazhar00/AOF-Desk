@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
-from aofdesk.services.ocr import ocr_pdf_page_data
+from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_region_data
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates
 from aofdesk.services.learning import LabelLearningStore
@@ -16,6 +16,7 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_urdu_character_map, normalize_urdu_text,
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
+from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import Qt
@@ -213,6 +214,9 @@ class MainWindow(QMainWindow):
         refresh = QPushButton("Re-run extraction")
         refresh.clicked.connect(self.run_extraction)
         buttons.addWidget(refresh)
+        select_region = QPushButton("Select PDF area for selected field")
+        select_region.clicked.connect(lambda: _select_pdf_region(self))
+        buttons.addWidget(select_region)
         mark_update = QPushButton("Set all to Update")
         mark_update.clicked.connect(lambda: self.set_all_decisions("Update"))
         mark_keep = QPushButton("Set all to Keep")
@@ -941,3 +945,60 @@ def main():
     window = MainWindow()
     window.show()
     app.exec()
+
+
+def _select_pdf_region(window):
+    """Recover one field by OCRing a manually selected PDF region."""
+    if not window.pdf_path:
+        QMessageBox.information(window, "Select PDF", "Choose the filled PDF first.")
+        return
+    row = window.candidate_table.currentRow()
+    if row < 0 or row >= len(window.candidates):
+        QMessageBox.information(window, "Select a field", "First click the field row that was not detected or needs correction.")
+        return
+    candidate = window.candidates[row]
+    try:
+        dialog = PDFRegionDialog(str(window.pdf_path), int(candidate.get("page") or 1), window)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selection:
+            return
+        selection = dialog.selection
+        result = ocr_pdf_region_data(window.pdf_path, selection["page_index"], tuple(selection["rect"]))
+        value = " ".join(str(result.get("text", "")).split()).strip()
+        if not value:
+            QMessageBox.warning(window, "No text recognized", "OCR found no readable text. Select a larger, clearer area.")
+            return
+        candidate["value"] = value
+        candidate["page"] = selection["page_index"] + 1
+        candidate["source"] = "Manual region OCR"
+        candidate["confidence"] = result.get("mean_word_confidence")
+        candidate["not_found"] = False
+        candidate["suspicious_value"] = is_suspicious_value(value)
+        candidate["region_anchor"] = selection
+        window.candidate_table.item(row, 1).setText(value)
+        window.candidate_table.item(row, 2).setText(str(candidate["page"]))
+        window.candidate_table.item(row, 3).setText(candidate["source"])
+        window.candidate_table.item(row, 4).setText(str(candidate["confidence"]) + "%" if candidate["confidence"] is not None else "Not scored")
+        window.candidate_table.item(row, 6).setText("Suspicious value" if candidate["suspicious_value"] else "Manual selection")
+        active_copy = window.active_workbook_path()
+        if active_copy and active_copy.is_file():
+            write_extraction_candidates(active_copy, window.candidates)
+        form_scope = window.current_form_scope().strip()
+        if form_scope in ("", "*"):
+            QMessageBox.information(window, "Value recovered", "The value is ready for review. Choose a specific PDF label profile before saving a reusable location rule.")
+        else:
+            answer = QMessageBox.question(window, "Remember this field location?",
+                f"Save this PDF region as a reusable rule for '{form_scope}' and '{candidate['field']}'? Only the page-relative box and field mapping are saved; the selected image and customer value are not stored.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer == QMessageBox.StandardButton.Yes:
+                window.learning.teach(candidate.get("source_label") or candidate["field"], candidate["field"],
+                    form=form_scope, target_sheet=candidate.get("target_sheet", "Data"),
+                    target_cell=candidate.get("target_cell", ""),
+                    note="Operator-approved page-relative PDF region", region_anchor=selection)
+                window.status.setText("PDF value recovered · approved region rule saved locally")
+            else:
+                window.status.setText("PDF value recovered · no learning rule saved")
+        QMessageBox.information(window, "Value recovered",
+            f"Recognized value for {candidate['field']}:\n{value}\n\nReview and approve it before writing to the Data sheet.")
+    except Exception as exc:
+        QMessageBox.critical(window, "PDF selection OCR failed",
+            f"Could not read the selected PDF area.\n\nReason: {exc}\n\nTry another page or a larger, clearer selection. The source workbook remains unchanged.")
