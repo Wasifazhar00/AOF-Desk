@@ -281,3 +281,29 @@ def normalize_candidate_value(value: str, value_type: str = "Text"):
         except ValueError:
             return text
     return text
+
+
+def detect_form_scope(pages: list[ExtractedPage], available_scopes: list[str]) -> str:
+    """Infer a matching account-form scope from PDF headings when unambiguous."""
+    text = " ".join(
+        source_text
+        for page in pages
+        for source_text in (page.text, page.ocr_text)
+        if source_text
+    ).casefold()
+    patterns = {
+        "joint": (r"\\bjoint\\s+account\\b", r"\\bjoint\\s+applicant\\b"),
+        "asaan": (r"\\basaan\\b", r"\\bsimplified\\s+account\\b"),
+        "current": (r"\\bcurrent\\s+account\\b",),
+        "savings": (r"\\bsavings?\\s+account\\b",),
+    }
+    detected = [kind for kind, regexes in patterns.items()
+                if any(re.search(pattern, text) for pattern in regexes)]
+    if len(detected) != 1:
+        return "*"
+    kind = detected[0]
+    for scope in available_scopes:
+        normalized = re.sub(r"[^a-z]", "", scope.casefold())
+        if kind in normalized:
+            return scope
+    return "*"
