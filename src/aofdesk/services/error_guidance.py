@@ -31,6 +31,12 @@ def explain_error(error: Exception, operation: str = "operation") -> str:
         cause = "The portable OCR executable, a required runtime DLL, or an English/Urdu language model may be missing."
         fix = "Move the complete AOF Desk folder together; do not copy only AOF-Desk.exe. If files are missing, rebuild or re-extract the official portable package."
         next_step = "Retry OCR. Native PDF text extraction and manual review may still be available."
+    elif "ocr" in message or "selected area" in message:
+        code = "AOF-OCR-002"
+        what = "OCR could not read the selected PDF page or region."
+        cause = "The selected box may be too small, the text may be blurred or faint, or the page may be rotated."
+        fix = "Select a larger box containing the complete value, use a clearer page, and check that the correct English/Urdu language models are present."
+        next_step = "Try the selection again. If recognition remains uncertain, type the verified English value and keep it for review."
     elif "data sheet" in message or "data field" in message:
         code = "AOF-DATA-001"
         what = "AOF Desk could not identify the required fields in the Data master sheet."
