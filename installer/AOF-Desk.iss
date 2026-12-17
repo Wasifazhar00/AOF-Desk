@@ -4,7 +4,7 @@
 #define ExeName "AOF-Desk.exe"
 
 [Setup]
-AppId={{D80D48D4-4A4D-4A51-A9EA-AOF000000002}}
+AppId={{D80D48D4-4A4D-4A51-A9EA-0F0000000002}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#Publisher}
