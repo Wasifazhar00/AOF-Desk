@@ -69,3 +69,63 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
 
 def _looks_like_label(text: str, patterns: list[str]) -> bool:
     return any(re.search(rf"^\s*(?:{p})\b", text, re.IGNORECASE) for p in patterns)
+
+
+def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
+                                 label_catalog: dict[str, list[str]] | None = None,
+                                 learning_store: LabelLearningStore | None = None,
+                                 form: str = "*") -> list[dict]:
+    """Use the user's editable PDF_Extractor and Labels sheets as extraction metadata."""
+    catalog = label_catalog or {}
+    all_labels = []
+    prepared = []
+    for item in schema:
+        label = item["pdf_label"]
+        aliases = list(catalog.get(label, [label]))
+        if learning_store:
+            for rule in learning_store.rules:
+                if rule.get("form", "*") in ("*", form) and rule.get("field") == item["field"]:
+                    aliases.append(rule.get("alias", ""))
+        aliases = [alias for alias in aliases if alias]
+        all_labels.extend(aliases)
+        prepared.append((item, aliases))
+    results = []
+    for item, aliases in prepared:
+        mode = item.get("match_mode", "Exact").casefold()
+        occurrences = []
+        for page in pages:
+            lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+            for index, line in enumerate(lines):
+                for alias in aliases:
+                    escaped = re.escape(alias)
+                    if mode == "contains":
+                        matched = re.search(escaped, line, re.IGNORECASE)
+                    elif mode == "starts":
+                        matched = re.search(rf"^\\s*{escaped}\\b", line, re.IGNORECASE)
+                    else:
+                        matched = re.search(rf"^\\s*{escaped}\\s*[:：\\-]?", line, re.IGNORECASE)
+                    if not matched:
+                        continue
+                    tail = line[matched.end():].strip(" :：-\\t")
+                    value = tail or next((candidate for candidate in lines[index + 1:index + 4]
+                                          if candidate and not _looks_like_label(candidate,
+                                              [re.escape(x) for x in all_labels])), "")
+                    if value:
+                        occurrences.append({"value": value, "page": page.page_number,
+                                            "source_label": line, "source": "workbook_schema"})
+                    break
+        occurrence = max(1, int(item.get("occurrence", 1))) - 1
+        if occurrence < len(occurrences):
+            found = occurrences[occurrence]
+            results.append({
+                "field": item["field"], "value": found["value"],
+                "page": found["page"], "source": found["source"],
+                "source_label": found["source_label"], "target_cell": item["target_cell"],
+                "extractor_row": item.get("extractor_row"),
+                "confidence": 0.65, "needs_review": True,
+                "ambiguous": sum(1 for other, other_aliases in prepared
+                                 if set(a.casefold() for a in aliases) &
+                                    set(a.casefold() for a in other_aliases)) > 1,
+                "value_type": item.get("value_type", "Text"),
+            })
+    return results
