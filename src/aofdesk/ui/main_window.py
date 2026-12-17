@@ -12,6 +12,7 @@ from aofdesk.services.field_extract import extract_labeled_candidates, extract_f
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 from aofdesk.services.learning import LabelLearningStore, normalize_label
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
+from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
                                              read_urdu_character_map, normalize_urdu_text,
                                              read_data_extraction_schema)
@@ -532,7 +533,7 @@ class MainWindow(QMainWindow):
             self.preview.setHtml(workbook_sheets_html(source, names))
             self.nav.setCurrentRow(4)
         except Exception as exc:
-            QMessageBox.critical(self, "Preview error", str(exc))
+            QMessageBox.critical(self, "Preview error", explain_error(exc, "PDF preview"))
 
     def export_selected_pdf(self):
         source = self.active_workbook_path()
@@ -557,7 +558,7 @@ class MainWindow(QMainWindow):
             self.status.setText("Selected sheets exported to PDF")
             QMessageBox.information(self, "PDF exported", "Saved " + str(len(names)) + " sheet(s) to:\n" + path)
         except Exception as exc:
-            QMessageBox.critical(self, "PDF export error", str(exc))
+            QMessageBox.critical(self, "PDF export error", explain_error(exc, "PDF export"))
 
     def print_selected_sheets(self):
         source = self.active_workbook_path()
@@ -577,7 +578,7 @@ class MainWindow(QMainWindow):
                 document.print(printer)
                 self.status.setText("Print job sent")
         except Exception as exc:
-            QMessageBox.critical(self, "Print error", str(exc))
+            QMessageBox.critical(self, "Print error", explain_error(exc, "printing"))
 
     def _placeholder(self, heading, detail):
         page = QWidget()
@@ -632,7 +633,7 @@ class MainWindow(QMainWindow):
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
         except Exception as exc:
-            QMessageBox.critical(self, "Workbook error", str(exc))
+            QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
 
     def choose_pdf(self):
         path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
@@ -644,7 +645,7 @@ class MainWindow(QMainWindow):
             self.run_extraction()
             self.nav.setCurrentRow(1)
         except Exception as exc:
-            QMessageBox.critical(self, "PDF error", str(exc))
+            QMessageBox.critical(self, "PDF error", explain_error(exc, "PDF selection"))
 
     def run_extraction(self):
         if not self.pdf_path:
@@ -796,7 +797,7 @@ class MainWindow(QMainWindow):
                 self.status.setText("No fields detected · source files unchanged")
             self.pdf_summary.setText(summary_text)
         except Exception as exc:
-            QMessageBox.critical(self, "Extraction error", str(exc))
+            QMessageBox.critical(self, "Extraction error", explain_error(exc, "PDF extraction"))
 
 
     def save_reviewed_workbook(self):
@@ -866,7 +867,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Saved safely",
                                     f"New workbook:\n{path}\n\nSource backup:\n{backup}")
         except Exception as exc:
-            QMessageBox.critical(self, "Save error", str(exc))
+            QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
 
 
     def refresh_rules_list(self):
@@ -910,7 +911,7 @@ class MainWindow(QMainWindow):
                 self.learning.export_rules(path)
                 QMessageBox.information(self, "Exported", "Learning rules exported.")
             except Exception as exc:
-                QMessageBox.critical(self, "Export error", str(exc))
+                QMessageBox.critical(self, "Export error", explain_error(exc, "exporting learning rules"))
 
     def import_rules(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import learning rules", "", "JSON (*.json)")
@@ -920,7 +921,7 @@ class MainWindow(QMainWindow):
                 self.refresh_rules_list()
                 QMessageBox.information(self, "Imported", f"Imported {count} rules.")
             except Exception as exc:
-                QMessageBox.critical(self, "Import error", str(exc))
+                QMessageBox.critical(self, "Import error", explain_error(exc, "importing learning rules"))
 
     def create_backup(self):
         if not self.workbook_path:
@@ -931,7 +932,7 @@ class MainWindow(QMainWindow):
             self.refresh_backups()
             QMessageBox.information(self, "Backup created", str(target))
         except Exception as exc:
-            QMessageBox.critical(self, "Backup error", str(exc))
+            QMessageBox.critical(self, "Backup error", explain_error(exc, "creating a backup"))
 
     def refresh_backups(self):
         if not hasattr(self, "backup_list") or not self.workbook_path:
@@ -978,7 +979,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Restored", "Workbook restored successfully.")
             self.refresh_backups()
         except Exception as exc:
-            QMessageBox.critical(self, "Restore error", str(exc))
+            QMessageBox.critical(self, "Restore error", explain_error(exc, "restoring a backup"))
 
 
 def main():
@@ -1109,4 +1110,4 @@ def _approve_selected_learning(window):
         window.status.setText("Label mapping approved and saved locally for " + scope)
         QMessageBox.information(window, "Learning saved", "This approved label mapping will be reused for matching forms.")
     except Exception as exc:
-        QMessageBox.critical(window, "Could not save learning rule", str(exc))
+        QMessageBox.critical(window, "Could not save learning rule", explain_error(exc, "saving a learning rule"))
