@@ -234,8 +234,9 @@ class MainWindow(QMainWindow):
         self.field_input.setPlaceholderText("Exact field label from Data sheet")
         self.form_input = QLineEdit()
         self.form_input.setPlaceholderText("Form scope (optional; * means all forms)")
-        self.sheet_input = QLineEdit()
+        self.sheet_input = QLineEdit("Data")
         self.sheet_input.setPlaceholderText("Destination sheet (Data master)")
+        self.sheet_input.setReadOnly(True)
         self.cell_input = QLineEdit()
         self.cell_input.setPlaceholderText("Data destination cell (optional, e.g. E6)")
         for widget in (self.alias_input, self.field_input, self.form_input,
