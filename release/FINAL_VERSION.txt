@@ -66,3 +66,8 @@ UI refresh — 17 December 2026
 
 Syntax/build correction validation — 17 December 2026
 - Re-run the full Windows release workflow against the latest main branch after the UI source correction and regression test commit. Do not publish artifacts unless tests, lint, OCR smoke test and packaging all pass.
+
+UI stylesheet syntax repair validation — 17 December 2026
+- Close the application QSS stylesheet before MainWindow class definition.
+- Run full Windows tests, lint, bilingual OCR smoke test, and package both release artifacts.
+- Do not publish a release unless every validation stage succeeds.
