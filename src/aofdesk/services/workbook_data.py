@@ -59,11 +59,14 @@ def read_label_catalog(path: str | Path) -> dict[str, list[str]]:
         catalog: dict[str, list[str]] = {}
         for row in range(2, ws.max_row + 1):
             canonical, synonyms = ws.cell(row, 1).value, ws.cell(row, 2).value
+            urdu_label = ws.cell(row, 4).value
             if not canonical:
                 continue
             labels = [str(canonical).strip()]
             if synonyms:
                 labels.extend(part.strip() for part in str(synonyms).split("|") if part.strip())
+            if urdu_label:
+                labels.append(str(urdu_label).strip())
             catalog[str(canonical).strip()] = labels
         return catalog
     finally:
