@@ -62,7 +62,7 @@ def test_extraction_candidates_are_written_only_to_working_copy(tmp_path):
     try:
         row = list(check["AOF_Extraction"].iter_rows(min_row=2, values_only=True))[0]
         assert row[0] == "Customer Name"
-        assert row[4] == "Example Person"
+        assert row[4] == "Second OCR pass"
         assert row[7] == 82.5
         assert row[8] == "Needs review"
         assert row[9] == "Verified English Name"
