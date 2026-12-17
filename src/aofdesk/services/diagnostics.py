@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import platform
 import struct
-import sys
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
