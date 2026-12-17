@@ -1,0 +1,95 @@
+"""User-taught label aliases stored locally, scoped by form and target sheet.
+
+The rule store is deliberately plain JSON so users can back it up, inspect it,
+and edit it without retraining a model. No document contents are stored here.
+"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+
+def normalize_label(value: str) -> str:
+    value = str(value or "").casefold().strip()
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
+    value = re.sub(r"[^\w\u0600-\u06ff]+", " ", value, flags=re.UNICODE)
+    return " ".join(value.split())
+
+
+def default_rules_path() -> Path:
+    base = Path.home() / "AppData" / "Local" / "AOF-Desk"
+    base.mkdir(parents=True, exist_ok=True)
+    return base / "label_rules.json"
+
+
+class LabelLearningStore:
+    """Stores aliases and explicit corrections, with optional form/sheet scope."""
+
+    def __init__(self, path: str | Path | None = None):
+        self.path = Path(path) if path else default_rules_path()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.rules: list[dict[str, Any]] = []
+        if self.path.exists():
+            try:
+                payload = json.loads(self.path.read_text(encoding="utf-8"))
+                self.rules = payload.get("rules", [])
+            except (OSError, json.JSONDecodeError, AttributeError):
+                self.rules = []
+
+    def teach(self, alias: str, field: str, *, form: str = "*",
+              target_sheet: str = "", target_cell: str = "",
+              note: str = "") -> None:
+        alias_key = normalize_label(alias)
+        field_key = str(field).strip()
+        if not alias_key or not field_key:
+            raise ValueError("Both the label and the canonical field are required.")
+        rule = {"alias": alias.strip(), "normalized_alias": alias_key,
+                "field": field_key, "form": form.strip() or "*",
+                "target_sheet": target_sheet.strip(), "target_cell": target_cell.strip(),
+                "note": note.strip()}
+        self.rules = [r for r in self.rules if not (
+            r.get("normalized_alias") == alias_key and
+            r.get("form", "*") == rule["form"] and
+            r.get("target_sheet", "") == rule["target_sheet"])]
+        self.rules.append(rule)
+        self.save()
+
+    def resolve(self, label: str, *, form: str = "*",
+                target_sheet: str = "") -> dict[str, Any] | None:
+        key = normalize_label(label)
+        matches = [r for r in self.rules if r.get("normalized_alias") == key
+                   and r.get("form", "*") in ("*", form)
+                   and r.get("target_sheet", "") in ("", target_sheet)]
+        if not matches:
+            return None
+        matches.sort(key=lambda r: (r.get("form") == form,
+                                    r.get("target_sheet") == target_sheet), reverse=True)
+        return dict(matches[0])
+
+    def save(self) -> None:
+        self.path.write_text(json.dumps({"version": 1, "rules": self.rules},
+                                        ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def export_rules(self, destination: str | Path) -> Path:
+        target = Path(destination)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps({"version": 1, "rules": self.rules},
+                                     ensure_ascii=False, indent=2), encoding="utf-8")
+        return target
+
+    def import_rules(self, source: str | Path) -> int:
+        payload = json.loads(Path(source).read_text(encoding="utf-8"))
+        incoming = payload.get("rules")
+        if not isinstance(incoming, list):
+            raise ValueError("Invalid label-rules file.")
+        count = 0
+        for item in incoming:
+            if not isinstance(item, dict) or not item.get("normalized_alias") or not item.get("field"):
+                continue
+            self.teach(item.get("alias", item["normalized_alias"]), item["field"],
+                       form=item.get("form", "*"), target_sheet=item.get("target_sheet", ""),
+                       target_cell=item.get("target_cell", ""), note=item.get("note", ""))
+            count += 1
+        return count
