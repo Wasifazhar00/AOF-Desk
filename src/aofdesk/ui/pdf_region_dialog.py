@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QRect, QPoint
 from PySide6.QtGui import QPixmap, QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QScrollArea,
-    QSpinBox, QVBoxLayout,
+    QSpinBox, QSlider, QVBoxLayout,
 )
 
 
@@ -95,6 +95,15 @@ class PDFRegionDialog(QDialog):
         self.page_spin.setRange(1, self.page_count)
         self.page_spin.setValue(min(max(int(page_number or 1), 1), self.page_count))
         page_row.addWidget(self.page_spin)
+        page_row.addWidget(QLabel("Zoom"))
+        self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
+        self.zoom_slider.setRange(50, 200)
+        self.zoom_slider.setSingleStep(10)
+        self.zoom_slider.setValue(100)
+        self.zoom_slider.setMaximumWidth(180)
+        page_row.addWidget(self.zoom_slider)
+        self.zoom_label = QLabel("100%")
+        page_row.addWidget(self.zoom_label)
         page_row.addStretch(1)
         layout.addLayout(page_row)
 
@@ -111,7 +120,9 @@ class PDFRegionDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.selection = None
+        self._base_pixmap = None
         self.page_spin.valueChanged.connect(self._render_page)
+        self.zoom_slider.valueChanged.connect(self._apply_zoom)
         self._render_page()
 
     def _render_page(self):
@@ -120,8 +131,21 @@ class PDFRegionDialog(QDialog):
             pix = page.get_pixmap(matrix=fitz.Matrix(160 / 72, 160 / 72), alpha=False)
             image = QPixmap()
             image.loadFromData(pix.tobytes("png"))
-        scaled = image.scaled(
+        self._base_pixmap = image.scaled(
             1200, 1600, Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        self._apply_zoom()
+
+    def _apply_zoom(self, value=None):
+        if self._base_pixmap is None:
+            return
+        zoom = self.zoom_slider.value()
+        self.zoom_label.setText(str(zoom) + "%")
+        scaled = self._base_pixmap.scaled(
+            max(1, int(self._base_pixmap.width() * zoom / 100)),
+            max(1, int(self._base_pixmap.height() * zoom / 100)),
+            Qt.AspectRatioMode.IgnoreAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
         self.image_label.set_page_pixmap(scaled)
