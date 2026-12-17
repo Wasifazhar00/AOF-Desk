@@ -316,12 +316,12 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "AOF Desk · Quick guide",
             "THE SIMPLE WORKFLOW\n\n"
-            "1. Choose your existing Excel workbook. Data defines every field and target cell; PDF_Extractor only supplies printed-label hints.\n"
-            "2. Choose the customer's filled PDF. Readable English PDF text is preferred; bundled OCR supplements scanned or damaged text, offline.\n"
-            "3. Review every Data field. Click Keep, Update or Clear. Edit the candidate value in English.\n"
-            "   Correct the English field or PDF label in the review table to teach the mapping automatically.\n"
+            "1. Choose your Excel workbook. AOF Desk immediately creates an isolated working copy and adds AOF_Extraction there; your original is never edited. Data defines the required fields.\n"
+            "2. Choose the filled PDF. Native PDF text is used where reliable; bundled Tesseract OCR reads scanned or damaged English/Urdu pages offline.\n"
+            "3. Review every Data field. If one is missed, select its row and use Select PDF area for selected field, or enter a verified value in AOF_Extraction column J and load it.\n"
+            "   Edit the PDF label if needed, then use Approve label learning. A reusable mapping is saved only after you approve it.\n"
             "4. Review PDF values. Existing Excel customer values may belong to an earlier customer and are not compared or used to block extraction.\n"
-            "5. Save approved changes as a NEW workbook. Values go to Data; choose form sheets separately for preview / export. The original is not overwritten.\n\n"
+            "5. Save approved changes as a NEW final workbook. Values go to Data; choose only the form sheets you need for preview / PDF export.\n\n"
             "Urdu is a fallback for locating labels only; values saved to the workbook must be English. Fields absent from a PDF are left unchanged."
         )
 
