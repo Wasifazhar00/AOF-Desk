@@ -1,6 +1,7 @@
 import os
 
 import pytest
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from aofdesk.ui.help_dialog import HelpCenterDialog
@@ -16,6 +17,7 @@ def qapp():
 
 
 def test_main_window_beginner_and_advanced_navigation(qapp):
+    QSettings("AOFDesk", "AOFDesk").remove("ui_mode")
     window = MainWindow()
     assert window.nav.count() == 7
     assert window.nav.isRowHidden(5)
