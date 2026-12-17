@@ -247,7 +247,7 @@ class MainWindow(QMainWindow):
             return
         if index not in visible_rows:
             self.step_hint.setText("ADVANCED TOOL · " + self.nav.item(index).text().upper())
-            self.previous_step_button.setEnabled(True)
+            self.previous_step_button.setEnabled(False)
             self.next_step_button.setEnabled(False)
             return
         position = visible_rows.index(index)
