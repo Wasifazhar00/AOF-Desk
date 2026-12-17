@@ -1,14 +1,24 @@
 $ErrorActionPreference = "Stop"
 python -m pip install --upgrade pip
+if ($LASTEXITCODE -ne 0) { throw "Failed to upgrade pip." }
+
 python -m pip install -e ".[dev]"
+if ($LASTEXITCODE -ne 0) { throw "Failed to install AOF Desk build dependencies." }
+
 python -m pytest -q
+if ($LASTEXITCODE -ne 0) { throw "Automated tests failed. Windows packaging has been stopped." }
+
+python -m ruff check src tests
+if ($LASTEXITCODE -ne 0) { throw "Ruff lint checks failed. Windows packaging has been stopped." }
 
 # Bundle only the OCR runtime and the two language models used by this app.
 choco install tesseract --yes --no-progress
+if ($LASTEXITCODE -ne 0) { throw "Tesseract installation failed." }
 $Tess = "C:\Program Files\Tesseract-OCR"
 if (!(Test-Path "$Tess\tesseract.exe")) { throw "Tesseract installation not found." }
 
 python -m PyInstaller --noconfirm --clean --windowed --name AOF-Desk --collect-all PySide6 --collect-all fitz --collect-all openpyxl src/aofdesk/__main__.py
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller packaging failed." }
 
 $Bundle = "dist\AOF-Desk\tesseract"
 New-Item -ItemType Directory -Force -Path "$Bundle\tessdata" | Out-Null
@@ -21,6 +31,7 @@ if (!(Test-Path "$Bundle\tessdata\eng.traineddata")) { throw "English OCR model 
 if (!(Test-Path "$Bundle\tessdata\urd.traineddata")) { throw "Urdu OCR model missing." }
 
 choco install innosetup --yes --no-progress
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
 $Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (!(Test-Path $Iscc)) { $Iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
 if (!(Test-Path $Iscc)) { throw "Inno Setup compiler not found." }
