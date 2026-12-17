@@ -1,7 +1,9 @@
 """Native Excel workbook editing to preserve shapes, drawings and print setup."""
 from __future__ import annotations
 
+import os
 import shutil
+import tempfile
 from pathlib import Path
 
 from .backup import backup_file
@@ -50,13 +52,19 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
 
     target.parent.mkdir(parents=True, exist_ok=True)
     source_backup = backup_file(source_path)
-    if target.exists():
-        backup_file(target)
+    temp_handle = tempfile.NamedTemporaryFile(
+        prefix=target.stem + "_AOFDesk_",
+        suffix=target.suffix,
+        dir=target.parent,
+        delete=False,
+    )
+    temporary = Path(temp_handle.name)
+    temp_handle.close()
 
     workbook = None
     saved = False
     try:
-        shutil.copy2(source_path, target)
+        shutil.copy2(source_path, temporary)
         excel.Visible = False
         excel.DisplayAlerts = False
         excel.ScreenUpdating = False
@@ -65,7 +73,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         except Exception:
             pass
         workbook = excel.Workbooks.Open(
-            str(target), UpdateLinks=0, ReadOnly=False,
+            str(temporary), UpdateLinks=0, ReadOnly=False,
             IgnoreReadOnlyRecommended=True, AddToMru=False,
         )
         if workbook.ReadOnly:
@@ -93,6 +101,9 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         excel.CalculateFullRebuild()
         workbook.Save()
         saved = True
+        if target.exists():
+            backup_file(target)
+        os.replace(temporary, target)
         return source_backup
     except Exception as exc:
         raise RuntimeError(
@@ -109,8 +120,8 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
             excel.Quit()
         except Exception:
             pass
-        if not saved and target.exists():
+        if temporary.exists():
             try:
-                target.unlink()
+                temporary.unlink()
             except OSError:
                 pass
