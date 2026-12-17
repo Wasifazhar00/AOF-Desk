@@ -170,6 +170,37 @@ def test_joint_current_form_scope_matches_combined_workbook_sheet():
     assert detect_form_scope([page], ["Current", "Savings", "Joint Current"]) == "Joint Current"
 
 
+
+def test_repeated_identical_pdf_labels_are_never_assigned_by_appearance_order():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(
+        1,
+        "Contact Number: 03001111111\\nContact Number: 03002222222",
+        False,
+        6,
+    )
+    schema = [
+        {"field": "Personal Contact", "target_cell": "E20",
+         "pdf_label": "Contact Number", "match_mode": "Exact",
+         "occurrence": 1, "value_type": "Text"},
+        {"field": "Emergency Contact", "target_cell": "E21",
+         "pdf_label": "Contact Number", "match_mode": "Exact",
+         "occurrence": 1, "value_type": "Text"},
+    ]
+
+    results = extract_from_workbook_schema([page], schema)
+    by_target = {item["target_cell"]: item for item in results}
+
+    # Repeated occurrences can represent different customer fields. The app
+    # must not silently pair the first and second appearance with destinations.
+    assert by_target["E20"]["ambiguous"] is True
+    assert by_target["E21"]["ambiguous"] is True
+    assert by_target["E20"]["value"] == "03001111111"
+    assert by_target["E21"]["value"] == "03001111111"
+
+
+
 def test_target_specific_learned_alias_does_not_leak_to_duplicate_data_label(tmp_path):
     from aofdesk.services.field_extract import extract_from_workbook_schema
 
