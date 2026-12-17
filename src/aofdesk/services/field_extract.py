@@ -51,6 +51,16 @@ def _looks_like_label(text: str, patterns: list[str]) -> bool:
                for pattern in patterns)
 
 
+def is_suspicious_value(value: str) -> bool:
+    text = str(value or "")
+    if not text:
+        return False
+    return any("\\ufffd" == char or "\\ue000" <= char <= "\\uf8ff"
+               or "\\u0370" <= char <= "\\u03ff"
+               or "\\u0400" <= char <= "\\u04ff"
+               for char in text)
+
+
 def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
     tail = line[end:]
     positions = []
@@ -206,6 +216,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                        set(a.casefold() for a in other_aliases)
                 ) > 1,
                 "value_type": item.get("value_type", "Text"),
+                "suspicious_value": is_suspicious_value(found["value"]),
             })
 
     # User-taught standalone rules can add a field missing from PDF_Extractor.
@@ -251,6 +262,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     "target_sheet": rule.get("target_sheet") or "Data",
                     "confidence": found["confidence"], "needs_review": True,
                     "ambiguous": False, "value_type": "Text",
+                    "suspicious_value": is_suspicious_value(found["value"]),
                 })
     return results
 
