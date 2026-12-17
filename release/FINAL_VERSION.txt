@@ -85,3 +85,5 @@ Workflow UI upgrade — 17 December 2026
 - Added visible recovery guidance when core operations fail, including practical next actions and a direct route to the offline Help Centre.
 - Added headless UI regression tests for progress percentages, completion/error states, and step-specific guidance.
 - Validate the final Windows build, test suite, lint, offline OCR smoke test, installer and portable package before release.
+
+Final UI validation trigger — workflow progress panel, per-step guidance, error recovery, and export completion states are now included. Run full Windows validation on this exact commit.
