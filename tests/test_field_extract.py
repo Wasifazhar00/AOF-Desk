@@ -146,3 +146,10 @@ def test_simple_label_extractor_keeps_only_label_for_learning():
     assert result[0]["value"] == "Alice Example"
     assert result[0]["source_label"] == "Customer Name"
     assert result[0]["source_line"] == "Customer Name: Alice Example"
+
+
+def test_joint_current_form_scope_matches_combined_workbook_sheet():
+    from aofdesk.services.field_extract import detect_form_scope
+
+    page = ExtractedPage(1, "Application for Joint Current Account", False, 6)
+    assert detect_form_scope([page], ["Current", "Savings", "Joint Current"]) == "Joint Current"
