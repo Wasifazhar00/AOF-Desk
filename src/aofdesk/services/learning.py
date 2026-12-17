@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +71,11 @@ class LabelLearningStore:
         return dict(matches[0])
 
     def save(self) -> None:
+        if self.path.exists():
+            backup_folder = self.path.parent / "rule_backups"
+            backup_folder.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            shutil.copy2(self.path, backup_folder / f"label_rules_{stamp}.json")
         self.path.write_text(json.dumps({"version": 1, "rules": self.rules},
                                         ensure_ascii=False, indent=2), encoding="utf-8")
 
