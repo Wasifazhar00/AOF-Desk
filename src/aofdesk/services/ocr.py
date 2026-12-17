@@ -246,3 +246,16 @@ def ocr_pdf_region_data(path: str | Path, page_index: int,
     rect = tuple(round(float(value), 6) for value in normalized_rect)
     return dict(_cached_region_ocr(str(source), stat.st_mtime_ns, stat.st_size,
                                    int(page_index), rect, languages))
+
+
+def validate_bundled_ocr_assets() -> list[str]:
+    """Return startup warnings for missing bundled OCR files without blocking native PDF use."""
+    binary = bundled_tesseract()
+    if binary is None:
+        return ["Bundled Tesseract executable is missing."]
+    warnings = []
+    for language in ("eng", "urd"):
+        model = binary.parent / "tessdata" / f"{language}.traineddata"
+        if not model.is_file() or model.stat().st_size < 1024:
+            warnings.append(f"The bundled {language.upper()} OCR language model is missing or incomplete.")
+    return warnings
