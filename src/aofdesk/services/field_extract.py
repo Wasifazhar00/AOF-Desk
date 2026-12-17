@@ -56,7 +56,8 @@ def _label_patterns(store: LabelLearningStore | None, form: str) -> dict[str, li
             # Without a Data destination, only use aliases whose mapping is
             # unambiguous across all saved target cells.
             resolved = store.resolve(alias, form=form) if alias else None
-            if field in patterns and alias and resolved and resolved.get("field") == field:
+            if (field in patterns and alias and not rule.get("target_cell")
+                    and resolved and resolved.get("field") == field):
                 patterns[field].append(re.escape(alias))
     return patterns
 
