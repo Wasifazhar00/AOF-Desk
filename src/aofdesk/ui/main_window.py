@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox,
-    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView
+    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView, QSizePolicy
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
@@ -19,7 +19,7 @@ from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.workbook_render import workbook_sheets_html
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
-from PySide6.QtCore import Qt, QSizePolicy
+from PySide6.QtCore import Qt
 
 
 STYLE = """
