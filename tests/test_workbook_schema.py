@@ -14,8 +14,8 @@ def test_workbook_schema_uses_label_aliases_and_target_cell():
     assert result[0]["target_cell"] == "E6"
 
 
-def test_same_label_for_two_fields_is_flagged_ambiguous():
-    pages = [ExtractedPage(1, "Branch: Main Branch", False, 3)]
+def test_branch_name_and_code_split_from_one_shared_pdf_label():
+    pages = [ExtractedPage(1, "Branch: 1894 - CHOWK AZAM-LAYYAH ROAD", False, 6)]
     schema = [
         {"field": "Branch Name", "target_cell": "H6", "pdf_label": "Branch",
          "match_mode": "Exact", "occurrence": 1},
@@ -24,7 +24,11 @@ def test_same_label_for_two_fields_is_flagged_ambiguous():
     ]
     result = extract_from_workbook_schema(pages, schema)
     assert len(result) == 2
-    assert all(item["ambiguous"] for item in result)
+    assert {item["field"]: item["value"] for item in result} == {
+        "Branch Name": "CHOWK AZAM-LAYYAH ROAD",
+        "Branch Code": "1894",
+    }
+    assert not any(item["ambiguous"] for item in result)
 
 
 def test_urdu_map_replaces_mapped_codepoints():
