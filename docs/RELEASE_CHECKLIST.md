@@ -50,3 +50,19 @@ installation test have passed.
 - Verify the portable folder launches from USB on a clean Windows x64 machine without Python, installation, or internet access.
 - Verify no AI mode, cloud OCR, telemetry, or automatic update checker is present.
 - Record actual portable and installer sizes; confirm the build no longer collects every PySide6, fitz, and openpyxl submodule indiscriminately.
+
+## Reliability and packaging checks added in the current implementation batch
+
+- Re-running OCR on an unchanged PDF reuses cached full-page results; changing the PDF invalidates the cache.
+- Repeating OCR on the same selected region reuses the cached result; changing the selection or PDF version triggers a new OCR pass.
+- Startup checks the bundled Tesseract executable and both English/Urdu traineddata files; missing OCR assets warn without blocking native PDF text extraction.
+- The Windows build checks that Tesseract can load both `eng` and `urd` from the bundled `tessdata` directory before producing release artifacts.
+- OCR traineddata is fetched from a pinned `tessdata_best` commit so language models are reproducible between builds.
+- PyInstaller excludes optional Qt modules and unrelated heavy OCR/ML packages; verify the built app still opens, previews, prints, exports and performs OCR.
+- The build produces `RELEASE-SIZES.txt` with the actual portable-folder and installer sizes.
+- Every common file, workbook, Data schema, OCR, and review-sheet failure displays a stable error code and actionable recovery steps.
+- A not-found field with page marker `—` can open manual region selection safely, starting at PDF page 1.
+- A target-specific learned alias must not be applied to a different Data destination even when the Data labels are identical.
+- Learning confirmation shows the PDF label, Data field, destination and temporary sample; confirm the sample is not written into the learning JSON.
+- Review the complete operator manual at `docs/USER_GUIDE.md`; confirm it states current limitations and does not claim the planned UI tour/modes already exist.
+- Confirm the built-in PDF export is described as an approximation, not a pixel-perfect Excel renderer; use Excel print for strict visual fidelity.
