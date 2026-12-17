@@ -43,7 +43,8 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
         raise RuntimeError("Urdu/English OCR language data is unavailable in this installation.") from exc
     words = []
     scores = []
-    for word, raw in zip(data["text"], data["conf"]):
+    lines: dict[tuple, list[str]] = {}
+    for index, (word, raw) in enumerate(zip(data["text"], data["conf"])):
         word = word.strip()
         try:
             score = float(raw)
@@ -52,6 +53,11 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
         if word and score >= 0:
             words.append(word)
             scores.append(score)
-    return {"text": " ".join(words), "mean_word_confidence": (
+            key = (data["page_num"][index], data["block_num"][index],
+                   data["par_num"][index], data["line_num"][index])
+            lines.setdefault(key, []).append(word)
+    line_text = "\n".join(" ".join(items) for items in lines.values())
+    return {"text": line_text, "mean_word_confidence": (
         round(sum(scores) / len(scores), 1) if scores else 0.0),
-        "word_count": len(words), "engine": "Tesseract eng+urd"}
+        "word_count": len(words), "engine": "Tesseract eng+urd",
+        "low_confidence_words": sum(1 for score in scores if score < 55)}
