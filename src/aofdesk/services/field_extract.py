@@ -274,6 +274,8 @@ def normalize_candidate_value(value: str, value_type: str = "Text"):
     if kind == "upper":
         return text.upper()
     if kind == "number" and re.fullmatch(r"[0-9]+", text):
+        if len(text) > 1 and text.startswith("0"):
+            return text
         try:
             return int(text)
         except ValueError:
