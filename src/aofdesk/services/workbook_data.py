@@ -206,9 +206,6 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 if value_type.casefold() == "addr2":
                     pdf_label = "City"
                 occurrence = int(configured.get("occurrence") or 1)
-                # The second City label in the AOF is the City / State field.
-                if label_text.casefold() == "city / state" and pdf_label.casefold() == "city":
-                    occurrence = 2
                 results.append({
                     "field": label_text,
                     "target_cell": target_cell,
