@@ -9,7 +9,7 @@ def test_data_sheet_labels_are_fallback_targets(tmp_path):
     ws = wb.active
     ws.title = "Data"
     ws["A1"] = "Account Holder Name"
-    ws["B1"] = "Example"
+    ws["B1"] = "Example Person"
     ws["C1"] = "Mobile Number"
     ws["D1"] = "03000000000"
     wb.save(path)
