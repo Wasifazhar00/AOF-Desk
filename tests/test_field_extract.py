@@ -18,3 +18,17 @@ def test_learned_label_alias_is_used(tmp_path):
     result = extract_labeled_candidates([page], store, form="AOF")
     assert result[0]["field"] == "cnic"
     assert result[0]["value"] == "12345-1234567-1"
+
+
+def test_detects_joint_account_scope():
+    from aofdesk.services.field_extract import detect_form_scope
+
+    page = ExtractedPage(1, "Application for Joint Account", False, 4)
+    assert detect_form_scope([page], ["Savings", "Joint Account", "Current"]) == "Joint Account"
+
+
+def test_ambiguous_account_type_keeps_general_scope():
+    from aofdesk.services.field_extract import detect_form_scope
+
+    page = ExtractedPage(1, "Account Opening Form", False, 3)
+    assert detect_form_scope([page], ["Savings", "Joint Account", "Current"]) == "*"
