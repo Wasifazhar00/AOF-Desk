@@ -1,30 +1,34 @@
 # AOF Desk
 
-Offline Windows 11 x64 desktop app for extracting English/Urdu PDF data and reconciling it with existing Excel form workbooks.
+Offline Windows 11 x64 desktop app for extracting English/Urdu PDF data and reconciling it with an existing Excel form workbook.
 
-## Implemented foundation
+## Implemented
 
-- Native PDF text extraction with bundled Tesseract OCR fallback for image-only/low-text pages.
-- English + Urdu Tesseract language data included in the Windows packaging workflow.
-- Conservative label/value candidates with source page and review-required status.
-- Local user-taught label aliases, scoped by form and output sheet; JSON import/export.
-- Timestamped workbook backups and restore helpers.
-- Workbook sheet inspection and safe new-output selective cell update service.
-- Customer identity conflict checks for account number, CIF, and CNIC.
+- Native PDF text extraction with OCR fallback for image-only and suspicious embedded-font pages.
+- Bundled Tesseract English + Urdu OCR path, with word-level confidence reporting.
+- Reads the workbook's own `PDF_Extractor`, `Labels`, `Urdu_Map`, and `Data` sheets.
+- Uses the workbook's field target cells, match modes, label synonyms, and Urdu character map.
+- Candidate review table with editable values and Keep / Update / Clear decisions.
+- Customer identity checks using account number, CIF, and CNIC; conflicting or insufficient identity blocks output.
+- Save approved changes to a separate new workbook; source backup is created first.
+- Local user-taught label aliases, form/sheet scope, and JSON import/export.
+- Timestamped workbook backup and restore UI.
 - Windows x64 PyInstaller packaging and Inno Setup installer workflow.
 
-## Important limitations — not yet a final release
+## Not yet a final production release
 
-The extraction/review and learning screens are integrated, but the complete field-to-Data-sheet mapping and final approval/write workflow still need implementation. Form-sheet selection, accurate Excel page rendering, selected-sheet PDF export, and direct printing are not complete. OCR candidate extraction is still conservative and needs benchmark testing against representative Urdu/English forms. A CI build is in progress; no installer is declared ready until its run succeeds and the artifact is tested on a clean Windows 11 machine.
+The current build still needs verification on the actual workbook and representative PDFs. The workbook-driven extractor is conservative; repeated labels such as Branch can be ambiguous and must be manually reviewed. Full form-sheet selection, Excel-faithful page preview, selected-sheet PDF export, and direct printing are not yet complete. The Windows installer build is being checked by GitHub Actions and has not yet been confirmed as a successful downloadable artifact.
+
+A successful CI run alone is not enough: the installer must also be tested on a clean Windows 11 x64 machine, including OCR, backup/restore, workbook formatting, and print output.
 
 ## Safety
 
-- Customer PDFs and workbooks must remain local and must never be committed to this repository.
+- Customer PDFs and workbooks must stay local and must never be committed to this repository.
 - Source workbooks are not edited in place.
-- OCR candidates are not verified facts; users must review them.
+- OCR candidates are suggestions, not verified facts.
 - Blank OCR output never means Clear.
-- Conflicting identity identifiers block bulk updates.
-- Keep backup files in a trusted local or encrypted location.
+- Conflicting or insufficient customer identity blocks workbook output.
+- Keep backups in a trusted local or encrypted location.
 
 ## Development
 
