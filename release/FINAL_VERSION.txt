@@ -15,14 +15,15 @@ PDF extraction and learning:
 UI and workbook workflow:
 - Responsive scrollable workspace pages and improved navigation.
 - PDF matching profile is separate from output form selection; output sheet selection is visible and retained on reruns.
-- Approved values are written only to Data. Linked formulas in KFS Current, KFS Saving and other form sheets are marked for full Excel recalculation when the output workbook is opened.
+- The PDF is the sole source of customer values. Existing Data values may be stale from a previous customer and are never compared for identity or used to block extraction.
+- Approved PDF values are written only to Data. Linked formulas in KFS Current, KFS Saving and other form sheets are marked for full Excel recalculation when the output workbook is opened.
 - Source workbook is never overwritten; timestamped backup and restore remain available.
 
 Safety:
 - Urdu values are not accepted as English output.
 - Empty OCR results never mean Clear.
-- Conflicting account/CIF/CNIC identifiers hard-block updates; missing identifiers require explicit manual confirmation.
+- PDF values are reviewed before updating; stale Excel customer identifiers never block writing.
 - Customer documents are not included in the repository.
 
 Regression coverage:
-- Complete 46-field Data layout, no-Data-sheet rejection, formula recalculation flags, mixed-font OCR routing, label aliases, repeated fields, and identity conflicts.
+- Complete 46-field Data layout, no-Data-sheet rejection, formula recalculation flags, mixed-font OCR routing, label aliases, repeated fields, and PDF-first replacement of stale workbook values.
