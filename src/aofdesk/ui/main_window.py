@@ -410,11 +410,20 @@ class MainWindow(QMainWindow):
             destination = (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
             for col, text_value in enumerate([candidate["field"], value, destination, decision]):
                 self.approval_table.setItem(row, col, QTableWidgetItem(str(text_value)))
-        if self.identity_blocked:
-            self.approval_status.setText("IDENTITY CHECK BLOCKS SAVING: " + self.identity_reason)
+        if self.identity_conflicts:
+            self.approval_status.setText(
+                "CUSTOMER IDENTITY CONFLICT — saving is disabled until you load the matching "
+                "customer PDF/workbook pair. " + self.identity_reason
+            )
+        elif self.identity_blocked:
+            self.approval_status.setText(
+                "Identity identifiers are missing. Saving will ask you to confirm manually that "
+                "the PDF and workbook belong to the same customer. " + self.identity_reason
+            )
         else:
             self.approval_status.setText(
                 str(len(selected)) + " proposed change(s). Keep means no change; Clear is explicit. "
+                "Updates are written to Data; linked form sheets recalculate from Data. "
                 "The source workbook is never overwritten.")
 
     def _forms_page(self):
