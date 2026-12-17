@@ -199,11 +199,14 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             next_values = [
                 ws.cell(row, col + 1).value for row in range(1, ws.max_row + 1)
             ]
-            if any(
-                isinstance(value, str)
-                and any(term in value.casefold() for term in label_terms)
-                for value in next_values
-            ):
+            populated_next = [
+                value for value in next_values if isinstance(value, str) and value.strip()
+            ]
+            label_like_next = sum(
+                1 for value in populated_next
+                if any(term in value.casefold() for term in label_terms)
+            )
+            if populated_next and label_like_next / len(populated_next) >= 0.5:
                 possible_label_columns.discard(col)
 
         # If two adjacent columns still look like label columns, the latter
