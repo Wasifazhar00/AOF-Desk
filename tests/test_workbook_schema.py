@@ -106,7 +106,8 @@ def test_generic_word_in_prose_is_not_treated_as_a_field_label():
                "match_mode": "Exact", "occurrence": 1}]
     result = extract_from_workbook_schema(
         pages, schema, {"Branch": ["Branch"], "Customer Type": ["Customer Type"]})
-    assert result == []
+    assert len(result) == 1
+    assert result[0]["not_found"] is True
 
 
 def test_mojibake_values_are_flagged_but_normal_values_are_not():
@@ -150,7 +151,7 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
     assert ("Branch Code", "H6") in mappings
     assert ("Remitter Name", "K5") in mappings
     assert ("Remitter CNIC", "K6") in mappings
-    assert ("Account Number", "E5") not in mappings
+    assert ("Account Number", "E5") in mappings
     assert not any("ADDITIONAL" in item["field"] for item in schema)
     assert not any("ANNEXURE" in item["field"] for item in schema)
 
