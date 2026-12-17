@@ -304,6 +304,10 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 branch_match = re.search(r"\b\d{3,}\s*[-–:]\s*(.+)$", value)
                 if branch_match:
                     value = branch_match.group(1).strip()
+            source_alias_key = re.sub(
+                r"[^a-z0-9\u0600-\u06ff]", "",
+                str(found.get("source_label", "")).casefold(),
+            )
             results.append({
                 "field": learned_field, "value": value,
                 "page": found["page"], "source": found["source"],
@@ -314,13 +318,19 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 "confidence": found["confidence"], "needs_review": True,
                 "ambiguous": (
                     field_key not in ("branchname", "branchcode")
-                    and sum(
-                        1 for other, _, _ in prepared
-                        if (re.sub(r"[^a-z0-9]", "", str(other.get("pdf_label", "")).casefold())
-                            == re.sub(r"[^a-z0-9]", "", str(item.get("pdf_label", "")).casefold())
-                            and int(other.get("occurrence") or 1) ==
-                                int(item.get("occurrence") or 1))
-                    ) > 1
+                    and any(
+                        (str(other.get("target_sheet") or "Data"),
+                         str(other.get("target_cell") or "").upper())
+                        != (str(item.get("target_sheet") or "Data"),
+                            str(item.get("target_cell") or "").upper())
+                        and int(other.get("occurrence") or 1) ==
+                            int(item.get("occurrence") or 1)
+                        and source_alias_key in {
+                            re.sub(r"[^a-z0-9\u0600-\u06ff]", "", str(alias).casefold())
+                            for alias in other_aliases
+                        }
+                        for other, other_aliases, _ in prepared
+                    )
                 ),
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": is_suspicious_value(found["value"]),
