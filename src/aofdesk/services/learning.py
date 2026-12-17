@@ -42,7 +42,7 @@ class LabelLearningStore:
 
     def teach(self, alias: str, field: str, *, form: str = "*",
               target_sheet: str = "", target_cell: str = "",
-              note: str = "") -> None:
+              note: str = "", region_anchor: dict[str, Any] | None = None) -> None:
         alias_key = normalize_label(alias)
         field_key = str(field).strip()
         if not alias_key or not field_key:
@@ -51,6 +51,11 @@ class LabelLearningStore:
                 "field": field_key, "form": form.strip() or "*",
                 "target_sheet": target_sheet.strip(), "target_cell": target_cell.strip(),
                 "note": note.strip()}
+        if region_anchor:
+            rule["region_anchor"] = {
+                "page_index": int(region_anchor.get("page_index", 0)),
+                "rect": [float(value) for value in region_anchor.get("rect", [])],
+            }
         self.rules = [r for r in self.rules if not (
             r.get("normalized_alias") == alias_key and
             r.get("form", "*") == rule["form"] and
@@ -97,6 +102,7 @@ class LabelLearningStore:
                 continue
             self.teach(item.get("alias", item["normalized_alias"]), item["field"],
                        form=item.get("form", "*"), target_sheet=item.get("target_sheet", ""),
-                       target_cell=item.get("target_cell", ""), note=item.get("note", ""))
+                       target_cell=item.get("target_cell", ""), note=item.get("note", ""),
+                       region_anchor=item.get("region_anchor"))
             count += 1
         return count
