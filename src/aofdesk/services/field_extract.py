@@ -215,7 +215,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                           sources[0] if sources else None)
             if not native:
                 continue
-            lines = [re.sub(r"\\s+", " ", line).strip() for line in native[0].splitlines()]
+            lines = [re.sub(r"\s+", " ", line).strip() for line in native[0].splitlines()]
             occurrences_found += sum(
                 1 for line in lines
                 if _find_label(line, label, mode, known_field_labels)
