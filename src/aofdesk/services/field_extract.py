@@ -120,7 +120,9 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         matching_rules = []
         if learning_store:
             for rule in learning_store.rules:
-                if rule.get("form", "*") in ("*", form) and rule.get("field") == item["field"]:
+                if (rule.get("form", "*") in ("*", form)
+                        and rule.get("target_sheet", "") in ("", "Data", form)
+                        and rule.get("field") == item["field"]):
                     aliases.append(rule.get("alias", ""))
                     matching_rules.append(rule)
         aliases = [alias for alias in aliases if alias]
@@ -199,7 +201,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             target_cell = rule.get("target_cell", "").strip()
             alias = rule.get("alias", "").strip()
             if (not target_cell or not alias or target_cell in known_targets
-                    or rule.get("form", "*") not in ("*", form)):
+                    or rule.get("form", "*") not in ("*", form)
+                    or rule.get("target_sheet", "") not in ("", "Data", form)):
                 continue
             found = None
             for page in pages:
