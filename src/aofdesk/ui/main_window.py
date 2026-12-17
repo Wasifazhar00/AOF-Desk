@@ -717,7 +717,8 @@ class MainWindow(QMainWindow):
             active_scope = self.current_form_scope().strip()
             for rule in self.learning.rules:
                 anchor = rule.get("region_anchor")
-                if not anchor or rule.get("form", "*") not in ("*", active_scope):
+                if (not anchor or active_scope in ("", "*")
+                        or rule.get("form", "*") != active_scope):
                     continue
                 target_cell = str(rule.get("target_cell", "")).strip().upper()
                 candidate = next((item for item in self.candidates
@@ -729,6 +730,12 @@ class MainWindow(QMainWindow):
                     region_page = int(anchor.get("page_index", 0))
                     region_rect = tuple(anchor.get("rect", []))
                     region_result = ocr_pdf_region_data(self.pdf_path, region_page, region_rect)
+                    expected_size = anchor.get("page_size", [])
+                    actual_size = region_result.get("page_size", [])
+                    if expected_size and (len(expected_size) != 2 or len(actual_size) != 2
+                        or any(abs(float(a) - float(b)) / max(float(a), 1.0) > 0.03
+                               for a, b in zip(expected_size, actual_size))):
+                        continue
                     region_value = " ".join(str(region_result.get("text", "")).split()).strip()
                     if region_value:
                         candidate["value"] = region_value
@@ -1000,6 +1007,7 @@ def _select_pdf_region(window):
         candidate["confidence"] = result.get("mean_word_confidence")
         candidate["not_found"] = False
         candidate["suspicious_value"] = is_suspicious_value(value)
+        selection["page_size"] = result.get("page_size", [])
         candidate["region_anchor"] = selection
         window.candidate_table.item(row, 1).setText(value)
         window.candidate_table.item(row, 2).setText(str(candidate["page"]))
