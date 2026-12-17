@@ -59,6 +59,9 @@ class MainWindow(QMainWindow):
         header.addWidget(brand)
         header.addWidget(subtitle)
         header.addStretch()
+        help_button = QPushButton("How to use")
+        help_button.clicked.connect(self.show_user_guide)
+        header.addWidget(help_button)
         self.status = QLabel("Ready · Windows 11")
         self.status.setObjectName("muted")
         header.addWidget(self.status)
@@ -122,8 +125,7 @@ class MainWindow(QMainWindow):
         heading = QLabel("Extracted field candidates")
         heading.setObjectName("brand")
         box.addWidget(heading)
-        box.addWidget(QLabel("These are suggestions, not verified values. Review every row. "
-                             "OCR confidence measures recognition confidence, not correctness."))
+        box.addWidget(QLabel("Choose an action on each row: Keep leaves Excel unchanged, Update uses the reviewed PDF value, and Clear empties that cell. Nothing is saved until approval."))
         scope_row = QHBoxLayout()
         scope_row.addWidget(QLabel("PDF form / learning scope"))
         self.form_scope_combo = QComboBox()
@@ -222,6 +224,55 @@ class MainWindow(QMainWindow):
 
 
 
+
+    def show_user_guide(self):
+        QMessageBox.information(
+            self, "AOF Desk · Quick guide",
+            "THE SIMPLE WORKFLOW\\n\\n"
+            "1. Choose your existing Excel workbook. The app reads its Data and PDF_Extractor sheets.\\n"
+            "2. Choose the customer's filled PDF. Native PDF text is preferred; bundled OCR handles scanned pages offline.\\n"
+            "3. Review detected values. Click Keep, Update or Clear. Double-click a value to correct it.\\n"
+            "4. Check customer identity. A real identifier conflict cannot be overridden. If identifiers are missing, continue only after personally confirming the same customer.\\n"
+            "5. Continue to approval and save as a NEW workbook. The original is not overwritten.\\n\\n"
+            "Fields absent from a particular form are left unchanged. Joint, Asaan, current and savings forms can contain different fields; only mapped fields are proposed. Teaching labels is optional."
+        )
+
+    def _install_decision_buttons(self, row, selected="Keep"):
+        from PySide6.QtWidgets import QWidget, QHBoxLayout
+        holder = QWidget()
+        layout = QHBoxLayout(holder)
+        layout.setContentsMargins(2, 2, 2, 2)
+        layout.setSpacing(4)
+        buttons = {}
+        for label in ("Keep", "Update", "Clear"):
+            button = QPushButton(label)
+            button.setMinimumWidth(62)
+            button.clicked.connect(lambda checked=False, r=row, value=label: self._set_row_decision(r, value))
+            buttons[label] = button
+            layout.addWidget(button)
+        holder._decision_buttons = buttons
+        self.candidate_table.setCellWidget(row, 7, holder)
+        self._set_row_decision(row, selected)
+
+    def _row_decision(self, row):
+        holder = self.candidate_table.cellWidget(row, 7)
+        return getattr(holder, "_selected_decision", "Keep") if holder else "Keep"
+
+    def _set_row_decision(self, row, decision):
+        holder = self.candidate_table.cellWidget(row, 7)
+        if not holder:
+            return
+        holder._selected_decision = decision
+        styles = {
+            "Keep": "background:#e8eef7;border:1px solid #b8c7dc;",
+            "Update": "background:#d9f3e5;border:1px solid #55a879;",
+            "Clear": "background:#fde7e7;border:1px solid #d87979;"
+        }
+        for label, button in getattr(holder, "_decision_buttons", {}).items():
+            button.setCheckable(True)
+            button.setChecked(label == decision)
+            button.setStyleSheet("QPushButton { " + styles[label] + " color:#172033; font-weight:700; }")
+
     def set_all_decisions(self, decision):
         if decision == "Clear":
             answer = QMessageBox.question(
@@ -230,9 +281,7 @@ class MainWindow(QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         for row in range(self.candidate_table.rowCount()):
-            control = self.candidate_table.cellWidget(row, 7)
-            if control:
-                control.setCurrentText(decision)
+            self._set_row_decision(row, decision)
 
     def _approval_page(self):
         page = QWidget()
@@ -267,8 +316,7 @@ class MainWindow(QMainWindow):
             return
         selected = []
         for row, candidate in enumerate(self.candidates):
-            control = self.candidate_table.cellWidget(row, 7)
-            decision = control.currentText() if control else "Keep"
+            decision = self._row_decision(row)
             value_item = self.candidate_table.item(row, 1)
             value = value_item.text() if value_item else candidate.get("value", "")
             if decision != "Keep":
@@ -508,10 +556,7 @@ class MainWindow(QMainWindow):
                           item["source"], confidence, target_display, mapping]
                 for col, value in enumerate(values):
                     self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
-                decision = QComboBox()
-                decision.addItems(["Keep", "Update", "Clear"])
-                decision.setCurrentText("Keep")
-                self.candidate_table.setCellWidget(row, 7, decision)
+                self._install_decision_buttons(row, "Keep")
             total_words = sum(p.word_count for p in pages)
             identity_note = ""
             if self.workbook_path:
@@ -554,8 +599,7 @@ class MainWindow(QMainWindow):
             return
         updates = []
         for row, candidate in enumerate(self.candidates):
-            control = self.candidate_table.cellWidget(row, 7)
-            decision = control.currentText().casefold() if control else "keep"
+            decision = self._row_decision(row).casefold()
             if decision == "keep":
                 continue
             if decision == "update" and candidate.get("ambiguous"):
