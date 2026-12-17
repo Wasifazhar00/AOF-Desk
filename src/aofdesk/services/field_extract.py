@@ -235,7 +235,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                 if rule.get("target_cell")), item["target_cell"])
             target_sheet = next((rule.get("target_sheet") for rule in matching_rules
                                  if rule.get("target_sheet")), "Data")
-            learned_field = next((rule.get("field") for rule in reversed(matching_rules)
+            learned_field = next((rule.get("field") for rule in matching_rules
                                   if rule.get("field")), item["field"])
             results.append({
                 "field": learned_field, "value": found["value"],
