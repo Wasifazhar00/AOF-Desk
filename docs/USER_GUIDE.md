@@ -37,7 +37,7 @@ AOF Desk reads a completed customer PDF, finds the fields defined by the Excel w
 4. It creates a separate working copy and uses that copy for all app-owned review work.
 5. Check the workbook structure list. Existing form sheets are listed separately from helper sheets.
 
-The original workbook is read-only to AOF Desk. The app-owned `AOF_Extraction` sheet is created in the working copy only.
+The original workbook is read-only to AOF Desk. The app-owned `AOF_Extraction` sheet is created in the working copy only. When Microsoft Excel is installed, AOF Desk uses Excel automation to create the working copy and review sheet without round-tripping the form through a third-party spreadsheet library. If Excel automation is unavailable, it asks before using compatibility mode; complex shapes, drawings, or ActiveX objects may not survive that fallback. Cancel if exact workbook fidelity is required.
 
 ### If the workbook has no Data sheet
 
