@@ -61,11 +61,12 @@ def save_cell_updates(source: str | Path, destination: str | Path,
 
 
 def prepare_working_copy(source: str | Path, working_dir: str | Path | None = None) -> Path:
-    """Create an isolated workbook copy and add AOF Desk's private review sheet.
+    """Compatibility fallback: create a copy and add the private review sheet.
 
     The selected source workbook is only read and copied; it is never opened for
-    writing. Existing sheets, formulas, VBA, print settings, and page layouts
-    are retained in the copy.
+    writing. Common cells, formulas, VBA and page setup are retained as supported
+    by openpyxl, but complex Excel shapes, drawings and ActiveX objects may not
+    survive. Prefer prepare_working_copy_with_excel when Microsoft Excel exists.
     """
     source = Path(source).expanduser().resolve()
     if not source.is_file():
