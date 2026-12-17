@@ -55,3 +55,13 @@ python -m aofdesk
 
 See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 `docs/RELEASE_CHECKLIST.md`.
+
+## Offline OCR, manual recovery, and workbook safety
+
+- AOF Desk uses native PDF text where reliable and bundled Tesseract OCR with English (`eng`) and Urdu (`urd`) language data for scanned or damaged pages.
+- If automatic extraction misses a value, select the field row and draw a rectangle on the PDF page. The selected crop is processed locally with OCR.
+- You can also enter a verified correction in column J (`Verified Correction`) of the app-owned `AOF_Extraction` worksheet in the working copy, then load it into the review screen.
+- Reusable label mappings and page-relative region rules are saved only after explicit approval. Region rules are scoped to a form profile and checked against page size and label evidence before reuse.
+- No AI assistant, cloud OCR, telemetry, or automatic update checker is included. All customer document processing remains offline.
+- Selecting an Excel workbook immediately creates an isolated working copy. Missing `Data` and `AOF_Extraction` sheets are created only in that copy; the source workbook is never written. If `Data` is missing, AOF Desk creates a blank setup sheet and asks the operator to define the required field labels rather than guessing them.
+- In the portable Windows build, approved learning rules are stored in `AOF-Desk-Data` beside the executable when writable, so the application folder can be copied to a USB drive. Read-only locations fall back to the current Windows user's local app-data folder.
