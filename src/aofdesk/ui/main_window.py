@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 from aofdesk.services.pdf_reader import extract_pdf
 from aofdesk.services.ocr import ocr_pdf_page_data
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
-from aofdesk.services.workbook import inspect_workbook, save_cell_updates
+from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
@@ -600,15 +600,20 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            info = inspect_workbook(path)
-            self.workbook_path = Path(path)
-            self.output_workbook_path = None
-            self.xlsx_label.setText(self.workbook_path.name)
+            source_path = Path(path)
+            # Create and use a separate working copy immediately. The selected
+            # source workbook is never opened for writing.
+            backup = backup_file(source_path)
+            working_copy = prepare_working_copy(source_path)
+            info = inspect_workbook(working_copy)
+            self.workbook_path = source_path
+            self.output_workbook_path = working_copy
+            self.xlsx_label.setText(source_path.name + "  ·  isolated working copy")
             self.summary.setRowCount(len(info["sheets"]))
             self.forms_list.clear()
             self.form_scope_combo.clear()
             self.form_scope_combo.addItem("Auto-detect", "*")
-            helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup"}
+            helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup", "AOF_Extraction"}
             from PySide6.QtWidgets import QListWidgetItem
             for sheet in info["sheets"]:
                 if sheet["name"] not in helper_sheets:
@@ -622,9 +627,12 @@ class MainWindow(QMainWindow):
                                              sheet["columns"], sheet["merged_ranges"]]):
                     self.summary.setItem(row, col, QTableWidgetItem(str(value)))
             self.update_forms_summary()
-            backup = backup_file(self.workbook_path)
-            self.status.setText("Workbook loaded · safety backup created")
-            QMessageBox.information(self, "Backup created", f"Safety copy saved to:\n{backup}")
+            self.status.setText("Source workbook protected · isolated working copy created")
+            QMessageBox.information(self, "Safe working copy ready",
+                f"Original workbook (read-only):\n{source_path}\n\n"
+                f"Working copy used by AOF Desk:\n{working_copy}\n\n"
+                f"Safety backup of original:\n{backup}\n\n"
+                "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
         except Exception as exc:
             QMessageBox.critical(self, "Workbook error", str(exc))
@@ -794,9 +802,10 @@ class MainWindow(QMainWindow):
             return
         source = self.active_workbook_path()
         suffix = source.suffix.lower()
+        original = self.workbook_path or source
         path, _ = QFileDialog.getSaveFileName(
             self, "Save reviewed workbook as a new file",
-            str(source.with_name(source.stem + "_reviewed" + suffix)),
+            str(original.with_name(original.stem + "_reviewed" + suffix)),
             "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
