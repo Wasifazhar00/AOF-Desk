@@ -164,7 +164,10 @@ class MainWindow(QMainWindow):
         heading = QLabel("Extracted field candidates")
         heading.setObjectName("brand")
         box.addWidget(heading)
-        box.addWidget(QLabel("Choose an action on each row: Keep leaves Excel unchanged, Update uses the reviewed PDF value, and Clear empties that cell. Nothing is saved until approval."))
+        box.addWidget(QLabel(
+            "Excel > Data defines the fields to search. AOF Desk searches the PDF for each Data label, "
+            "extracts its nearby value, and shows every match or not-found field for review."
+        ))
         scope_row = QHBoxLayout()
         scope_row.addWidget(QLabel("PDF form / learning scope (your selection is kept)"))
         self.form_scope_combo = QComboBox()
@@ -673,16 +676,19 @@ class MainWindow(QMainWindow):
                 self.identity_blocked = True
                 self.identity_reason = "Select the source workbook before applying updates."
                 self.status.setText("PDF extraction complete · review required")
-            missing_fields = [item["field"] for item in getattr(self, "schema", [])
-                              if not any(candidate.get("field") == item["field"]
-                                         for candidate in self.candidates)]
-            missing_note = (" Missing schema fields: " + ", ".join(missing_fields[:12])
-                            + ("…" if len(missing_fields) > 12 else "")
-                            if missing_fields else " All configured fields produced a candidate.")
+            found_count = sum(1 for item in self.candidates if not item.get("not_found"))
+            not_found_fields = [item["field"] for item in self.candidates if item.get("not_found")]
+            missing_note = (
+                f" {len(not_found_fields)} Data field(s) were not found in this PDF: "
+                + ", ".join(not_found_fields[:10])
+                + ("…" if len(not_found_fields) > 10 else "")
+                if not_found_fields else " Every Data field has a PDF match."
+            )
             summary_text = (
                 f"{len(pages)} pages · {total_words} extracted words · "
-                f"{ocr_pages} pages OCR processed · {len(self.candidates)} field candidates. "
-                "All candidates require human review." + missing_note + identity_note
+                f"{ocr_pages} pages OCR processed · {found_count} matched / "
+                f"{len(self.schema)} Data fields searched. "
+                "Review every match before approval." + missing_note + identity_note
                 + (" OCR warnings: " + "; ".join(ocr_errors) if ocr_errors else ""))
             if not self.candidates:
                 summary_text += (
@@ -734,6 +740,11 @@ class MainWindow(QMainWindow):
                 return
             value_item = self.candidate_table.item(row, 1)
             corrected_value = value_item.text() if value_item else candidate.get("value")
+            if decision == "update" and not str(corrected_value or "").strip():
+                QMessageBox.warning(
+                    self, "No PDF value found",
+                    f"{candidate['field']} was not found in the PDF. Keep it unchanged or enter a verified English value before Update.")
+                return
             if decision == "update" and contains_urdu(corrected_value):
                 QMessageBox.warning(
                     self, "English value required",
