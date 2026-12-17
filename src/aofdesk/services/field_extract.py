@@ -177,3 +177,17 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     "value_type": "Text",
                 })
     return results
+
+
+def normalize_candidate_value(value: str, value_type: str = "Text"):
+    """Apply safe workbook type hints without discarding identifiers or leading zeros."""
+    text = str(value or "").strip()
+    kind = (value_type or "Text").casefold()
+    if kind == "upper":
+        return text.upper()
+    if kind == "number" and re.fullmatch(r"[0-9]+", text):
+        try:
+            return int(text)
+        except ValueError:
+            return text
+    return text
