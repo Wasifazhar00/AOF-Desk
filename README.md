@@ -1,4 +1,4 @@
-# AOF Desk
+# AOF Desk 0.3.0 release candidate
 
 Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and reconciling them with an existing Excel banking-form workbook.
 
