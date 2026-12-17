@@ -115,6 +115,13 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
             ws.freeze_panes = "A2"
             ws.auto_filter.ref = "A1:J1"
         ws = wb["AOF_Extraction"]
+        existing_corrections = {}
+        for existing_row in ws.iter_rows(min_row=2, values_only=True):
+            if len(existing_row) > 9:
+                target = str(existing_row[2] or "").strip().upper()
+                correction = str(existing_row[9] or "").strip()
+                if target and correction:
+                    existing_corrections[target] = correction
         if ws.max_row > 1:
             ws.delete_rows(2, ws.max_row - 1)
         for item in candidates:
@@ -130,7 +137,8 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
                 item.get("field", ""), item.get("target_sheet", "Data"),
                 item.get("target_cell", ""), item.get("source_label", ""),
                 item.get("value", ""), item.get("page", ""),
-                item.get("source", ""), item.get("confidence", ""), status, "",
+                item.get("source", ""), item.get("confidence", ""), status,
+                existing_corrections.get(str(item.get("target_cell", "")).strip().upper(), ""),
             ])
         if getattr(wb, "calculation", None) is not None:
             wb.calculation.calcMode = "auto"
