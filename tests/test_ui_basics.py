@@ -2,7 +2,7 @@ import os
 
 import pytest
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QFrame, QPushButton
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QFileDialog
 
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.main_window import MainWindow
@@ -131,3 +131,32 @@ def test_workflow_footer_tracks_beginner_and_advanced_steps(qapp):
     window.nav.setCurrentRow(5)
     assert "ADVANCED TOOL" in window.step_hint.text()
     window.close()
+
+
+
+def test_pdf_can_be_selected_before_workbook_without_running_extraction(qapp, monkeypatch):
+    QSettings("AOFDesk", "AOFDesk").setValue("ui_mode", "Beginner")
+    window = MainWindow()
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName",
+        lambda *args, **kwargs: ("/tmp/completed-customer.pdf", "PDF files (*.pdf)"),
+    )
+    calls = []
+    monkeypatch.setattr(window, "run_extraction", lambda: calls.append("extract"))
+
+    window.choose_pdf()
+
+    assert window.pdf_path.name == "completed-customer.pdf"
+    assert calls == []
+    assert window.nav.currentRow() == 0
+    assert "Excel master workbook" in window.workflow_panel.detail.text()
+    window.close()
+
+
+def test_help_centre_includes_progress_guidance(qapp):
+    dialog = HelpCenterDialog()
+    dialog.search.setText("percentage advances")
+    assert dialog.topics.count() == 1
+    assert dialog.topics.item(0).text() == "Progress and step navigation"
+    assert "not that customer values are verified" in dialog.viewer.toPlainText()
+    dialog.close()
