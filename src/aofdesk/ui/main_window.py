@@ -218,6 +218,9 @@ class MainWindow(QMainWindow):
         select_region = QPushButton("Select PDF area for selected field")
         select_region.clicked.connect(lambda: _select_pdf_region(self))
         buttons.addWidget(select_region)
+        approve_learning = QPushButton("Approve label learning")
+        approve_learning.clicked.connect(lambda: _approve_selected_learning(self))
+        buttons.addWidget(approve_learning)
         sheet_corrections = QPushButton("Load verified corrections from sheet")
         sheet_corrections.clicked.connect(lambda: _load_sheet_corrections(self))
         buttons.addWidget(sheet_corrections)
@@ -345,7 +348,7 @@ class MainWindow(QMainWindow):
         return str(value if value is not None else (self.form_scope_combo.currentText() or "*"))
 
     def _candidate_item_changed(self, item):
-        """Persist a corrected source-label to English-field mapping automatically."""
+        """Keep review edits pending; learning requires a separate approval action."""
         if getattr(self, "_loading_candidates", False) or item is None:
             return
         row = item.row()
@@ -356,21 +359,7 @@ class MainWindow(QMainWindow):
             candidate["field"] = item.text().strip()
         else:
             candidate["source_label"] = item.text().strip()
-        alias = str(candidate.get("source_label", "")).strip()
-        field = str(candidate.get("field", "")).strip()
-        if not alias or not field:
-            return
-        try:
-            self.learning.teach(
-                alias, field, form=self.current_form_scope() or "*",
-                target_sheet=candidate.get("target_sheet") or "Data",
-                target_cell=candidate.get("target_cell") or "",
-                note="Automatically learned from review-table correction",
-            )
-            self.refresh_rules_list()
-            self.status.setText(f"Learned label: {alias} → {field} (saved locally)")
-        except Exception as exc:
-            self.status.setText(f"Could not save learning correction: {exc}")
+        self.status.setText("Mapping edit is pending. Use Approve label learning to save it for future forms.")
 
     def _row_decision(self, row):
         holder = self.candidate_table.cellWidget(row, 8)
@@ -1073,3 +1062,36 @@ def _load_sheet_corrections(window):
     except Exception as exc:
         QMessageBox.critical(window, "Could not read corrections",
             f"AOF_Extraction could not be read. Close it in Excel, save your changes, and try again.\n\n{exc}")
+
+
+def _approve_selected_learning(window):
+    """Persist one edited label mapping only after explicit operator approval."""
+    row = window.candidate_table.currentRow()
+    if row < 0 or row >= len(window.candidates):
+        QMessageBox.information(window, "Select a field", "Select the field row whose label mapping you want to teach.")
+        return
+    candidate = window.candidates[row]
+    alias = str(candidate.get("source_label", "")).strip()
+    field = str(candidate.get("field", "")).strip()
+    scope = window.current_form_scope().strip()
+    if not alias or not field:
+        QMessageBox.warning(window, "Mapping incomplete", "Both the PDF label and Data field are required.")
+        return
+    if scope in ("", "*"):
+        QMessageBox.information(window, "Choose a form profile", "Select a specific PDF label profile before saving a reusable mapping.")
+        return
+    answer = QMessageBox.question(window, "Approve reusable label mapping?",
+        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nOnly the mapping is saved, never the extracted customer value.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+    try:
+        window.learning.teach(alias, field, form=scope,
+            target_sheet=candidate.get("target_sheet") or "Data",
+            target_cell=candidate.get("target_cell") or "",
+            note="Operator-approved label mapping")
+        window.refresh_rules_list()
+        window.status.setText("Label mapping approved and saved locally for " + scope)
+        QMessageBox.information(window, "Learning saved", "This approved label mapping will be reused for matching forms.")
+    except Exception as exc:
+        QMessageBox.critical(window, "Could not save learning rule", str(exc))
