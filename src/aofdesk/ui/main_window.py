@@ -8,10 +8,12 @@ from PySide6.QtWidgets import (
 
 from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
 from aofdesk.services.ocr import ocr_pdf_page_data
-from aofdesk.services.field_extract import extract_labeled_candidates
+from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema
 from aofdesk.services.workbook import inspect_workbook
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
+from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
+                                             read_urdu_character_map, normalize_urdu_text)
 
 
 STYLE = """
@@ -117,9 +119,9 @@ class MainWindow(QMainWindow):
         box.addWidget(heading)
         box.addWidget(QLabel("These are suggestions, not verified values. Review every row. "
                              "OCR confidence measures recognition confidence, not correctness."))
-        self.candidate_table = QTableWidget(0, 5)
+        self.candidate_table = QTableWidget(0, 7)
         self.candidate_table.setHorizontalHeaderLabels(
-            ["Field", "Candidate value", "PDF page", "Source", "Decision"])
+            ["Field", "Candidate value", "PDF page", "Source", "Target cell", "Mapping", "Decision"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         box.addWidget(self.candidate_table, 1)
         buttons = QHBoxLayout()
@@ -248,16 +250,27 @@ class MainWindow(QMainWindow):
                     page.word_count = result["word_count"]
                     ocr_pages += 1
             self.pages = pages
-            self.candidates = extract_labeled_candidates(pages, self.learning)
+            if self.workbook_path:
+                char_map = read_urdu_character_map(self.workbook_path)
+                for extracted_page in pages:
+                    extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
+                schema = read_extraction_schema(self.workbook_path)
+                catalog = read_label_catalog(self.workbook_path)
+                self.candidates = extract_from_workbook_schema(
+                    pages, schema, catalog, self.learning)
+            else:
+                self.candidates = extract_labeled_candidates(pages, self.learning)
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
-                values = [item["field"], item["value"], str(item["page"]), item["source"]]
+                mapping = "Ambiguous label" if item.get("ambiguous") else "Review"
+                values = [item["field"], item["value"], str(item["page"]),
+                          item["source"], item.get("target_cell", ""), mapping]
                 for col, value in enumerate(values):
                     self.candidate_table.setItem(row, col, QTableWidgetItem(str(value)))
                 decision = QComboBox()
                 decision.addItems(["Keep", "Update", "Clear"])
                 decision.setCurrentText("Keep")
-                self.candidate_table.setCellWidget(row, 4, decision)
+                self.candidate_table.setCellWidget(row, 6, decision)
             total_words = sum(p.word_count for p in pages)
             self.pdf_summary.setText(
                 f"{len(pages)} pages · {total_words} extracted words · "
