@@ -99,3 +99,13 @@ Final operator UI completion — 17 December 2026
 - Extended the offline Help Centre and operator guide with progress, navigation, and error-recovery instructions.
 - Added regression tests for OCR callback order/thread, OCR page failures, busy/determinate/failed progress states, navigation modes, PDF-first intake, and searchable progress help.
 - Run the complete Windows validation against this exact commit: pytest with timeout diagnostics, Ruff lint, bundled English/Urdu PDF OCR smoke test, installer packaging, and portable packaging. Publish no new release artifacts unless every stage succeeds.
+
+
+Final UI hardening — 17 December 2026
+- Added guarded Back/Continue navigation and prevented moving to approval when extraction produced no review fields.
+- Corrected workflow state ordering so navigation does not overwrite live extraction or preview completion status.
+- Added operation status and recovery guidance for manual PDF-region OCR, verified correction imports, label learning, learning-rule import/export/removal, preview, printing, backup and restore.
+- Completed OCR warning handling: processing can finish while still displaying a distinct review-needed state with a concrete manual-recovery action.
+- Made sample practice isolate its synthetic PDF so a previously selected customer PDF cannot be extracted accidentally.
+- Refined regression coverage for the final progress, navigation, file-selection, and error states.
+- This commit is the final validation target. Build and test the exact branch head; do not publish a release unless pytest, Ruff, bundled bilingual OCR smoke testing, installer packaging and portable packaging all succeed.
