@@ -95,7 +95,50 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 - A4 page setup and each selected worksheet's existing print area are preserved and verified in the exported PDF.
 
 
-## 12. Acceptance criteria
+## 12. Portable, lightweight distribution
+
+- The primary deliverable must be a genuinely portable Windows x64 package that runs without a conventional installation, Python installation, developer tools, or internet access.
+- The portable package must be usable from a USB drive or copied folder on another compatible Windows PC. It must not depend on the original build machine's paths, registry entries, or user profile.
+- Provide a clear launcher (for example, AOF Desk.exe), a concise README/Quick Start, and a predictable folder structure.
+- Do not require administrator privileges for ordinary use where Windows and the chosen storage location permit it. Explain any unavoidable Windows security prompt or permission limitation accurately.
+- Keep the core executable and required runtime compact. Avoid bundling duplicate libraries, unused assets, debug symbols, test data, caches, or development files in the user-facing portable package.
+- Bundle the required OCR engines and language data for supported offline English and Urdu recognition. Do not silently require internet downloads during normal operation.
+- Keep the optional offline semantic model separate from the core package when practical. The core app must remain fully usable without that model; provide clear model size, supported hardware, integrity verification, and offline installation/import instructions.
+- Do not claim a single-file executable if the actual distribution requires companion files. Prefer a portable folder/ZIP with all required runtime assets over a fragile oversized one-file bundle.
+- Store user settings, approved learning rules, logs, and backups in a clearly documented writable data location. Offer a portable-data mode that stores this data beside the application on removable media, plus a user-data mode for computers where the application folder is read-only.
+- Provide a safe backup/export and restore/migration process so the user's mappings and settings can move between computers without moving customer records.
+- Never store customer PDFs, workbooks, extracted customer values, or generated customer forms in the application package or learning backup by default.
+- Provide a startup compatibility check for Windows version, writable storage, required runtime assets, OCR language packs, and available disk space. Report unsupported environments with actionable guidance.
+
+## 13. Complete step-by-step guidance and accessible operation
+
+- Include an interactive first-run tour that can be skipped, resumed, replayed, and opened later from Help.
+- Provide a guided workflow from start to finish: choose source PDF; choose source workbook/template and form profile; inspect detected fields; review missing/uncertain values; approve learning suggestions; save a new Excel workbook; choose the required form sheets; export selected sheets to PDF; and locate the results.
+- Explain every screen, panel, button, option, field status, and major action in plain language. Provide contextual help beside complex controls rather than relying only on a separate manual.
+- Offer Beginner and Advanced modes. Beginner mode should use plain language, sensible defaults, guided next steps, and protection against accidental destructive actions. Advanced mode should expose detailed evidence, confidence, diagnostics, mapping management, logs, and performance controls.
+- Allow users to switch modes at any time without losing the current job or unsaved review decisions.
+- Include a searchable offline help centre, a complete illustrated user manual, a quick-start guide, a glossary of banking/form terms, and a guided practice workflow using synthetic sample documents that contain no real customer information.
+- Every error and warning must explain: what happened, likely causes, exact steps to resolve it, and what to do next. Error messages must identify the affected file/page/field where safe, provide a stable error code, and offer a copy/save diagnostic report action.
+- Provide recovery actions appropriate to the error: retry the failed page, rerun OCR for selected pages, change language, correct a mapping, reopen the review, retry PDF export, restore a backup, or continue with unaffected work. Do not force users to restart the entire extraction when a safe partial retry is possible.
+- Diagnostic reports and logs must redact customer values and personal information by default. User-initiated sharing/export must clearly warn and preview what will be included; the app must never transmit diagnostics automatically.
+- Use consistent status labels and visual cues for complete, needs review, missing, ambiguous, failed, and saved states. Do not rely on colour alone; include text and accessible labels.
+- Keep navigation predictable, minimize unnecessary workflow branches, and show a clear progress indicator and current step. Explain why a user must take an action instead of presenting unexplained technical controls.
+- Include keyboard navigation, readable scaling, clear focus indicators, and usable layouts at common Windows display sizes.
+
+## 14. Portability and usability acceptance criteria
+
+- The portable package starts on a clean compatible Windows x64 machine without Python, developer tools, a conventional installer, or network access.
+- The app can be launched from a removable drive and from a normal writable folder; it clearly handles read-only locations and offers an appropriate data-storage choice.
+- Required English and Urdu OCR works offline from the portable package. The app remains usable if the optional semantic model is absent.
+- The distributable excludes development-only files and is size-audited; release notes report actual installer/portable package sizes.
+- First-run tour, Beginner mode, Advanced mode, searchable help, and detailed error guidance are available offline.
+- Each major workflow step has contextual instructions, a clear next action, and recovery guidance.
+- Common errors have tested explanations and actionable remedies; retrying a failed page or export does not require repeating successful earlier steps.
+- Logs and diagnostic exports redact customer information by default.
+- A basic user can complete a synthetic sample workflow using only the built-in guide, while an advanced user can inspect OCR/text evidence, mappings, confidence, and diagnostics.
+
+
+## 15. Core workflow acceptance criteria
 
 A release is not considered compliant until tests and a Windows acceptance run verify:
 - Both a new Excel workbook and selected-form PDFs can be generated from the same reviewed run.
