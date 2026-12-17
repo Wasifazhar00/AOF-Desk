@@ -33,3 +33,14 @@ def test_frozen_portable_build_stores_learning_beside_executable(tmp_path, monke
     path = default_rules_path()
     assert path == tmp_path / "AOF-Desk-Data" / "label_rules.json"
     assert path.parent.is_dir()
+
+
+def test_same_pdf_label_can_be_learned_for_two_distinct_destinations(tmp_path):
+    store = LabelLearningStore(tmp_path / "label_rules.json")
+    store.teach("Phone Number", "Customer Contact Number", form="AOF",
+                target_sheet="Data", target_cell="E20")
+    store.teach("Phone Number", "Emergency Contact Number", form="AOF",
+                target_sheet="Data", target_cell="E21")
+    matching = [rule for rule in store.rules if rule["normalized_alias"] == "phone number"]
+    assert len(matching) == 2
+    assert {rule["target_cell"] for rule in matching} == {"E20", "E21"}
