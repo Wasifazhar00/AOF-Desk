@@ -161,7 +161,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
 
         section_terms = (
             "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION",
-            "CHECKLIST", "SECTION", "AOF / KYC",
+            "CHECKLIST", "SECTION", "AOF / KYC", "ANEXURE", "ASSAN ACCOUNT", "ASAAN ACCOUNT",
         )
         results = []
         seen_targets = set(configured)
