@@ -138,3 +138,11 @@ def test_form_specific_learning_rule_overrides_global_rule(tmp_path):
     result = extract_from_workbook_schema(
         [page], schema, {}, store, "AOF")
     assert result[0]["field"] == "AOF Account Holder"
+
+
+def test_simple_label_extractor_keeps_only_label_for_learning():
+    page = ExtractedPage(1, "Customer Name: Alice Example", False, 5)
+    result = extract_labeled_candidates([page])
+    assert result[0]["value"] == "Alice Example"
+    assert result[0]["source_label"] == "Customer Name"
+    assert result[0]["source_line"] == "Customer Name: Alice Example"
