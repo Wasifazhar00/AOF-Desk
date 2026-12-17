@@ -130,8 +130,10 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     results = []
     for item, aliases, matching_rules in prepared:
         mode = item.get("match_mode", "Exact").casefold()
-        occurrences = []
-        seen_values = set()
+        native_occurrences = []
+        ocr_occurrences = []
+        seen_native = set()
+        seen_ocr = set()
         for page in pages:
             for text, source, confidence in _page_sources(page):
                 lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
@@ -146,15 +148,28 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                           if candidate and not _looks_like_label(
                                               candidate, [re.escape(x) for x in all_labels])), "")
                         key = (page.page_number, value.casefold())
-                        if value and key not in seen_values:
-                            seen_values.add(key)
-                            occurrences.append({
+                        if source == "Native PDF text":
+                            if value and key not in seen_native:
+                                seen_native.add(key)
+                                native_occurrences.append({
+                                    "value": value, "page": page.page_number,
+                                    "source_label": line, "source": source,
+                                    "confidence": confidence,
+                                })
+                        elif value and key not in seen_ocr:
+                            seen_ocr.add(key)
+                            ocr_occurrences.append({
                                 "value": value, "page": page.page_number,
                                 "source_label": line, "source": source,
                                 "confidence": confidence,
                             })
                         break
 
+        native_keys = {(item["page"], item["value"].casefold()) for item in native_occurrences}
+        occurrences = native_occurrences + [
+            item for item in ocr_occurrences
+            if (item["page"], item["value"].casefold()) not in native_keys
+        ]
         occurrence = max(1, int(item.get("occurrence", 1))) - 1
         if occurrence < len(occurrences):
             found = occurrences[occurrence]
