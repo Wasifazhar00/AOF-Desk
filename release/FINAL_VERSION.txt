@@ -87,3 +87,15 @@ Workflow UI upgrade — 17 December 2026
 - Validate the final Windows build, test suite, lint, offline OCR smoke test, installer and portable package before release.
 
 Final UI validation trigger — workflow progress panel, per-step guidance, error recovery, and export completion states are now included. Run full Windows validation on this exact commit.
+
+
+Final operator UI completion — 17 December 2026
+- Reworked the persistent workflow panel into a compact status area with determinate percentages, indeterminate activity animation when an operation has no measurable progress, completion state, and a dedicated recovery message.
+- Added real page-by-page OCR progress callbacks. Completion callbacks run on the calling/UI thread; progress identifies each scanned page and whether OCR succeeded or needs manual review.
+- Added guided Back and Continue controls. Beginner mode exposes the five core workflow pages; Advanced mode adds label learning and backup/recovery.
+- Made file intake order flexible: selecting a PDF first waits for the workbook; extraction starts automatically once both source files are selected.
+- Added explicit Needs Attention states for missing Data field schema and extraction runs that find no fields.
+- Refined navigation, buttons, and spacing for a cleaner Windows desktop layout.
+- Extended the offline Help Centre and operator guide with progress, navigation, and error-recovery instructions.
+- Added regression tests for OCR callback order/thread, OCR page failures, busy/determinate/failed progress states, navigation modes, PDF-first intake, and searchable progress help.
+- Run the complete Windows validation against this exact commit: pytest with timeout diagnostics, Ruff lint, bundled English/Urdu PDF OCR smoke test, installer packaging, and portable packaging. Publish no new release artifacts unless every stage succeeds.
