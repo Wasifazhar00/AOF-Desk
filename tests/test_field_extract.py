@@ -32,3 +32,28 @@ def test_ambiguous_account_type_keeps_general_scope():
 
     page = ExtractedPage(1, "Account Opening Form", False, 3)
     assert detect_form_scope([page], ["Savings", "Joint Account", "Current"]) == "*"
+
+
+
+def test_garbled_native_pdf_text_is_ignored_when_ocr_is_available():
+    from aofdesk.services.field_extract import extract_labeled_candidates
+
+    page = ExtractedPage(
+        1,
+        "Account Number: ϡέΎϓϡέΎϓϡέΎϓ",
+        True,
+        20,
+        ocr_text="Account Number: 123456789",
+        ocr_confidence=88.0,
+    )
+    result = extract_labeled_candidates([page])
+    assert any(item["field"] == "account_number" and item["value"] == "123456789"
+               and item["source"] == "Tesseract OCR" for item in result)
+
+
+def test_english_label_with_urdu_value_is_kept_as_unicode():
+    page = ExtractedPage(1, "", True, 0,
+                         ocr_text="Account Holder Name: محمد علی",
+                         ocr_confidence=91.0)
+    result = extract_labeled_candidates([page])
+    assert result[0]["value"] == "محمد علی"
