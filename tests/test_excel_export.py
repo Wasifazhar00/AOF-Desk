@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from aofdesk.services.excel_export import export_sheets_to_pdf
