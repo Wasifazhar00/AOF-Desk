@@ -188,6 +188,10 @@ class MainWindow(QMainWindow):
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
 
     def offer_first_run_tour(self):
+        # A delayed first-run callback must never open a modal dialog after the
+        # window has been closed or in headless UI tests where it was never shown.
+        if not self.isVisible():
+            return
         if self.settings.value("tour_completed", "false") == "true":
             return
         self.show_guided_tour()
