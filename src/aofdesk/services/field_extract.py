@@ -137,6 +137,10 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     matching_rules.append(rule)
         aliases = [alias for alias in aliases if alias]
         all_labels.extend(aliases)
+        known_field_labels.extend(
+            alias for alias in aliases
+            if alias.casefold().strip() not in section_headings
+        )
         prepared.append((item, aliases, matching_rules))
 
     results = []
