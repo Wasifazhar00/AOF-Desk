@@ -2,7 +2,7 @@ import os
 
 import pytest
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton
 
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.main_window import MainWindow
@@ -50,3 +50,14 @@ def test_guided_tour_has_four_workflow_steps(qapp):
     assert tour.pageIds()
     assert len(tour.pageIds()) == 4
     tour.close()
+
+def test_dashboard_has_clear_workflow_and_safe_file_actions(qapp):
+    window = MainWindow()
+    dashboard = window.stack.widget(0).widget()
+    assert dashboard.findChild(QFrame, "heroCard") is not None
+    assert dashboard.findChild(QFrame, "actionCard") is not None
+    assert dashboard.findChild(QPushButton, "primaryButton") is not None
+    assert "No Excel workbook selected" in window.xlsx_label.text()
+    assert "No PDF selected" in window.pdf_label.text()
+    window.close()
+
