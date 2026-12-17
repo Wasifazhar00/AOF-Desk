@@ -152,16 +152,25 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         label = item["pdf_label"]
         aliases = list(catalog.get(label, [label]))
         matching_rules = []
+        target_sheet_name = item.get("target_sheet") or "Data"
         if learning_store:
             for rule in learning_store.rules:
+                rule_sheet = rule.get("target_sheet", "")
                 if (rule.get("form", "*") in ("*", form)
-                        and rule.get("target_sheet", "") in ("", "Data", form)
+                        and rule_sheet in ("", target_sheet_name)
                         and (rule.get("field") == item["field"]
                              or (rule.get("target_cell") and
                                  rule.get("target_cell").strip().upper() ==
                                  item.get("target_cell", "").strip().upper()))):
                     aliases.append(rule.get("alias", ""))
                     matching_rules.append(rule)
+        matching_rules.sort(
+            key=lambda rule: (
+                rule.get("form", "*") == form,
+                rule.get("target_sheet", "") == target_sheet_name,
+            ),
+            reverse=True,
+        )
         aliases = [alias for alias in aliases if alias]
         all_labels.extend(aliases)
         known_field_labels.extend(
@@ -252,8 +261,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             target_cell = rule.get("target_cell", "").strip()
             alias = rule.get("alias", "").strip()
             if (not target_cell or not alias or target_cell in known_targets
-                    or rule.get("form", "*") not in ("*", form)
-                    or rule.get("target_sheet", "") not in ("", "Data", form)):
+                    or rule.get("form", "*") not in ("*", form)):
                 continue
             found = None
             for page in pages:
