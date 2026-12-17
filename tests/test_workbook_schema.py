@@ -124,15 +124,17 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
     # The same row contains three separate label/value blocks.
     for label_cell, value_cell, label, value in [
         ("D5", "E5", "Account Number", "12345"),
-        ("D6", "E6", "Customer Name", "Alice"),
+        ("D6", "E6", "Customer Name", "Alice Example"),
         ("G5", "H5", "Branch Name", "Main"),
         ("G6", "H6", "Branch Code", "001"),
-        ("J5", "K5", "Remitter Name", "Bob"),
+        ("J5", "K5", "Remitter Name", "Bob Smith"),
         ("J6", "K6", "Remitter CNIC", "12345"),
     ]:
         ws[label_cell] = label
         ws[value_cell] = value
         ws[label_cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    # Even if a value cell has fill styling, do not mistake it for a label.
+    ws["K5"].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     ws["G4"] = "ADDITIONAL AOF / KYC DETAILS"
     ws["J4"] = "E REMITTANCE ANEXURE 10"
     wb.save(path)
