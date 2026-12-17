@@ -240,3 +240,67 @@ def test_data_short_label_does_not_match_prefix_of_pdf_label():
     assert len(result) == 1
     assert result[0]["value"] == "Mr"
     assert result[0]["source_label"] == "Title of Account"
+
+
+def test_missing_data_sheet_is_not_silently_replaced_by_pdf_extractor(tmp_path):
+    import pytest
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "no-data-sheet.xlsx"
+    wb = Workbook()
+    wb.active.title = "PDF_Extractor"
+    wb.save(path)
+    wb.close()
+
+    with pytest.raises(ValueError, match="requires the Data master sheet"):
+        read_data_extraction_schema(path, [{"field": "Wrong short list", "target_cell": "E6"}])
+
+
+def test_real_aof_data_layout_detects_all_46_label_destinations(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "aof-data-layout.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    blocks = {
+        "D": [
+            "Title", "Account Number", "Account holder name", "Name of Customer's business",
+            "Address line 1", "Address line 2", "Nature of customer's Business",
+            "Father Name", "CNIC", "Business address", "source of fund",
+            "cnic of Funds Provider", "Name of Funds Provider", "funds from",
+            "in capacity of", "adress of funds provider", "Father Name of Funds Provider",
+            "relation",
+        ],
+        "G": [
+            "ADDITIONAL AOF / KYC DETAILS", "Branch Name", "Branch Code", "CIF Number",
+            "Date of Birth", "Country of Birth", "City / State", "Country of Residence",
+            "Contact No. (Pakistan)", "Contact No. (Other)", "Profession / Occupation",
+            "Expected Monthly Turnover (PKR)", "Public Servant BS Grade",
+            "CMC / Employee No.", "Parent Department", "Present Dept / Posting",
+            "Account Type / Product Choosen", "Mandate of Account", "Email Address",
+            "CNIC Issue Date", "CNIC Expiry Date",
+        ],
+        "J": [
+            "E REMITTNACE ANEXURE 10", "REMITTER NAME", "cnic", "address",
+            "relationship", "country", "name", "Assan Account", "working as",
+        ],
+    }
+    green = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    for column, labels in blocks.items():
+        col = ord(column) - ord("A") + 1
+        for row, label in enumerate(labels, start=5):
+            ws.cell(row, col, label).fill = green
+            # Leave all value cells empty, just like a clean master template.
+            ws.cell(row, col + 1).value = None
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path, configured_schema=[])
+    assert len(schema) == 46
+    assert all(item["target_sheet"] == "Data" for item in schema)
+    assert {item["target_cell"] for item in schema} >= {"E5", "E6", "H6", "H7", "K7", "K13"}
+    assert not any("ADDITIONAL" in item["field"] or "ANEXURE" in item["field"] for item in schema)
