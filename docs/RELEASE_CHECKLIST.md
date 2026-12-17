@@ -1,18 +1,31 @@
 # Release acceptance checklist
 
 A successful CI build proves packaging and automated tests pass, not full product acceptance.
-Before calling a release ready, test the generated installer on a clean Windows 11 x64 machine:
+
+## Automated build coverage
+
+- Python tests pass on Windows 11 x64.
+- PyInstaller bundles the desktop UI and PDF/workbook dependencies.
+- Tesseract executable and only the English/Urdu language models used by the app are included.
+- Inno Setup produces the x64 installer and CI uploads installer and portable artifacts.
+
+## Clean Windows 11 x64 acceptance
 
 - Install and launch without Python, Tesseract, or developer tools installed.
 - Verify bundled English and Urdu language data is detected.
 - Test searchable PDFs, image-only scans, rotated pages, and mixed Urdu/English pages.
 - Test the actual workbook and representative forms without committing customer data.
+- Verify broken embedded Urdu fonts are routed through OCR while native English text remains preferred.
+- Verify exact labels mid-line, different aliases, Urdu labels, repeated labels, and two fields sharing one label.
 - Verify conflicting account/CIF/CNIC blocks updates.
 - Verify each field can be Update, Keep, or Clear and blank OCR never clears a cell.
-- Teach an alias, restart the app, and confirm the rule persists and can be exported/imported.
+- Correct a candidate manually and confirm the corrected value is what gets saved.
+- Teach a new alias and a new field with a target cell; restart and confirm the rule persists.
+- Test form-specific rules, target-cell overrides, rule removal, export, and import.
 - Confirm a timestamped backup is created and restore works.
-- Verify workbook formulas, macros, formatting, print areas, merged cells, images, and page setup.
-- Verify selected-sheet PDF export and direct printing.
+- Verify formulas, macros, formatting, print areas, merged cells, images, and page setup after saving a new workbook.
+- Select several form sheets, preview them, export to PDF, and print them.
+- Compare PDF/print output with Excel. The current HTML renderer is not guaranteed pixel-identical.
 - Test uninstall and upgrade without deleting user rules or backups.
 
 Do not label a release production-ready until real-workbook acceptance tests and a clean-machine
