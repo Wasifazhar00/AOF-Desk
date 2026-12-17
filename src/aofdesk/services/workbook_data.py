@@ -205,30 +205,22 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 # tehsil field; the PDF prints it under the separate City label.
                 if value_type.casefold() == "addr2":
                     pdf_label = "City"
+                occurrence = int(configured.get("occurrence") or 1)
+                # The second City label in the AOF is the City / State field.
+                if label_text.casefold() == "city / state" and pdf_label.casefold() == "city":
+                    occurrence = 2
                 results.append({
                     "field": label_text,
                     "target_cell": target_cell,
                     "target_sheet": "Data",
                     "pdf_label": pdf_label,
                     "match_mode": str(configured.get("match_mode") or "Exact").strip(),
-                    "occurrence": int(configured.get("occurrence") or 1),
+                    "occurrence": occurrence,
                     "value_type": value_type,
                     "extractor_row": configured.get("extractor_row"),
                     "source": "Data sheet",
                     "data_value": value_cell.value,
                 })
-
-        # When the same PDF label feeds multiple Data destinations, map its
-        # first and second appearances in Data order. Branch Name and Branch
-        # Code intentionally share one printed line and are split separately.
-        label_occurrences: dict[str, int] = {}
-        for item in results:
-            label_key = re.sub(r"[^a-z0-9]", "", item["pdf_label"].casefold())
-            if label_key == "branch":
-                continue
-            label_occurrences[label_key] = label_occurrences.get(label_key, 0) + 1
-            if label_occurrences[label_key] > 1 and int(item.get("occurrence") or 1) <= 1:
-                item["occurrence"] = label_occurrences[label_key]
         return results
     finally:
         wb.close()
