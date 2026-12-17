@@ -9,7 +9,7 @@ LABELS = {
     "account_number": [r"Account Number", r"Account No"],
     "name": [r"Title of Account", r"Name as per CNIC", r"Customer Name", r"Full Name"],
     "cif": [r"CIF No", r"CIF Number"],
-    "father_name": [r"Father\\s*/\\s*Husband Name", r"Father Name", r"Husband Name"],
+    "father_name": [r"Father\s*/\s*Husband Name", r"Father Name", r"Husband Name"],
     "mother_name": [r"Mother Name"],
     "date_of_birth": [r"Date of Birth", r"DOB"],
     "cnic": [r"Identity No", r"CNIC No", r"National Identity Number"],
@@ -39,7 +39,7 @@ def _label_patterns(store: LabelLearningStore | None, form: str) -> dict[str, li
 
 
 def _looks_like_label(text: str, patterns: list[str]) -> bool:
-    return any(re.search(rf"^\\s*(?:{pattern})\\b", text, re.IGNORECASE)
+    return any(re.search(rf"^\s*(?:{pattern})\b", text, re.IGNORECASE)
                for pattern in patterns)
 
 
@@ -52,7 +52,7 @@ def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
             positions.append(match.start())
     if positions:
         tail = tail[:min(positions)]
-    return tail.strip(" :：-\\t")
+    return tail.strip(" :：-\t")
 
 
 def extract_labeled_candidates(pages: list[ExtractedPage],
@@ -62,12 +62,12 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
     patterns = _label_patterns(learning_store, form)
     all_patterns = [p for group in patterns.values() for p in group]
     for page in pages:
-        lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+        lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
         for index, line in enumerate(lines):
             for field, aliases in patterns.items():
-                match = next((re.search(rf"^\\s*(?:{pattern})\\s*[:：-]?\\s*(.*?)\\s*$",
+                match = next((re.search(rf"^\s*(?:{pattern})\s*[:：-]?\s*(.*?)\s*$",
                                         line, re.IGNORECASE) for pattern in aliases
-                              if re.search(rf"^\\s*(?:{pattern})\\b", line, re.IGNORECASE)), None)
+                              if re.search(rf"^\s*(?:{pattern})\b", line, re.IGNORECASE)), None)
                 if not match:
                     continue
                 value = (match.group(1) or "").strip(" :-：")
@@ -111,16 +111,16 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         mode = item.get("match_mode", "Exact").casefold()
         occurrences = []
         for page in pages:
-            lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+            lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
             for index, line in enumerate(lines):
                 for alias in aliases:
                     escaped = re.escape(alias)
                     if mode == "contains":
                         matched = re.search(escaped, line, re.IGNORECASE)
                     elif mode == "starts":
-                        matched = re.search(rf"^\\s*{escaped}\\b", line, re.IGNORECASE)
+                        matched = re.search(rf"^\s*{escaped}\b", line, re.IGNORECASE)
                     else:
-                        matched = re.search(rf"^\\s*{escaped}\\s*[:：-]?", line, re.IGNORECASE)
+                        matched = re.search(rf"^\s*{escaped}\s*[:：-]?", line, re.IGNORECASE)
                     if not matched:
                         continue
                     value = _value_after_label(line, matched.end(), all_labels)
@@ -170,10 +170,10 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 continue
             found = None
             for page in pages:
-                lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+                lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
                 for index, line in enumerate(lines):
                     match = re.search(
-                        rf"^\\s*{re.escape(alias)}\\s*[:：-]?\\s*(.*?)\\s*$",
+                        rf"^\s*{re.escape(alias)}\s*[:：-]?\s*(.*?)\s*$",
                         line, re.IGNORECASE)
                     if match:
                         value = (match.group(1) or "").strip(" :：-")
