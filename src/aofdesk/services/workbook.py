@@ -132,3 +132,22 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
         wb.save(path)
     finally:
         wb.close()
+
+
+def read_extraction_corrections(path: str | Path) -> dict[str, str]:
+    """Read only operator-entered values from AOF_Extraction column J."""
+    path = Path(path)
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "AOF_Extraction" not in wb.sheetnames:
+            return {}
+        ws = wb["AOF_Extraction"]
+        corrections = {}
+        for row in ws.iter_rows(min_row=2, values_only=True):
+            target = str(row[2] or "").strip().upper() if len(row) > 2 else ""
+            value = str(row[9] or "").strip() if len(row) > 9 else ""
+            if target and value:
+                corrections[target] = value
+        return corrections
+    finally:
+        wb.close()
