@@ -670,6 +670,19 @@ class MainWindow(QMainWindow):
                 # Data is mandatory and authoritative. Never silently switch to
                 # PDF_Extractor's shorter list if Data layout detection fails.
                 self.schema = schema
+                if not schema:
+                    self.candidates = []
+                    self._loading_candidates = True
+                    self.candidate_table.setRowCount(0)
+                    self._loading_candidates = False
+                    self.pdf_summary.setText(
+                        "DATA SHEET FOUND, BUT NO FIELD LABELS WERE RECOGNISED. "
+                        "Nothing has been changed. AOF Desk will not fall back to the shorter PDF_Extractor list. "
+                        "Check that Data contains English field labels in cells immediately left of their destination values, "
+                        "then choose Re-run extraction."
+                    )
+                    self.status.setText("Data field layout not recognised · no updates allowed")
+                    return
                 catalog = read_label_catalog(active_workbook)
                 self.candidates = extract_from_workbook_schema(
                     pages, schema, catalog, self.learning, self.form_scope_combo.currentText())
