@@ -69,6 +69,11 @@ class MainWindow(QMainWindow):
         header.addWidget(self.status)
         layout.addLayout(header)
 
+        guide = QLabel("1  Select Excel + PDF     →     2  Review detected fields     →     3  Choose Keep / Update / Clear     →     4  Save a NEW workbook")
+        guide.setWordWrap(True)
+        guide.setStyleSheet("QLabel { background:#e8effb; color:#20385f; border:1px solid #d2def2; border-radius:10px; padding:12px 16px; font-size:10pt; font-weight:600; }")
+        layout.addWidget(guide)
+
         split = QSplitter()
         self.nav = QListWidget()
         self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
@@ -586,11 +591,20 @@ class MainWindow(QMainWindow):
             missing_note = (" Missing schema fields: " + ", ".join(missing_fields[:12])
                             + ("…" if len(missing_fields) > 12 else "")
                             if missing_fields else " All configured fields produced a candidate.")
-            self.pdf_summary.setText(
+            summary_text = (
                 f"{len(pages)} pages · {total_words} extracted words · "
                 f"{ocr_pages} pages OCR processed · {len(self.candidates)} field candidates. "
                 "All candidates require human review." + missing_note + identity_note
                 + (" OCR warnings: " + "; ".join(ocr_errors) if ocr_errors else ""))
+            if not self.candidates:
+                summary_text += (
+                    "\\n\\nNO FIELDS DETECTED — Nothing has been changed. "
+                    "Check that the selected workbook belongs to this PDF, that Data contains "
+                    "field labels beside their value cells, and that the PDF is readable. "
+                    "If the PDF is a scan, check the OCR language pack and page quality. "
+                    "You can still use How to use for a step-by-step guide.")
+                self.status.setText("No fields detected · source files unchanged")
+            self.pdf_summary.setText(summary_text)
         except Exception as exc:
             QMessageBox.critical(self, "Extraction error", str(exc))
 
