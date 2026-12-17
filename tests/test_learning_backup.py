@@ -1,8 +1,5 @@
-from pathlib import Path
-import json
-
-from aofdesk.services.learning import LabelLearningStore, normalize_label
-from aofdesk.services.backup import backup_file, restore_backup, list_backups
+from aofdesk.services.backup import backup_file, list_backups, restore_backup
+from aofdesk.services.learning import LabelLearningStore
 
 
 def test_label_alias_learning_is_persisted_and_scoped(tmp_path):
