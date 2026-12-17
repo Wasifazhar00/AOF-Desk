@@ -109,3 +109,61 @@ def test_mojibake_values_are_flagged_but_normal_values_are_not():
     assert is_suspicious_value("ϡέΎϓ")
     assert not is_suspicious_value("MUHAMMAD FAHAD RAZA")
     assert not is_suspicious_value("اکاؤنٹ نمبر")
+
+
+
+def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "multi-block-data.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    # The same row contains three separate label/value blocks.
+    for label_cell, value_cell, label, value in [
+        ("D5", "E5", "Account Number", "12345"),
+        ("G5", "H5", "Branch Name", "Main"),
+        ("J5", "K5", "Remitter Name", "Alice"),
+    ]:
+        ws[label_cell] = label
+        ws[value_cell] = value
+        ws[label_cell].fill = __import__("openpyxl").styles.PatternFill(
+            fill_type="solid", fgColor="FFC6EFCE")
+    ws["G6"] = "ADDITIONAL AOF / KYC DETAILS"
+    ws["K6"] = "Not a field label"
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path, [{"target_cell": "E5"}])
+    mappings = {(item["field"], item["target_cell"]) for item in schema}
+    assert ("Branch Name", "H5") in mappings
+    assert ("Remitter Name", "K5") in mappings
+    assert ("Account Number", "E5") not in mappings
+    assert not any("ADDITIONAL" in item["field"] for item in schema)
+    assert not any(item["field"] == "Not a field label" for item in schema)
+
+
+def test_data_fallback_keeps_repeated_labels_for_different_targets(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "repeated-labels.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    for cell, value in {
+        "D1": "Contact Number", "E1": "03000000001",
+        "D2": "Contact Number", "E2": "03000000002",
+        "D3": "Account Number", "E3": "12345",
+    }.items():
+        ws[cell] = value
+    for cell in ("D1", "D2", "D3"):
+        ws[cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path)
+    contacts = [item for item in schema if item["field"] == "Contact Number"]
+    assert {item["target_cell"] for item in contacts} == {"E1", "E2"}
