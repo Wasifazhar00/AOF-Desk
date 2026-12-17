@@ -1,33 +1,41 @@
 # AOF Desk
 
-Offline Windows 11 x64 desktop app for extracting English/Urdu PDF data and reconciling it with an existing Excel form workbook.
+Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and reconciling them with an existing Excel banking-form workbook.
 
-## Implemented
+## Implemented in the current development build
 
-- Native PDF text extraction with OCR fallback for image-only and suspicious embedded-font pages.
-- Bundled Tesseract English + Urdu OCR path, with word-level confidence reporting.
-- Reads the workbook's own `PDF_Extractor`, `Labels`, `Urdu_Map`, and `Data` sheets.
-- Uses the workbook's field target cells, match modes, label synonyms, and Urdu character map.
-- Candidate review table with editable values and Keep / Update / Clear decisions.
-- Customer identity checks using account number, CIF, and CNIC; conflicting or insufficient identity blocks output.
-- Save approved changes to a separate new workbook; source backup is created first.
-- Local user-taught label aliases, form/sheet scope, and JSON import/export.
-- Timestamped workbook backup and restore UI.
-- Windows x64 PyInstaller packaging and Inno Setup installer workflow.
+- Native PDF text extraction preferred, with bundled Tesseract OCR supplementation for image-only pages and broken embedded-font text.
+- Greek/Cyrillic mojibake detection for PDFs whose embedded Urdu font maps to unreadable symbols.
+- Bundled Tesseract English + Urdu language models, page-level confidence and weak-word counts.
+- Workbook-driven extraction using `PDF_Extractor`, `Labels`, `Urdu_Map`, and `Data`.
+- Exact labels can be found in the middle of a line, supporting two-column PDF rows.
+- English synonyms and Urdu printed labels are read from the workbook.
+- Per-field review with editable values and Keep / Update / Clear decisions, including bulk decision controls.
+- Customer identity checks using account number, CIF, and CNIC; conflicts or no strong match block saving.
+- Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
+- Learning rules can be listed, removed, exported, and imported.
+- Timestamped workbook backup and restore.
+- New-output workbook saving with source protection and backup creation.
+- Multi-sheet form selection, HTML preview, selected-sheet PDF export, and print-dialog support.
+- Windows x64 PyInstaller and Inno Setup installer workflow.
 
-## Not yet a final production release
+## Important preview limitation
 
-The current build still needs verification on the actual workbook and representative PDFs. The workbook-driven extractor is conservative; repeated labels such as Branch can be ambiguous and must be manually reviewed. Full form-sheet selection, Excel-faithful page preview, selected-sheet PDF export, and direct printing are not yet complete. The Windows installer build is being checked by GitHub Actions and has not yet been confirmed as a successful downloadable artifact.
+The form preview and PDF/print output preserve cell text and basic cell styling, but are not guaranteed to be pixel-identical to Excel. Complex shapes, floating objects, exact print areas, row/column pagination, and some workbook-specific rendering may differ. Treat the preview as a review aid until compared with Excel output.
 
-A successful CI run alone is not enough: the installer must also be tested on a clean Windows 11 x64 machine, including OCR, backup/restore, workbook formatting, and print output.
+## Release status
+
+GitHub Actions has successfully produced an initial Windows installer and portable artifact. New code changes trigger a queued Windows build; manual builds are also available through the Actions tab.
+
+The current development build still needs validation on a clean Windows 11 x64 computer and against representative Urdu/English PDFs and the real workbook. A successful CI run does not replace this acceptance test. See `docs/RELEASE_CHECKLIST.md`.
 
 ## Safety
 
-- Customer PDFs and workbooks must stay local and must never be committed to this repository.
-- Source workbooks are not edited in place.
+- Customer PDFs and workbooks must remain local and must never be committed to this repository.
+- Source workbooks are never edited in place.
 - OCR candidates are suggestions, not verified facts.
 - Blank OCR output never means Clear.
-- Conflicting or insufficient customer identity blocks workbook output.
+- Conflicting or insufficient customer identity blocks saving.
 - Keep backups in a trusted local or encrypted location.
 
 ## Development
