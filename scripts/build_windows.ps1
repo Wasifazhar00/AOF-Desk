@@ -5,7 +5,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to upgrade pip." }
 python -m pip install -e ".[dev]"
 if ($LASTEXITCODE -ne 0) { throw "Failed to install AOF Desk build dependencies." }
 
-python -m pytest -q
+python -m pytest -vv --durations=20 --timeout=120 --timeout-method=thread
 if ($LASTEXITCODE -ne 0) { throw "Automated tests failed. Windows packaging has been stopped." }
 
 python -m ruff check --select E4,E7,E9,F src tests
