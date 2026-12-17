@@ -114,3 +114,29 @@ def test_startup_ocr_asset_check_passes_when_both_models_exist(tmp_path, monkeyp
     (tess / "tessdata" / "urd.traineddata").write_bytes(b"x" * 2048)
     monkeypatch.setattr(sys, "_MEIPASS", str(root), raising=False)
     assert validate_bundled_ocr_assets() == []
+
+
+def test_multi_page_ocr_is_bounded_to_two_workers(monkeypatch):
+    import threading
+    import time
+    from aofdesk.services import ocr
+
+    lock = threading.Lock()
+    active = 0
+    peak = 0
+
+    def fake_page_ocr(path, page_index, languages="eng+urd"):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.02)
+        with lock:
+            active -= 1
+        return {"text": f"page {page_index}", "mean_word_confidence": 90.0}
+
+    monkeypatch.setattr(ocr, "ocr_pdf_page_data", fake_page_ocr)
+    results, errors = ocr.ocr_pdf_pages_data("unused.pdf", list(range(8)), max_workers=12)
+    assert not errors
+    assert len(results) == 8
+    assert peak == 2
