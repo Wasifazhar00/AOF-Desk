@@ -72,8 +72,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.addWidget(self._import_page())
         self.stack.addWidget(self._extract_page())
-        self.stack.addWidget(self._placeholder("Approve updates",
-            "The final approval stage must map reviewed candidates to exact Data-sheet cells. No workbook writes are enabled until that mapping and identity check are complete."))
+        self.stack.addWidget(self._approval_page())
         self.stack.addWidget(self._forms_page())
         self.stack.addWidget(self._preview_page())
         self.stack.addWidget(self._learning_page())
@@ -114,10 +113,6 @@ class MainWindow(QMainWindow):
         self.pdf_summary = QLabel("PDF extraction summary will appear here.")
         self.pdf_summary.setWordWrap(True)
         box.addWidget(self.pdf_summary)
-        box.addWidget(QLabel("Form sheets to export and print"))
-        self.form_list = QListWidget()
-        self.form_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        box.addWidget(self.form_list)
         return page
 
     def _extract_page(self):
@@ -143,9 +138,9 @@ class MainWindow(QMainWindow):
         refresh = QPushButton("Re-run extraction")
         refresh.clicked.connect(self.run_extraction)
         buttons.addWidget(refresh)
-        apply_button = QPushButton("Save approved changes to a NEW workbook")
-        apply_button.clicked.connect(self.save_reviewed_workbook)
-        buttons.addWidget(apply_button)
+        approval_button = QPushButton("Continue to approval")
+        approval_button.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
+        buttons.addWidget(approval_button)
         buttons.addStretch()
         box.addLayout(buttons)
         return page
@@ -209,7 +204,58 @@ class MainWindow(QMainWindow):
         return page
 
 
-    def _forms_page(self):
+
+    def _approval_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Approve only the changes you want")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        self.approval_status = QLabel("Review candidate decisions before saving.")
+        self.approval_status.setWordWrap(True)
+        box.addWidget(self.approval_status)
+        self.approval_table = QTableWidget(0, 4)
+        self.approval_table.setHorizontalHeaderLabels(["Field", "Approved value", "Destination", "Decision"])
+        self.approval_table.horizontalHeader().setStretchLastSection(True)
+        box.addWidget(self.approval_table, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh approval summary")
+        refresh.clicked.connect(self.refresh_approval)
+        save = QPushButton("Save approved changes to a NEW workbook")
+        save.clicked.connect(self.save_reviewed_workbook)
+        row.addWidget(refresh)
+        row.addStretch()
+        row.addWidget(save)
+        box.addLayout(row)
+        return page
+
+    def refresh_approval(self):
+        if not hasattr(self, "approval_table"):
+            return
+        self.approval_table.setRowCount(0)
+        if not self.candidates:
+            self.approval_status.setText("No extracted candidates yet. Import a workbook and PDF first.")
+            return
+        selected = []
+        for row, candidate in enumerate(self.candidates):
+            control = self.candidate_table.cellWidget(row, 7)
+            decision = control.currentText() if control else "Keep"
+            value_item = self.candidate_table.item(row, 1)
+            value = value_item.text() if value_item else candidate.get("value", "")
+            if decision != "Keep":
+                selected.append((candidate, value, decision))
+        self.approval_table.setRowCount(len(selected))
+        for row, (candidate, value, decision) in enumerate(selected):
+            destination = (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
+            for col, text_value in enumerate([candidate["field"], value, destination, decision]):
+                self.approval_table.setItem(row, col, QTableWidgetItem(str(text_value)))
+        if self.identity_blocked:
+            self.approval_status.setText("IDENTITY CHECK BLOCKS SAVING: " + self.identity_reason)
+        else:
+            self.approval_status.setText(
+                str(len(selected)) + " proposed change(s). Keep means no change; Clear is explicit. "
+                "The source workbook is never overwritten.")
+\n    def _forms_page(self):
         page = QWidget()
         box = QVBoxLayout(page)
         heading = QLabel("Choose form sheets")
