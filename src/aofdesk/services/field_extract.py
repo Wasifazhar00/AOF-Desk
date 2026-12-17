@@ -56,7 +56,13 @@ def _looks_like_label(text: str, patterns: list[str]) -> bool:
 
 def contains_urdu(value: str) -> bool:
     """Urdu helps locate fields but is never accepted as an English output value."""
-    return any("\u0600" <= char <= "\u06ff" for char in str(value or ""))
+    return any(
+        "\u0600" <= char <= "\u06ff"
+        or "\u0750" <= char <= "\u077f"
+        or "\ufb50" <= char <= "\ufdff"
+        or "\ufe70" <= char <= "\ufeff"
+        for char in str(value or "")
+    )
 
 
 def is_suspicious_value(value: str) -> bool:
@@ -123,7 +129,7 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
                         results.append({
                             "field": field, "value": value, "page": page.page_number,
                             "source": source, "confidence": confidence,
-                            "needs_review": True, "source_label": line, "form": form,
+                            "needs_review": True, "source_label": match.group(1).strip(), "source_line": line, "form": form,
                         })
                     break
     return results
@@ -190,7 +196,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                 seen_native.add(key)
                                 native_occurrences.append({
                                     "value": value, "page": page.page_number,
-                                    "source_label": line, "source": source,
+                                    "source_label": matched.group(0).strip(" :：-\\t"), "source_line": line, "source": source,
                                     "confidence": confidence,
                                 })
                         elif value and key not in seen_ocr:
@@ -264,7 +270,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                         if value:
                             found = {
                                 "value": value, "page": page.page_number,
-                                "source_label": line,
+                                "source_label": match.group(0).strip(" :：-\\t"),
+                                "source_line": line,
                                 "source": source + " + learned label",
                                 "confidence": confidence,
                             }
