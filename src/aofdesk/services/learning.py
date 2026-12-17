@@ -55,6 +55,7 @@ class LabelLearningStore:
             rule["region_anchor"] = {
                 "page_index": int(region_anchor.get("page_index", 0)),
                 "rect": [float(value) for value in region_anchor.get("rect", [])],
+                "page_size": [float(value) for value in region_anchor.get("page_size", [])],
             }
         self.rules = [r for r in self.rules if not (
             r.get("normalized_alias") == alias_key and
