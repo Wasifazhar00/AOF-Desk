@@ -1035,9 +1035,9 @@ def _select_pdf_region(window):
             alias = str(candidate.get("source_label") or candidate["field"]).strip()
             destination = str(candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
             answer = QMessageBox.question(window, "Remember this field location?",
-                f"Save this verified mapping for future '{form_scope}' PDFs?\\n\\n"
-                f"PDF label: {alias}\\nData field: {candidate['field']}\\n"
-                f"Destination: {destination}\\nTemporary sample for confirmation: {value}\\n\\n"
+                f"Save this verified mapping for future '{form_scope}' PDFs?\n\n"
+                f"PDF label: {alias}\nData field: {candidate['field']}\n"
+                f"Destination: {destination}\nTemporary sample for confirmation: {value}\n\n"
                 "Only the page-relative box and mapping are saved. The sample value, selected image and customer data are not stored.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
             if answer == QMessageBox.StandardButton.Yes:
@@ -1104,7 +1104,7 @@ def _approve_selected_learning(window):
         QMessageBox.information(window, "Choose a form profile", "Select a specific PDF label profile before saving a reusable mapping.")
         return
     answer = QMessageBox.question(window, "Approve reusable label mapping?",
-        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nTemporary sample for confirmation: {candidate.get('value', '')}\\n\\nOnly the mapping is saved, never the sample value or extracted customer data.",
+        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nTemporary sample for confirmation: {candidate.get('value', '')}\n\nOnly the mapping is saved, never the sample value or extracted customer data.",
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
     if answer != QMessageBox.StandardButton.Yes:
         return
