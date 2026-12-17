@@ -18,7 +18,9 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.excel_export import export_sheets_to_pdf
-from aofdesk.services.excel_workbook import save_cell_updates_with_excel, ExcelAutomationUnavailable
+from aofdesk.services.excel_workbook import (save_cell_updates_with_excel, ExcelAutomationUnavailable,
+                                                prepare_working_copy_with_excel,
+                                                write_extraction_candidates_with_excel)
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
@@ -75,6 +77,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(900, 600)
         self.workbook_path = None
         self.output_workbook_path = None
+        self.native_excel_mode = False
         self.pdf_path = None
         self.pages = []
         self.candidates = []
@@ -694,7 +697,25 @@ class MainWindow(QMainWindow):
             # Create and use a separate working copy immediately. The selected
             # source workbook is never opened for writing.
             backup = backup_file(source_path)
-            working_copy = prepare_working_copy(source_path)
+            try:
+                working_copy = prepare_working_copy_with_excel(source_path)
+                self.native_excel_mode = True
+            except ExcelAutomationUnavailable as native_error:
+                answer = QMessageBox.question(
+                    self, "Microsoft Excel automation unavailable",
+                    str(native_error) + "\n\n"
+                    "AOF Desk can continue in compatibility mode using a Python workbook library. "
+                    "This can preserve common cells, formulas and formatting, but may remove complex "
+                    "Excel shapes, drawings, ActiveX objects or workbook-specific features. "
+                    "For strict form fidelity, install/repair Microsoft Excel and choose Cancel. "
+                    "Continue in compatibility mode?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return False
+                working_copy = prepare_working_copy(source_path)
+                self.native_excel_mode = False
             info = inspect_workbook(working_copy)
             self.workbook_path = source_path
             self.output_workbook_path = working_copy
@@ -728,6 +749,12 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
             return False
+
+    def write_candidates_to_workbook(self, workbook_path):
+        if self.native_excel_mode:
+            write_extraction_candidates_with_excel(workbook_path, self.candidates)
+        else:
+            write_extraction_candidates(workbook_path, self.candidates)
 
     def start_practice_mode(self):
         """Load a synthetic workbook/PDF pair so new users can practise immediately."""
@@ -868,7 +895,7 @@ class MainWindow(QMainWindow):
             # Mirror extracted evidence into the app-owned sheet in the isolated copy.
             active_copy = self.active_workbook_path()
             if active_copy and active_copy.is_file():
-                write_extraction_candidates(active_copy, self.candidates)
+                self.write_candidates_to_workbook(active_copy)
             self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
@@ -1183,7 +1210,7 @@ def _select_pdf_region(window):
         window.candidate_table.item(row, 6).setText("Suspicious value" if candidate["suspicious_value"] else "Manual selection")
         active_copy = window.active_workbook_path()
         if active_copy and active_copy.is_file():
-            write_extraction_candidates(active_copy, window.candidates)
+            window.write_candidates_to_workbook(active_copy)
         form_scope = window.current_form_scope().strip()
         if form_scope in ("", "*"):
             QMessageBox.information(window, "Value recovered", "The value is ready for review. Choose a specific PDF label profile before saving a reusable location rule.")
