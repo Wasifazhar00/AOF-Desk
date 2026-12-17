@@ -25,5 +25,10 @@ Keep backups on a local drive or an approved encrypted location.
 - Update, Keep, and Clear are separate decisions. Blank OCR results never mean Clear.
 - Every candidate must retain its PDF page and source text.
 - Low-confidence or ambiguous candidates require manual correction.
-- A conflicting account number, CIF, or identity number blocks bulk updates.
 - No OCR engine is assumed to be 100% accurate.
+
+## Manual region teaching
+
+When automatic extraction misses a field, the operator can select its PDF region and run local OCR on the selection. After the operator verifies the result and approves learning, save only the reusable field mapping, form scope, page-relative region anchor, and safe section context. Do not save the selected image, extracted text, or customer value. Reuse the rule only when the form layout matches; otherwise ask for a new selection.
+
+`AOF_Extraction` is an app-owned worksheet in the working copy for candidates and verified corrections. It never replaces the Data sheet as the required-field schema. If it is absent, create it in the working copy only.
