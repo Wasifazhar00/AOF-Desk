@@ -69,8 +69,13 @@ def _find_label(line: str, alias: str, mode: str, known_aliases: list[str] | Non
         return re.search(rf"^\s*{escaped}\b\s*[:：-]?", line, re.IGNORECASE)
     if mode == "contains":
         return re.search(escaped, line, re.IGNORECASE)
-    # Exact means exact label wording, but the label may be in the middle of a row.
-    return re.search(rf"(?<!\w){escaped}(?!\w)\s*[:：-]?", line, re.IGNORECASE)
+    # Exact means exact wording. Mid-line labels follow another known field label.
+    for match in re.finditer(rf"(?<!\w){escaped}(?!\w)\s*[:：-]?", line, re.IGNORECASE):
+        prefix = line[:match.start()].strip()
+        if not prefix or any(re.search(re.escape(other), prefix, re.IGNORECASE)
+                             for other in (known_aliases or [])):
+            return match
+    return None
 
 
 def extract_labeled_candidates(pages: list[ExtractedPage],
