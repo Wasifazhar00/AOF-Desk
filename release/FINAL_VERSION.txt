@@ -124,3 +124,7 @@ Selected-form field discovery — 17 December 2026
 - Data remains the authoritative extraction schema. All Data fields remain available for review so indirect formulas, named ranges, VBA, and manual dependencies are not silently omitted. When no direct links are found, the app explicitly falls back to showing the complete Data field list.
 - Added regression tests for direct and absolute cell references, Data ranges, unmatched targets, no-link fallback, and empty sheet selection.
 - Run the full Windows validation against this exact commit: tests, Ruff lint, bundled English/Urdu OCR smoke test, installer and portable packaging. Publish no release artifacts unless every stage succeeds.
+
+Final form-to-field review polish — 17 December 2026
+- After scanning selected sheets, mark each extracted candidate as directly linked to the selected forms or retained as another authoritative Data field. This makes the dependency scan visible in the extraction review while keeping safety coverage for indirect dependencies.
+- Validate the exact final branch head with the complete Windows build before distributing installer or portable artifacts.
