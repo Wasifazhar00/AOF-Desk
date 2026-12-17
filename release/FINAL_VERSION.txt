@@ -27,3 +27,6 @@ Safety:
 
 Regression coverage:
 - Complete 46-field Data layout, no-Data-sheet rejection, formula recalculation flags, mixed-font OCR routing, label aliases, repeated fields, and PDF-first replacement of stale workbook values.
+
+Build source-of-truth correction:
+- PDF values are authoritative; no customer identity comparison with existing workbook values is performed. Review decisions still control which extracted values are written to the new workbook.
