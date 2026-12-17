@@ -1368,8 +1368,15 @@ class MainWindow(QMainWindow):
                     "Check every value before approving changes."
                 )
                 if ocr_errors:
-                    completion_detail += f" OCR could not read {len(ocr_errors)} page(s); use manual PDF-area reading for those fields."
-                self._workflow_complete("Extraction ready", completion_detail)
+                    completion_detail += f" OCR could not read {len(ocr_errors)} page(s); manual review is required for affected fields."
+                    self.workflow_panel.attention(
+                        "OCR warnings",
+                        completion_detail,
+                        "Open each affected field, choose Read selected PDF area, select a larger clear value box, and verify the English result against the PDF. If OCR still fails, type the verified value manually. Do not approve an unreadable or uncertain value.",
+                    )
+                    QApplication.processEvents()
+                else:
+                    self._workflow_complete("Extraction ready", completion_detail)
         except Exception as exc:
             self._workflow_failed("PDF extraction", exc, "Confirm the PDF opens normally, select the matching Excel workbook first, keep the bundled OCR folder beside the app, and retry. If only one page fails, use the manual PDF-area reader for that field.")
             QMessageBox.critical(self, "Extraction error", explain_error(exc, "PDF extraction"))
