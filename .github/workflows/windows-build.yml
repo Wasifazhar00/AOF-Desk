@@ -16,7 +16,7 @@ on:
 
 concurrency:
   group: aof-desk-windows-build-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
