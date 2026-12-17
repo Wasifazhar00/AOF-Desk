@@ -177,7 +177,7 @@ def ocr_pdf_region_data(path: str | Path, page_index: int,
                    data["par_num"][index], data["line_num"][index])
             lines.setdefault(key, []).append(word)
     return {
-        "text": "\\n".join(" ".join(items) for items in lines.values()),
+        "text": "\n".join(" ".join(items) for items in lines.values()),
         "mean_word_confidence": round(sum(scores) / len(scores), 1) if scores else 0.0,
         "word_count": len(words),
         "engine": f"Tesseract {selected_language} (selected-region OCR)",
