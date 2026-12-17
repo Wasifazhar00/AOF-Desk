@@ -55,9 +55,9 @@ def is_suspicious_value(value: str) -> bool:
     text = str(value or "")
     if not text:
         return False
-    return any("\\ufffd" == char or "\\ue000" <= char <= "\\uf8ff"
-               or "\\u0370" <= char <= "\\u03ff"
-               or "\\u0400" <= char <= "\\u04ff"
+    return any("\ufffd" == char or "\ue000" <= char <= "\uf8ff"
+               or "\u0370" <= char <= "\u03ff"
+               or "\u0400" <= char <= "\u04ff"
                for char in text)
 
 
