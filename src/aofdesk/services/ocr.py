@@ -1,5 +1,6 @@
 """Bundled, fully offline Tesseract OCR for mixed Urdu/English PDF pages."""
 from pathlib import Path
+from functools import lru_cache
 import sys
 
 import fitz
@@ -57,8 +58,8 @@ def ocr_pdf_page(path: str | Path, page_index: int, languages: str = "eng+urd") 
     return ocr_pdf_page_data(path, page_index, languages)["text"]
 
 
-def ocr_pdf_page_data(path: str | Path, page_index: int,
-                      languages: str = "eng+urd") -> dict:
+def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
+                                languages: str = "eng+urd") -> dict:
     """Try mixed, English-only and Urdu-only OCR at two page segmentation modes."""
     binary = bundled_tesseract()
     if binary is None:
@@ -129,9 +130,9 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
     }
 
 
-def ocr_pdf_region_data(path: str | Path, page_index: int,
-                        normalized_rect: tuple[float, float, float, float],
-                        languages: str = "eng+urd") -> dict:
+def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
+                                  normalized_rect: tuple[float, float, float, float],
+                                  languages: str = "eng+urd") -> dict:
     """OCR only a user-selected normalized page rectangle, fully offline."""
     binary = bundled_tesseract()
     if binary is None:
@@ -211,3 +212,37 @@ def ocr_pdf_region_data(path: str | Path, page_index: int,
         "normalized_rect": [x0, y0, x1, y1],
         "page_size": [round(bounds.width, 2), round(bounds.height, 2)],
     }
+
+
+@lru_cache(maxsize=64)
+def _cached_page_ocr(path: str, mtime_ns: int, size: int,
+                     page_index: int, languages: str) -> tuple:
+    result = _ocr_pdf_page_data_uncached(path, page_index, languages)
+    return tuple(result.items())
+
+
+def ocr_pdf_page_data(path: str | Path, page_index: int,
+                      languages: str = "eng+urd") -> dict:
+    """Return cached OCR for an unchanged PDF file and page."""
+    source = Path(path).expanduser().resolve()
+    stat = source.stat()
+    return dict(_cached_page_ocr(str(source), stat.st_mtime_ns, stat.st_size,
+                                 int(page_index), languages))
+
+
+@lru_cache(maxsize=128)
+def _cached_region_ocr(path: str, mtime_ns: int, size: int, page_index: int,
+                       rect: tuple[float, float, float, float], languages: str) -> tuple:
+    result = _ocr_pdf_region_data_uncached(path, page_index, rect, languages)
+    return tuple(result.items())
+
+
+def ocr_pdf_region_data(path: str | Path, page_index: int,
+                        normalized_rect: tuple[float, float, float, float],
+                        languages: str = "eng+urd") -> dict:
+    """Return cached OCR for an unchanged PDF region."""
+    source = Path(path).expanduser().resolve()
+    stat = source.stat()
+    rect = tuple(round(float(value), 6) for value in normalized_rect)
+    return dict(_cached_region_ocr(str(source), stat.st_mtime_ns, stat.st_size,
+                                   int(page_index), rect, languages))
