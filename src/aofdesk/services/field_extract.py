@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from .pdf_reader import ExtractedPage
 from .learning import LabelLearningStore
+from .pdf_reader import looks_garbled
 
 LABELS = {
     "account_number": [r"Account Number", r"Account No"],
@@ -27,7 +28,9 @@ LABELS = {
 
 def _page_sources(page: ExtractedPage):
     """Native extraction is preferred; OCR supplements broken or missing glyphs."""
-    if page.text:
+    # Broken embedded Urdu fonts can decode into Greek/Cyrillic symbols.
+    # Never let that corrupt native layer outrank OCR of the visible page.
+    if page.text and not looks_garbled(page.text):
         yield page.text, "Native PDF text", None
     if page.ocr_text:
         yield page.ocr_text, "Tesseract OCR", page.ocr_confidence
