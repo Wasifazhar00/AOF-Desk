@@ -90,7 +90,11 @@ def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
     for alias in aliases:
         match = re.search(re.escape(alias), tail, re.IGNORECASE)
         if match:
-            positions.append(match.start())
+            remainder = tail[match.end():].strip()
+            # A field label at the very end of a value line is often ordinary
+            # value text (for example, a branch named "MAIN BRANCH").
+            if remainder:
+                positions.append(match.start())
     if positions:
         tail = tail[:min(positions)]
     return tail.strip(" :：-\t")
