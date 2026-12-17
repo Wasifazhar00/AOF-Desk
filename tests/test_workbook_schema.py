@@ -183,7 +183,7 @@ def test_data_fallback_keeps_repeated_labels_for_different_targets(tmp_path):
 
 
 def test_repeated_data_label_maps_to_distinct_pdf_occurrences():
-    pages = [ExtractedPage(1, "City\\nLAYYAH\\nCity\\nMULTAN", False, 4)]
+    pages = [ExtractedPage(1, "City\nLAYYAH\nCity\nMULTAN", False, 4)]
     schema = [
         {"field": "Address line 2", "target_cell": "E10", "pdf_label": "City",
          "match_mode": "Exact", "occurrence": 1},
