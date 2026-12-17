@@ -84,7 +84,9 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         aliases = list(catalog.get(label, [label]))
         if learning_store:
             for rule in learning_store.rules:
-                if rule.get("form", "*") in ("*", form) and rule.get("field") == item["field"]:
+                if (rule.get("form", "*") in ("*", form)
+                        and rule.get("field") == item["field"]
+                        and rule.get("target_sheet", "") in ("", "Data")):
                     aliases.append(rule.get("alias", ""))
         aliases = [alias for alias in aliases if alias]
         all_labels.extend(aliases)
@@ -101,9 +103,9 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     if mode == "contains":
                         matched = re.search(escaped, line, re.IGNORECASE)
                     elif mode == "starts":
-                        matched = re.search(rf"^\s*{escaped}\\b", line, re.IGNORECASE)
+                        matched = re.search(rf"^\s*{escaped}\b", line, re.IGNORECASE)
                     else:
-                        matched = re.search(rf"^\s*{escaped}\s*[:：\\-]?", line, re.IGNORECASE)
+                        matched = re.search(rf"^\s*{escaped}\s*[:：-]?", line, re.IGNORECASE)
                     if not matched:
                         continue
                     tail = line[matched.end():].strip(" :：-\t")
