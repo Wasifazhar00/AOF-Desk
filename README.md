@@ -65,3 +65,6 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 - No AI assistant, cloud OCR, telemetry, or automatic update checker is included. All customer document processing remains offline.
 - Selecting an Excel workbook immediately creates an isolated working copy. Missing `Data` and `AOF_Extraction` sheets are created only in that copy; the source workbook is never written. If `Data` is missing, AOF Desk creates a blank setup sheet and asks the operator to define the required field labels rather than guessing them.
 - In the portable Windows build, approved learning rules are stored in `AOF-Desk-Data` beside the executable when writable, so the application folder can be copied to a USB drive. Read-only locations fall back to the current Windows user's local app-data folder.
+## Complete operator guide
+
+The full step-by-step manual, including workbook setup, OCR review, manual PDF region selection, learning, output export, backup/recovery, error codes, and known limitations, is available in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
