@@ -6,8 +6,10 @@ and edit it without retraining a model. No document contents are stored here.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -20,8 +22,26 @@ def normalize_label(value: str) -> str:
     return " ".join(value.split())
 
 
+def _writable_directory(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / ".aofdesk-write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def default_rules_path() -> Path:
-    base = Path.home() / "AppData" / "Local" / "AOF-Desk"
+    # In the portable Windows build, keep approved rules beside the EXE when
+    # the folder is writable so the whole app folder can travel on a USB drive.
+    if getattr(sys, "frozen", False):
+        portable = Path(sys.executable).resolve().parent / "AOF-Desk-Data"
+        if _writable_directory(portable):
+            return portable / "label_rules.json"
+    local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    base = local_root / "AOF-Desk"
     base.mkdir(parents=True, exist_ok=True)
     return base / "label_rules.json"
 
