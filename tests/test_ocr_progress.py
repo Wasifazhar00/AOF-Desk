@@ -11,15 +11,19 @@ def test_ocr_reports_each_page_completion_on_calling_thread(monkeypatch):
     events = []
     caller_thread = threading.get_ident()
     callback_threads = []
+
+    def report(done, total, index, ok):
+        callback_threads.append(threading.get_ident())
+        events.append((done, total, index, ok))
+
     results, errors = ocr.ocr_pdf_pages_data(
         "sample.pdf", [0, 1, 2], max_workers=2,
-        progress_callback=lambda done, total, index, ok: events.append(
-            (done, total, index, ok)
-        ),
+        progress_callback=report,
     )
 
     assert len(results) == 3
     assert errors == {}
+    assert set(callback_threads) == {caller_thread}
     assert [event[0] for event in events] == [1, 2, 3]
     assert all(event[1] == 3 and event[3] for event in events)
     assert {event[2] for event in events} == {0, 1, 2}
