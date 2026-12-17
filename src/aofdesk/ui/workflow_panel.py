@@ -104,6 +104,7 @@ class WorkflowPanel(QFrame):
         self.title.setText("NEEDS ATTENTION · " + title.upper())
         self.detail.setText(detail)
         self.progress.setRange(0, 100)
+        self.progress.setValue(0)
         self.percent.setText("Not complete")
         self.error.setText("WHAT TO TRY NEXT\n" + solution)
         self.error.show()
