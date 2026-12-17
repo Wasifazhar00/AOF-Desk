@@ -22,3 +22,14 @@ def test_approved_region_anchor_is_persisted_without_customer_values(tmp_path):
     assert rule["region_anchor"] == anchor
     assert "customer_value" not in rule
     assert "value" not in rule
+
+
+def test_frozen_portable_build_stores_learning_beside_executable(tmp_path, monkeypatch):
+    import sys
+    from aofdesk.services.learning import default_rules_path
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "AOF-Desk.exe"))
+    path = default_rules_path()
+    assert path == tmp_path / "AOF-Desk-Data" / "label_rules.json"
+    assert path.parent.is_dir()
