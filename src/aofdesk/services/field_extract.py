@@ -63,7 +63,7 @@ def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
     return tail.strip(" :：-\t")
 
 
-def _find_label(line: str, alias: str, mode: str):
+def _find_label(line: str, alias: str, mode: str, known_aliases: list[str] | None = None):
     escaped = re.escape(alias)
     if mode == "starts":
         return re.search(rf"^\s*{escaped}\b\s*[:：-]?", line, re.IGNORECASE)
@@ -112,7 +112,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                  form: str = "*") -> list[dict]:
     """Use the user's editable PDF_Extractor and Labels sheets as extraction metadata."""
     catalog = label_catalog or {}
-    all_labels = []
+    all_labels = [alias for aliases in catalog.values() for alias in aliases]
     prepared = []
     for item in schema:
         label = item["pdf_label"]
@@ -141,7 +141,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
                 for index, line in enumerate(lines):
                     for alias in aliases:
-                        matched = _find_label(line, alias, mode)
+                        matched = _find_label(line, alias, mode, all_labels)
                         if not matched:
                             continue
                         value = _value_after_label(line, matched.end(), all_labels)
@@ -209,7 +209,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 for text, source, confidence in _page_sources(page):
                     lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
                     for index, line in enumerate(lines):
-                        match = _find_label(line, alias, "exact")
+                        match = _find_label(line, alias, "exact", all_labels)
                         if not match:
                             continue
                         value = _value_after_label(line, match.end(), all_labels)
