@@ -23,8 +23,10 @@ def save_cell_updates(source: str | Path, destination: str | Path,
     if not source.is_file():
         raise FileNotFoundError(source)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    # Preserve a recoverable copy before creating a modified output.
+    # Preserve both the source and any existing destination before writing.
     backup = backup_file(source, backup_dir)
+    if destination.exists():
+        backup_file(destination, backup_dir)
     wb = load_workbook(source, keep_vba=source.suffix.lower() == ".xlsm")
     try:
         for item in updates:
