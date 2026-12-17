@@ -163,10 +163,12 @@ AOF Desk saves the final workbook from the isolated working copy. Existing formu
 ## 12. Select output form sheets and export
 
 1. Open **Select forms**.
-2. Tick only the form worksheets required for this customer.
-3. Open **Preview, export and print**.
-4. Review the selected sheets.
-5. Export the selected sheets to one PDF or print them.
+2. Tick only the form worksheets required for this customer. Use **Select all** or **Select none** when useful.
+3. Choose **Find relevant fields**. AOF Desk scans formulas on the selected sheets for direct references to cells on the authoritative Data sheet.
+4. Review the discovered field list and its Data destinations. The report also shows how many Data fields were found and any referenced cells that do not match a known Data field.
+5. If no direct Data formulas are present, AOF Desk explains that the template may use named ranges, VBA, external links, or fixed values. It then displays the complete Data field list instead of assuming no fields are needed.
+6. AOF Desk keeps all Data fields available during extraction and review, even when only a subset is directly referenced. This is deliberate: fields may be used indirectly by formulas/macros or be required for a selected workflow even when the dependency is not visible. The scan is a guide, not permission to silently discard fields.
+7. Open **Preview, export and print**, review the selected sheets, and export them to one PDF or print them.
 
 The Excel output workbook is edited through Microsoft Excel when available, preserving its native print settings and workbook objects. Compatibility mode uses openpyxl and may not preserve complex objects. **PDF export first uses Microsoft Excel's native print engine** (Excel must be installed on the Windows PC). It exports only the selected worksheets and respects their original print areas, page setup, page breaks, headers/footers and floating objects as Excel renders them. If native Excel automation is unavailable, AOF Desk asks before creating an explicitly labelled approximate PDF reconstructed from cells. Do not submit an approximate PDF as a pixel-perfect copy. The built-in preview is still an HTML-based visual guide, not an exact Excel rendering.
 
