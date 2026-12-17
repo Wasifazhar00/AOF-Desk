@@ -13,3 +13,5 @@ Operational requirements:
 - Corrected PDF labels are learned locally without storing extracted customer values.
 - Identity conflicts must block updates.
 - All extracted values still require human review.
+
+Final code review: Data-sheet multi-block label detection, repeated-label target handling, Urdu-only output blocking, and label-only local learning corrections included.
