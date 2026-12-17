@@ -81,6 +81,8 @@ $LanguageCheckText = $LanguageCheck -join "`n"
 if ($LASTEXITCODE -ne 0 -or ($LanguageCheckText -notmatch "(?m)^\s*eng\s*$") -or ($LanguageCheckText -notmatch "(?m)^\s*urd\s*$")) {
     throw "Bundled Tesseract cannot load both required language models: $LanguageCheckText"
 }
+python scripts/smoke_test_ocr.py
+if ($LASTEXITCODE -ne 0) { throw "Bundled Tesseract failed its real PDF OCR smoke test." }
 
 choco install innosetup --yes --no-progress
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
