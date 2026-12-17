@@ -124,7 +124,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                               [re.escape(x) for x in all_labels])), "")
                     if value:
                         occurrences.append({"value": value, "page": page.page_number,
-                                            "source_label": line, "source": "workbook_schema"})
+                                            "source_label": line, "source": "Tesseract OCR" if page.ocr_confidence is not None else "Native PDF text"})
                     break
         occurrence = max(1, int(item.get("occurrence", 1))) - 1
         if occurrence < len(occurrences):
@@ -170,7 +170,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             if found:
                 results.append({
                     "field": rule.get("field", alias), "value": found["value"],
-                    "page": found["page"], "source": "user_learning_rule",
+                    "page": found["page"], "source": "Tesseract OCR + learned label" if page.ocr_confidence is not None else "Native PDF text + learned label",
                     "source_label": found["source_label"], "target_cell": target_cell,
                     "target_sheet": rule.get("target_sheet") or "Data",
                     "confidence": page.ocr_confidence, "needs_review": True, "ambiguous": False,
