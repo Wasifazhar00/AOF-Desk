@@ -1,4 +1,4 @@
-from aofdesk.services.field_extract import extract_from_workbook_schema, normalize_candidate_value
+from aofdesk.services.field_extract import extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value
 from aofdesk.services.pdf_reader import ExtractedPage
 from aofdesk.services.workbook_data import normalize_urdu_text
 
@@ -102,3 +102,9 @@ def test_generic_word_in_prose_is_not_treated_as_a_field_label():
     result = extract_from_workbook_schema(
         pages, schema, {"Branch": ["Branch"], "Customer Type": ["Customer Type"]})
     assert result == []
+
+
+def test_mojibake_values_are_flagged_but_normal_values_are_not():
+    assert is_suspicious_value("ϡέΎϓ")
+    assert not is_suspicious_value("MUHAMMAD FAHAD RAZA")
+    assert not is_suspicious_value("اکاؤنٹ نمبر")
