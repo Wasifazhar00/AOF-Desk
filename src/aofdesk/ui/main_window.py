@@ -710,14 +710,17 @@ class MainWindow(QMainWindow):
                 f"Safety backup of original:\\n{backup}\\n\\n"
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
+            return True
         except Exception as exc:
             QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
+            return False
 
     def start_practice_mode(self):
         """Load a synthetic workbook/PDF pair so new users can practise immediately."""
         try:
             workbook_path, pdf_path = create_practice_files()
-            self.load_workbook_path(workbook_path)
+            if not self.load_workbook_path(workbook_path):
+                return
             self.pdf_path = pdf_path
             self.pdf_label.setText(pdf_path.name + "  ·  synthetic practice data")
             self.run_extraction()
