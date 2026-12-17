@@ -12,6 +12,7 @@ class ExtractedPage:
     word_count: int
     ocr_confidence: float | None = None
     low_confidence_words: int = 0
+    ocr_text: str = ""
 
 
 def looks_garbled(text: str) -> bool:
