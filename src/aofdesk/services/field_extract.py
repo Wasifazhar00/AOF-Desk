@@ -27,11 +27,20 @@ LABELS = {
 
 
 def _page_sources(page: ExtractedPage):
-    """Native extraction is preferred; OCR supplements broken or missing glyphs."""
-    # Broken embedded Urdu fonts can decode into Greek/Cyrillic symbols.
-    # Never let that corrupt native layer outrank OCR of the visible page.
-    if page.text and not looks_garbled(page.text):
-        yield page.text, "Native PDF text", None
+    """Keep readable native English lines; use OCR to supplement broken glyphs."""
+    if page.text:
+        if not looks_garbled(page.text):
+            yield page.text, "Native PDF text", None
+        else:
+            # Some bank PDFs have a valid English text layer beside broken
+            # embedded Urdu glyphs. Rejecting the whole page discards the
+            # English labels and values too. Filter only the corrupted lines.
+            readable_lines = [
+                line for line in page.text.splitlines()
+                if line.strip() and not looks_garbled(line)
+            ]
+            if readable_lines:
+                yield "\\n".join(readable_lines), "Native PDF text", None
     if page.ocr_text:
         yield page.ocr_text, "Tesseract OCR", page.ocr_confidence
 
