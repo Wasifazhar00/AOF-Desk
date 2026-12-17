@@ -287,7 +287,7 @@ def normalize_candidate_value(value: str, value_type: str = "Text"):
 
 
 def detect_form_scope(pages: list[ExtractedPage], available_scopes: list[str]) -> str:
-    """Infer a matching account-form scope from PDF headings when unambiguous."""
+    """Infer ownership and product type separately (for example, Joint Savings)."""
     text = " ".join(
         source_text
         for page in pages
@@ -295,18 +295,37 @@ def detect_form_scope(pages: list[ExtractedPage], available_scopes: list[str]) -
         if source_text
     ).casefold()
     patterns = {
-        "joint": (r"\bjoint\s+account\b", r"\bjoint\s+applicant\b"),
-        "asaan": (r"\basaan\b", r"\bsimplified\s+account\b"),
-        "current": (r"\bcurrent\s+account\b",),
-        "savings": (r"\bsavings?\s+account\b",),
+        "joint": (r"\\bjoint\\s+account\\b", r"\\bjoint\\s+applicant\\b"),
+        "asaan": (r"\\basaan\\b", r"\\bsimplified\\s+account\\b"),
+        "current": (r"\\bcurrent\\s+account\\b",),
+        "savings": (r"\\bsavings?\\s+account\\b",),
     }
-    detected = [kind for kind, regexes in patterns.items()
-                if any(re.search(pattern, text) for pattern in regexes)]
-    if len(detected) != 1:
+    detected = {
+        kind for kind, regexes in patterns.items()
+        if any(re.search(pattern, text) for pattern in regexes)
+    }
+    if not detected:
         return "*"
-    kind = detected[0]
-    for scope in available_scopes:
-        normalized = re.sub(r"[^a-z]", "", scope.casefold())
-        if kind in normalized:
+    normalized_scopes = [
+        (scope, re.sub(r"[^a-z]", "", scope.casefold()))
+        for scope in available_scopes
+    ]
+    # Joint is an ownership attribute; savings/current/Asaan is the product.
+    # Match both when a workbook has a combined form name.
+    for scope, normalized in normalized_scopes:
+        if detected.issubset(set(patterns)) and all(
+            token in normalized for token in detected
+        ):
             return scope
+    if len(detected) == 1:
+        kind = next(iter(detected))
+        for scope, normalized in normalized_scopes:
+            if kind in normalized:
+                return scope
+    # If a joint form is explicitly identified but the workbook only has a
+    # generic joint template, prefer it rather than treating product words as conflict.
+    if "joint" in detected:
+        for scope, normalized in normalized_scopes:
+            if "joint" in normalized:
+                return scope
     return "*"
