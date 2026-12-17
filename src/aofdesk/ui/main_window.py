@@ -371,76 +371,97 @@ class MainWindow(QMainWindow):
     def _extract_page(self):
         page = QWidget()
         box = QVBoxLayout(page)
-        heading = QLabel("Extracted field candidates")
+        box.setContentsMargins(18, 16, 18, 18)
+        box.setSpacing(12)
+
+        heading = QLabel("Review extracted information")
         heading.setObjectName("brand")
         box.addWidget(heading)
-        box.addWidget(QLabel(
-            "Excel > Data defines the required fields. Review every result. If a field is missed, select its row and use "
-            "'Select PDF area for selected field' to OCR a region, or enter a verified value in column J of the "
-            "AOF_Extraction sheet and load it with 'Load verified corrections from sheet'."
-        ))
+
+        instruction = QFrame()
+        instruction.setObjectName("actionCard")
+        instruction_layout = QVBoxLayout(instruction)
+        instruction_layout.setContentsMargins(15, 12, 15, 12)
+        instruction_text = QLabel(
+            "Check the detected values before they reach Excel. Select a row to correct a missed field "
+            "with PDF-area OCR, or load a verified correction from the AOF_Extraction sheet. "
+            "Nothing is saved to Data until you approve it."
+        )
+        instruction_text.setWordWrap(True)
+        instruction_layout.addWidget(instruction_text)
+        box.addWidget(instruction)
+
         scope_row = QHBoxLayout()
-        scope_row.addWidget(QLabel("PDF label profile (for matching only; not the output sheet)"))
+        scope_label = QLabel("PDF label profile")
+        scope_label.setStyleSheet("font-weight:700;")
+        scope_row.addWidget(scope_label)
         self.form_scope_combo = QComboBox()
         self.form_scope_combo.addItem("Auto-detect", "*")
+        self.form_scope_combo.setMinimumWidth(190)
         scope_row.addWidget(self.form_scope_combo)
+        scope_row.addStretch()
         box.addLayout(scope_row)
+
         scope_note = QLabel(
-            "This selector only chooses the PDF label / learning profile and is preserved when you re-run extraction. "
-            "It does NOT choose a destination form. Approved values always update the Data master sheet. "
-            "Choose KFS Current, KFS Saving or other output sheets separately under Select forms."
+            "The profile helps match different PDF labels; it does not select the destination form. "
+            "Approved values always update the Data master sheet. Choose output forms separately."
         )
         scope_note.setObjectName("muted")
         scope_note.setWordWrap(True)
         box.addWidget(scope_note)
+
         self.candidate_table = QTableWidget(0, 9)
         self.candidate_table.setHorizontalHeaderLabels(
-            ["English field", "Candidate value (English)", "PDF page", "Source",
+            ["English field", "Candidate value", "PDF page", "Source",
              "OCR confidence", "Target", "Mapping", "PDF label (editable)", "Decision"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         self.candidate_table.setAlternatingRowColors(True)
         self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.candidate_table.verticalHeader().setDefaultSectionSize(38)
-        self.candidate_table.setColumnWidth(0, 190)
-        self.candidate_table.setColumnWidth(1, 230)
-        self.candidate_table.setColumnWidth(2, 70)
-        self.candidate_table.setColumnWidth(3, 135)
-        self.candidate_table.setColumnWidth(4, 95)
-        self.candidate_table.setColumnWidth(5, 145)
-        self.candidate_table.setColumnWidth(6, 120)
-        self.candidate_table.setColumnWidth(7, 190)
+        self.candidate_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.candidate_table.verticalHeader().setDefaultSectionSize(40)
+        self.candidate_table.setColumnWidth(0, 180)
+        self.candidate_table.setColumnWidth(1, 210)
+        self.candidate_table.setColumnWidth(2, 68)
+        self.candidate_table.setColumnWidth(3, 125)
+        self.candidate_table.setColumnWidth(4, 92)
+        self.candidate_table.setColumnWidth(5, 135)
+        self.candidate_table.setColumnWidth(6, 115)
+        self.candidate_table.setColumnWidth(7, 175)
         self.candidate_table.itemChanged.connect(self._candidate_item_changed)
         box.addWidget(self.candidate_table, 1)
-        buttons = QHBoxLayout()
-        refresh = QPushButton("Re-run extraction")
-        refresh.clicked.connect(self.run_extraction)
-        buttons.addWidget(refresh)
-        select_region = QPushButton("Select PDF area for selected field")
-        select_region.clicked.connect(lambda: _select_pdf_region(self))
-        buttons.addWidget(select_region)
-        approve_learning = QPushButton("Approve label learning")
-        approve_learning.clicked.connect(lambda: _approve_selected_learning(self))
-        buttons.addWidget(approve_learning)
-        sheet_corrections = QPushButton("Load verified corrections from sheet")
-        sheet_corrections.clicked.connect(lambda: _load_sheet_corrections(self))
-        buttons.addWidget(sheet_corrections)
-        mark_update = QPushButton("Set all to Update")
-        mark_update.clicked.connect(lambda: self.set_all_decisions("Update"))
-        mark_keep = QPushButton("Set all to Keep")
-        mark_keep.clicked.connect(lambda: self.set_all_decisions("Keep"))
-        mark_clear = QPushButton("Set all to Clear")
-        mark_clear.clicked.connect(lambda: self.set_all_decisions("Clear"))
-        buttons.addWidget(mark_update)
-        buttons.addWidget(mark_keep)
-        buttons.addWidget(mark_clear)
-        forms_button = QPushButton("Choose output forms")
-        forms_button.clicked.connect(lambda: self.nav.setCurrentRow(3))
-        buttons.addWidget(forms_button)
-        approval_button = QPushButton("Continue to approval")
-        approval_button.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
-        buttons.addWidget(approval_button)
-        buttons.addStretch()
-        box.addLayout(buttons)
+
+        recovery_row = QHBoxLayout()
+        rerun = QPushButton("Re-run extraction")
+        rerun.setObjectName("primaryButton")
+        rerun.clicked.connect(self.run_extraction)
+        region = QPushButton("Read selected PDF area")
+        region.clicked.connect(lambda: _select_pdf_region(self))
+        corrections = QPushButton("Load verified corrections")
+        corrections.clicked.connect(lambda: _load_sheet_corrections(self))
+        for button in (rerun, region, corrections):
+            recovery_row.addWidget(button)
+        recovery_row.addStretch()
+        box.addLayout(recovery_row)
+
+        decision_row = QHBoxLayout()
+        learning = QPushButton("Approve label learning")
+        learning.clicked.connect(lambda: _approve_selected_learning(self))
+        keep = QPushButton("Keep all")
+        keep.clicked.connect(lambda: self.set_all_decisions("Keep"))
+        update = QPushButton("Update all")
+        update.clicked.connect(lambda: self.set_all_decisions("Update"))
+        clear = QPushButton("Clear all")
+        clear.clicked.connect(lambda: self.set_all_decisions("Clear"))
+        forms = QPushButton("Choose output forms")
+        forms.clicked.connect(lambda: self.nav.setCurrentRow(3))
+        approval = QPushButton("Review proposed changes  →")
+        approval.setObjectName("primaryButton")
+        approval.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
+        for button in (learning, keep, update, clear, forms):
+            decision_row.addWidget(button)
+        decision_row.addStretch()
+        decision_row.addWidget(approval)
+        box.addLayout(decision_row)
         return page
 
     def _learning_page(self):
@@ -583,21 +604,51 @@ class MainWindow(QMainWindow):
     def _approval_page(self):
         page = QWidget()
         box = QVBoxLayout(page)
-        heading = QLabel("Approve only the changes you want")
+        box.setContentsMargins(18, 16, 18, 18)
+        box.setSpacing(13)
+
+        heading = QLabel("Confirm changes before saving")
         heading.setObjectName("brand")
         box.addWidget(heading)
+
+        status_card = QFrame()
+        status_card.setObjectName("actionCard")
+        status_layout = QVBoxLayout(status_card)
+        status_layout.setContentsMargins(16, 13, 16, 13)
         self.approval_status = QLabel("Review candidate decisions before saving.")
         self.approval_status.setWordWrap(True)
-        box.addWidget(self.approval_status)
+        status_layout.addWidget(self.approval_status)
+        box.addWidget(status_card)
+
+        table_title = QLabel("Proposed changes")
+        table_title.setObjectName("sectionTitle")
+        box.addWidget(table_title)
         self.approval_table = QTableWidget(0, 4)
-        self.approval_table.setHorizontalHeaderLabels(["Field", "Approved value", "Destination", "Decision"])
+        self.approval_table.setHorizontalHeaderLabels(
+            ["Data field", "Approved value", "Destination", "Decision"])
         self.approval_table.horizontalHeader().setStretchLastSection(True)
+        self.approval_table.setAlternatingRowColors(True)
+        self.approval_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.approval_table.verticalHeader().setDefaultSectionSize(38)
         box.addWidget(self.approval_table, 1)
+
+        note = QLabel(
+            "Keep = no change. Update = write the reviewed value. Clear = explicitly clear the destination. "
+            "Saving creates a NEW workbook; your source workbook is not overwritten."
+        )
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        box.addWidget(note)
+
         row = QHBoxLayout()
-        refresh = QPushButton("Refresh approval summary")
+        refresh = QPushButton("Refresh summary")
         refresh.clicked.connect(self.refresh_approval)
+        back = QPushButton("Back to extraction")
+        back.clicked.connect(lambda: self.nav.setCurrentRow(1))
         save = QPushButton("Save approved changes to a NEW workbook")
+        save.setObjectName("primaryButton")
         save.clicked.connect(self.save_reviewed_workbook)
+        row.addWidget(back)
         row.addWidget(refresh)
         row.addStretch()
         row.addWidget(save)
