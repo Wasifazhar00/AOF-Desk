@@ -40,7 +40,7 @@ def default_rules_path() -> Path:
         portable = Path(sys.executable).resolve().parent / "AOF-Desk-Data"
         if _writable_directory(portable):
             return portable / "label_rules.json"
-    local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    local_root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
     base = local_root / "AOF-Desk"
     base.mkdir(parents=True, exist_ok=True)
     return base / "label_rules.json"
