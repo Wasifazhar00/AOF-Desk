@@ -29,7 +29,8 @@ def read_extraction_schema(path: str | Path) -> list[dict]:
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
         if "PDF_Extractor" not in wb.sheetnames:
-            raise ValueError("Workbook has no PDF_Extractor sheet.")
+            # Data-sheet fallback extraction is still available for simpler workbooks.
+            return []
         ws = wb["PDF_Extractor"]
         schema = []
         for row in range(7, ws.max_row + 1):
@@ -144,7 +145,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 if cell_ref.upper() in configured or label_text.casefold() in seen_labels:
                     continue
                 # Only consider plausible field labels, not arbitrary notes.
-                if len(label_text) > 100 or "\\n" in label_text:
+                if len(label_text) > 100 or "\n" in label_text:
                     continue
                 seen_labels.add(label_text.casefold())
                 results.append({
