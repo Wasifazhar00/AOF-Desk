@@ -45,6 +45,13 @@ def save_cell_updates(source: str | Path, destination: str | Path,
             if sheet not in wb.sheetnames or not cell:
                 raise ValueError("Update target sheet or cell is invalid.")
             wb[sheet][cell] = value
+        # openpyxl preserves formulas but does not calculate them. Mark the
+        # workbook for a full Excel recalculation so linked form sheets refresh
+        # from the updated Data master sheet when the output is opened.
+        if getattr(wb, "calculation", None) is not None:
+            wb.calculation.calcMode = "auto"
+            wb.calculation.fullCalcOnLoad = True
+            wb.calculation.forceFullCalc = True
         wb.save(destination)
     finally:
         wb.close()
