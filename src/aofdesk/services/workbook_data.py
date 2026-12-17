@@ -112,3 +112,51 @@ def read_master_identity(path: str | Path) -> dict[str, str]:
         }
     finally:
         wb.close()
+
+
+def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] | None = None) -> list[dict]:
+    """Use labels already present on Data as fallback PDF search targets.
+
+    Data is laid out as alternating label/value cells. Existing PDF_Extractor
+    mappings always win; this only adds labels whose destination is not already
+    configured, so it cannot silently redirect an existing field.
+    """
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if "Data" not in wb.sheetnames:
+            return []
+        ws = wb["Data"]
+        configured = {
+            str(item.get("target_cell", "")).strip().upper()
+            for item in (configured_schema or [])
+            if item.get("target_cell")
+        }
+        results = []
+        seen_labels = set()
+        for row in ws.iter_rows():
+            for col in range(0, len(row) - 1, 2):
+                label = row[col].value
+                value_cell = row[col + 1]
+                if label is None or not str(label).strip():
+                    continue
+                label_text = str(label).strip()
+                cell_ref = value_cell.coordinate
+                if cell_ref.upper() in configured or label_text.casefold() in seen_labels:
+                    continue
+                # Only consider plausible field labels, not arbitrary notes.
+                if len(label_text) > 100 or "\\n" in label_text:
+                    continue
+                seen_labels.add(label_text.casefold())
+                results.append({
+                    "field": label_text,
+                    "target_cell": cell_ref,
+                    "pdf_label": label_text,
+                    "match_mode": "Exact",
+                    "occurrence": 1,
+                    "value_type": "Text",
+                    "extractor_row": None,
+                    "source": "Data sheet fallback",
+                })
+        return results
+    finally:
+        wb.close()
