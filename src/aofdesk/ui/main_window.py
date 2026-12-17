@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox,
-    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView, QSizePolicy
+    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView, QSizePolicy, QScrollArea, QFrame
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
@@ -62,8 +62,10 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("AOF Desk")
-        self.resize(1280, 850)
-        self.setMinimumSize(1000, 680)
+        self.resize(1360, 900)
+        # Keep the window usable on smaller laptop displays; page content
+        # scrolls inside the workspace instead of being clipped below the fold.
+        self.setMinimumSize(900, 600)
         self.workbook_path = None
         self.output_workbook_path = None
         self.pdf_path = None
@@ -77,8 +79,8 @@ class MainWindow(QMainWindow):
 
         root = QWidget()
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(20, 16, 20, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(16, 12, 16, 14)
+        layout.setSpacing(10)
         header = QHBoxLayout()
         brand = QLabel("AOF Desk")
         brand.setObjectName("brand")
@@ -105,18 +107,18 @@ class MainWindow(QMainWindow):
         self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
                            "4  Select forms", "5  Preview & print", "6  Teach labels",
                            "7  Backups & restore"])
-        self.nav.setFixedWidth(218)
+        self.nav.setFixedWidth(205)
         self.nav.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.stack = QStackedWidget()
         self.stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.stack.setMinimumHeight(560)
-        self.stack.addWidget(self._import_page())
-        self.stack.addWidget(self._extract_page())
-        self.stack.addWidget(self._approval_page())
-        self.stack.addWidget(self._forms_page())
-        self.stack.addWidget(self._preview_page())
-        self.stack.addWidget(self._learning_page())
-        self.stack.addWidget(self._backup_page())
+        self.stack.setMinimumHeight(0)
+        self._add_page(self._import_page())
+        self._add_page(self._extract_page())
+        self._add_page(self._approval_page())
+        self._add_page(self._forms_page())
+        self._add_page(self._preview_page())
+        self._add_page(self._learning_page())
+        self._add_page(self._backup_page())
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)
         split.addWidget(self.nav)
@@ -126,6 +128,17 @@ class MainWindow(QMainWindow):
         split.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(split, 1)
         self.setCentralWidget(root)
+
+    def _add_page(self, page):
+        """Place each workflow page in a resizable scroll viewport."""
+        page.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(page)
+        self.stack.addWidget(scroll)
 
     def _import_page(self):
         page = QWidget()
