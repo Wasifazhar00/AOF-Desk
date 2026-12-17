@@ -1158,6 +1158,12 @@ class MainWindow(QMainWindow):
                 f"PDF opened · {len(pending_ocr)} scanned page(s) need offline OCR.",
                 20,
             )
+            if pending_ocr:
+                self.workflow_panel.set_busy(
+                    "Offline OCR",
+                    f"Processing 0 of {len(pending_ocr)} scanned pages. Progress will update as each page finishes.",
+                )
+                QApplication.processEvents()
 
             def report_ocr_progress(done, total, page_index, succeeded):
                 percent = 20 + round(50 * done / max(total, 1))
