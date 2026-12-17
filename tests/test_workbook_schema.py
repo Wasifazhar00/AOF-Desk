@@ -196,3 +196,29 @@ def test_repeated_data_label_maps_to_distinct_pdf_occurrences():
         "City / State": "MULTAN",
     }
     assert not any(item["ambiguous"] for item in result)
+
+
+
+def test_branch_manager_label_does_not_override_actual_branch_value():
+    pages = [ExtractedPage(
+        1,
+        "Account Opening Officer Branch Manager\\nWASIF AZHAR\\n"
+        "Branch: 1894 - MAIN BRANCH",
+        False,
+        9,
+    )]
+    schema = [
+        {"field": "Branch Name", "target_cell": "H6", "pdf_label": "Branch",
+         "match_mode": "Exact", "occurrence": 1},
+        {"field": "Branch Code", "target_cell": "H7", "pdf_label": "Branch",
+         "match_mode": "Exact", "occurrence": 1},
+    ]
+    labels = {
+        "Branch": ["Branch"],
+        "Account Opening Officer": ["Account Opening Officer"],
+    }
+    result = extract_from_workbook_schema(pages, schema, labels)
+    assert {item["field"]: item["value"] for item in result} == {
+        "Branch Name": "MAIN BRANCH",
+        "Branch Code": "1894",
+    }
