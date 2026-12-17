@@ -168,3 +168,22 @@ def test_joint_current_form_scope_matches_combined_workbook_sheet():
 
     page = ExtractedPage(1, "Application for Joint Current Account", False, 6)
     assert detect_form_scope([page], ["Current", "Savings", "Joint Current"]) == "Joint Current"
+
+
+def test_target_specific_learned_alias_does_not_leak_to_duplicate_data_label(tmp_path):
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Alternate Phone", "Phone Number", form="AOF",
+                target_sheet="Data", target_cell="E20")
+    page = ExtractedPage(1, "Alternate Phone: 03001234567", False, 3)
+    schema = [
+        {"field": "Phone Number", "target_cell": "E20", "pdf_label": "Primary Contact",
+         "match_mode": "Exact", "occurrence": 1, "value_type": "Text"},
+        {"field": "Phone Number", "target_cell": "E21", "pdf_label": "Emergency Contact",
+         "match_mode": "Exact", "occurrence": 1, "value_type": "Text"},
+    ]
+    results = extract_from_workbook_schema([page], schema, {}, store, "AOF")
+    by_target = {item["target_cell"]: item for item in results}
+    assert by_target["E20"]["value"] == "03001234567"
+    assert by_target["E21"]["not_found"] is True
