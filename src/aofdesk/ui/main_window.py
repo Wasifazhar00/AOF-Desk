@@ -194,6 +194,22 @@ class MainWindow(QMainWindow):
         split.setSizes([218, 1040])
         split.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         layout.addWidget(split, 1)
+
+        step_footer = QHBoxLayout()
+        self.step_hint = QLabel("STEP 1 · IMPORT FILES")
+        self.step_hint.setObjectName("muted")
+        self.step_hint.setStyleSheet("font-weight:700;")
+        self.previous_step_button = QPushButton("← Back")
+        self.previous_step_button.setObjectName("quietButton")
+        self.previous_step_button.clicked.connect(self.go_to_previous_step)
+        self.next_step_button = QPushButton("Continue →")
+        self.next_step_button.setObjectName("primaryButton")
+        self.next_step_button.clicked.connect(self.go_to_next_step)
+        step_footer.addWidget(self.step_hint, 1)
+        step_footer.addWidget(self.previous_step_button)
+        step_footer.addWidget(self.next_step_button)
+        layout.addLayout(step_footer)
+
         self.setCentralWidget(root)
         self.set_ui_mode(self.mode_combo.currentText())
         QTimer.singleShot(650, self.offer_first_run_tour)
@@ -201,6 +217,7 @@ class MainWindow(QMainWindow):
 
     def _on_workflow_step_changed(self, index):
         self.stack.setCurrentIndex(index)
+        self._update_step_navigation(index)
         guidance = {
             0: ("STEP 1 OF 7 · IMPORT FILES",
                 "Choose the Excel master workbook, then the completed customer PDF. AOF Desk creates a protected working copy; your originals stay unchanged."),
@@ -219,6 +236,56 @@ class MainWindow(QMainWindow):
         }
         title, detail = guidance.get(index, ("AOF DESK", "Follow the steps in order."))
         self.workflow_panel.show_step(title, detail)
+
+    def _update_step_navigation(self, index):
+        visible_rows = [row for row in range(self.nav.count())
+                        if not self.nav.isRowHidden(row)]
+        if index not in visible_rows:
+            self.step_hint.setText("ADVANCED TOOL · " + self.nav.item(index).text().upper())
+            self.previous_step_button.setEnabled(True)
+            self.next_step_button.setEnabled(False)
+            return
+        position = visible_rows.index(index)
+        self.step_hint.setText(
+            f"STEP {position + 1} OF {len(visible_rows)} · {self.nav.item(index).text().split('  ', 1)[-1].upper()}"
+        )
+        self.previous_step_button.setEnabled(position > 0)
+        has_next = position < len(visible_rows) - 1
+        self.next_step_button.setEnabled(has_next)
+        self.next_step_button.setText("Continue →" if has_next else "Workflow complete")
+
+    def go_to_previous_step(self):
+        visible_rows = [row for row in range(self.nav.count())
+                        if not self.nav.isRowHidden(row)]
+        current = self.nav.currentRow()
+        if current not in visible_rows:
+            return
+        position = visible_rows.index(current)
+        if position > 0:
+            self.nav.setCurrentRow(visible_rows[position - 1])
+
+    def go_to_next_step(self):
+        visible_rows = [row for row in range(self.nav.count())
+                        if not self.nav.isRowHidden(row)]
+        current = self.nav.currentRow()
+        if current not in visible_rows:
+            return
+        if current == 0 and (not self.workbook_path or not self.pdf_path):
+            QMessageBox.information(
+                self, "Files still needed",
+                "Select both the Excel master workbook and the completed customer PDF before continuing. "
+                "Your original files remain unchanged.",
+            )
+            return
+        if current == 1:
+            self.refresh_approval()
+        if current == 3:
+            # Refresh preview only when the operator actually moves to that step.
+            self.refresh_preview()
+            return
+        position = visible_rows.index(current)
+        if position < len(visible_rows) - 1:
+            self.nav.setCurrentRow(visible_rows[position + 1])
 
     def _workflow_start(self, title, detail):
         self.workflow_panel.set_busy(title, detail)
@@ -244,6 +311,7 @@ class MainWindow(QMainWindow):
         if not advanced and self.nav.currentRow() in (5, 6):
             self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
+        self._update_step_navigation(self.nav.currentRow())
 
     def offer_first_run_tour(self):
         # A delayed first-run callback must never open a modal dialog after the
