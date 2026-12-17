@@ -64,7 +64,32 @@ QLineEdit, QComboBox {
     padding: 9px 10px; selection-background-color: #cfe0ff;
 }
 QSplitter::handle { background: #e4eaf2; width: 1px; }
-"""
+QFrame#heroCard {
+    background: #ffffff; border: 1px solid #dce5f1; border-radius: 18px;
+}
+QFrame#actionCard {
+    background: #ffffff; border: 1px solid #dce5f1; border-radius: 14px;
+}
+QLabel#heroTitle { font-size: 25pt; font-weight: 750; color: #14233f; }
+QLabel#heroSubtitle { color: #63738c; font-size: 11pt; }
+QLabel#sectionTitle { color: #182b49; font-size: 14pt; font-weight: 700; }
+QLabel#stepNumber {
+    background: #e9f1ff; color: #24549a; border-radius: 12px;
+    padding: 5px 9px; font-weight: 700;
+}
+QPushButton#primaryButton {
+    background: #2459a6; color: #ffffff; border: 1px solid #2459a6;
+    border-radius: 10px; padding: 11px 17px; font-weight: 700;
+}
+QPushButton#primaryButton:hover { background: #194783; border-color: #194783; }
+QPushButton#primaryButton:pressed { background: #123967; }
+QPushButton#quietButton {
+    background: #edf3fc; color: #23436f; border: 1px solid #d7e3f4;
+}
+QPushButton#quietButton:hover { background: #e1ebf9; }
+QHeaderView::section { padding: 11px 9px; }
+QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
+
 
 
 class MainWindow(QMainWindow):
@@ -201,37 +226,146 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(scroll)
 
     def _import_page(self):
+        """Beginner-friendly dashboard and safe file intake entry point."""
         page = QWidget()
         box = QVBoxLayout(page)
-        title = QLabel("Start with your existing files")
-        title.setObjectName("brand")
-        box.addWidget(title)
-        box.addWidget(QLabel("Original PDFs and workbooks are never edited in place."))
-        row = QHBoxLayout()
+        box.setContentsMargins(18, 18, 18, 22)
+        box.setSpacing(16)
+
+        hero = QFrame()
+        hero.setObjectName("heroCard")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(26, 24, 26, 24)
+        hero_layout.setSpacing(9)
+
+        eyebrow = QLabel("AOF DESK  /  WORKSPACE")
+        eyebrow.setStyleSheet("color:#52739e; font-size:9pt; font-weight:700; letter-spacing:1px;")
+        title = QLabel("Welcome. Let's get your forms ready.")
+        title.setObjectName("heroTitle")
+        title.setWordWrap(True)
+        subtitle = QLabel(
+            "Extract customer details from a filled PDF, review every value, "
+            "then update a separate copy of your Excel workbook."
+        )
+        subtitle.setObjectName("heroSubtitle")
+        subtitle.setWordWrap(True)
+        safety = QLabel(
+            "Your original PDF and Excel workbook are kept unchanged. "
+            "Nothing is written to the master sheet until you approve it."
+        )
+        safety.setWordWrap(True)
+        safety.setStyleSheet(
+            "background:#edf6f1; color:#245c43; border:1px solid #d4e9dc; "
+            "border-radius:9px; padding:10px 12px; font-weight:600;"
+        )
+        hero_layout.addWidget(eyebrow)
+        hero_layout.addWidget(title)
+        hero_layout.addWidget(subtitle)
+        hero_layout.addSpacing(5)
+        hero_layout.addWidget(safety)
+        box.addWidget(hero)
+
+        steps_title = QLabel("Your workflow")
+        steps_title.setObjectName("sectionTitle")
+        box.addWidget(steps_title)
+        steps = QHBoxLayout()
+        steps.setSpacing(10)
+        for number, heading, detail in (
+            ("01", "Select files", "Choose the workbook and filled PDF."),
+            ("02", "Review values", "Check OCR results and correct anything missed."),
+            ("03", "Approve & export", "Update a new workbook and export selected forms."),
+        ):
+            card = QFrame()
+            card.setObjectName("actionCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(15, 14, 15, 14)
+            card_layout.setSpacing(6)
+            badge = QLabel(number)
+            badge.setObjectName("stepNumber")
+            badge.setMaximumWidth(42)
+            heading_label = QLabel(heading)
+            heading_label.setStyleSheet("font-weight:700; color:#1d3150;")
+            detail_label = QLabel(detail)
+            detail_label.setObjectName("muted")
+            detail_label.setWordWrap(True)
+            card_layout.addWidget(badge)
+            card_layout.addWidget(heading_label)
+            card_layout.addWidget(detail_label)
+            card_layout.addStretch()
+            steps.addWidget(card, 1)
+        box.addLayout(steps)
+
+        files_title = QLabel("Start a task")
+        files_title.setObjectName("sectionTitle")
+        box.addWidget(files_title)
+        files_row = QHBoxLayout()
+        files_row.setSpacing(12)
+
+        workbook_card = QFrame()
+        workbook_card.setObjectName("actionCard")
+        workbook_layout = QVBoxLayout(workbook_card)
+        workbook_layout.setContentsMargins(17, 16, 17, 16)
+        workbook_layout.setSpacing(9)
+        workbook_heading = QLabel("1. Excel master workbook")
+        workbook_heading.setStyleSheet("font-weight:700; color:#1d3150;")
         self.xlsx_label = QLabel("No Excel workbook selected")
+        self.xlsx_label.setObjectName("muted")
+        self.xlsx_label.setWordWrap(True)
         xbtn = QPushButton("Choose Excel workbook")
+        xbtn.setObjectName("primaryButton")
         xbtn.clicked.connect(self.choose_workbook)
-        row.addWidget(xbtn)
-        row.addWidget(self.xlsx_label, 1)
-        box.addLayout(row)
-        practice_button = QPushButton("Try sample practice · no customer files needed")
-        practice_button.clicked.connect(self.start_practice_mode)
-        box.addWidget(practice_button)
-        row2 = QHBoxLayout()
+        workbook_layout.addWidget(workbook_heading)
+        workbook_layout.addWidget(self.xlsx_label)
+        workbook_layout.addWidget(xbtn)
+        workbook_layout.addStretch()
+
+        pdf_card = QFrame()
+        pdf_card.setObjectName("actionCard")
+        pdf_layout = QVBoxLayout(pdf_card)
+        pdf_layout.setContentsMargins(17, 16, 17, 16)
+        pdf_layout.setSpacing(9)
+        pdf_heading = QLabel("2. Filled account-opening PDF")
+        pdf_heading.setStyleSheet("font-weight:700; color:#1d3150;")
         self.pdf_label = QLabel("No PDF selected")
+        self.pdf_label.setObjectName("muted")
+        self.pdf_label.setWordWrap(True)
         pbtn = QPushButton("Choose filled PDF")
+        pbtn.setObjectName("quietButton")
         pbtn.clicked.connect(self.choose_pdf)
-        row2.addWidget(pbtn)
-        row2.addWidget(self.pdf_label, 1)
-        box.addLayout(row2)
-        box.addWidget(QLabel("Workbook structure"))
+        pdf_layout.addWidget(pdf_heading)
+        pdf_layout.addWidget(self.pdf_label)
+        pdf_layout.addWidget(pbtn)
+        pdf_layout.addStretch()
+
+        files_row.addWidget(workbook_card, 1)
+        files_row.addWidget(pdf_card, 1)
+        box.addLayout(files_row)
+
+        practice_row = QHBoxLayout()
+        practice_note = QLabel("No sample files yet? Practice safely with fictional data.")
+        practice_note.setObjectName("muted")
+        practice_note.setWordWrap(True)
+        practice_button = QPushButton("Try sample practice")
+        practice_button.setObjectName("quietButton")
+        practice_button.clicked.connect(self.start_practice_mode)
+        practice_row.addWidget(practice_note, 1)
+        practice_row.addWidget(practice_button)
+        box.addLayout(practice_row)
+
+        details_title = QLabel("Workbook and PDF status")
+        details_title.setObjectName("sectionTitle")
+        box.addWidget(details_title)
         self.summary = QTableWidget(0, 4)
         self.summary.setHorizontalHeaderLabels(["Sheet", "Rows", "Columns", "Merged cells"])
         self.summary.horizontalHeader().setStretchLastSection(True)
-        box.addWidget(self.summary, 1)
+        self.summary.setAlternatingRowColors(True)
+        self.summary.setMaximumHeight(180)
+        box.addWidget(self.summary)
         self.pdf_summary = QLabel("PDF extraction summary will appear here.")
         self.pdf_summary.setWordWrap(True)
+        self.pdf_summary.setObjectName("muted")
         box.addWidget(self.pdf_summary)
+        box.addStretch()
         return page
 
     def _extract_page(self):
