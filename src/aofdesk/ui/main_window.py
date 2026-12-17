@@ -169,14 +169,15 @@ class MainWindow(QMainWindow):
             "extracts its nearby value, and shows every match or not-found field for review."
         ))
         scope_row = QHBoxLayout()
-        scope_row.addWidget(QLabel("PDF type / learning scope (your selection is kept)"))
+        scope_row.addWidget(QLabel("PDF label profile (for matching only; not the output sheet)"))
         self.form_scope_combo = QComboBox()
         self.form_scope_combo.addItem("*")
         scope_row.addWidget(self.form_scope_combo)
         box.addLayout(scope_row)
         scope_note = QLabel(
-            "This selector chooses PDF label rules only. Approved values always go to the Data master sheet; "
-            "choose form sheets separately under Select forms."
+            "This selector only chooses the PDF label / learning profile and is preserved when you re-run extraction. "
+            "It does NOT choose a destination form. Approved values always update the Data master sheet. "
+            "Choose KFS Current, KFS Saving or other output sheets separately under Select forms."
         )
         scope_note.setObjectName("muted")
         scope_note.setWordWrap(True)
@@ -440,7 +441,10 @@ class MainWindow(QMainWindow):
         heading = QLabel("Choose form sheets")
         heading.setObjectName("brand")
         box.addWidget(heading)
-        box.addWidget(QLabel("Tick one or more sheets. Helper sheets are hidden from the form list."))
+        box.addWidget(QLabel(
+            "Choose which workbook forms to preview, print or export. Data is the single master destination; "
+            "formulas and linked cells on each selected sheet read from Data. This selection does not change when extraction is re-run."
+        ))
         self.forms_list = QListWidget()
         self.forms_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         box.addWidget(self.forms_list, 1)
@@ -650,8 +654,8 @@ class MainWindow(QMainWindow):
                 # Data is the authoritative field list. PDF_Extractor contributes
                 # only the known printed label / type for the same target cell.
                 schema = read_data_extraction_schema(active_workbook, configured_schema)
-                if not schema:
-                    schema = configured_schema
+                # Data is mandatory and authoritative. Never silently switch to
+                # PDF_Extractor's shorter list if Data layout detection fails.
                 self.schema = schema
                 catalog = read_label_catalog(active_workbook)
                 self.candidates = extract_from_workbook_schema(
