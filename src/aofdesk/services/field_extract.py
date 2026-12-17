@@ -196,14 +196,15 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                 seen_native.add(key)
                                 native_occurrences.append({
                                     "value": value, "page": page.page_number,
-                                    "source_label": matched.group(0).strip(" :：-\\t"), "source_line": line, "source": source,
+                                    "source_label": matched.group(0).strip(" :：-\t"), "source_line": line, "source": source,
                                     "confidence": confidence,
                                 })
                         elif value and key not in seen_ocr:
                             seen_ocr.add(key)
                             ocr_occurrences.append({
                                 "value": value, "page": page.page_number,
-                                "source_label": line, "source": source,
+                                "source_label": matched.group(0).strip(" :：-\t"),
+                                "source_line": line, "source": source,
                                 "confidence": confidence,
                             })
                         break
@@ -270,7 +271,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                         if value:
                             found = {
                                 "value": value, "page": page.page_number,
-                                "source_label": match.group(0).strip(" :：-\\t"),
+                                "source_label": match.group(0).strip(" :：-\t"),
                                 "source_line": line,
                                 "source": source + " + learned label",
                                 "confidence": confidence,
