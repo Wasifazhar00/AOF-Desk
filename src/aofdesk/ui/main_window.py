@@ -23,15 +23,38 @@ from PySide6.QtCore import Qt, QSizePolicy
 
 
 STYLE = """
-QMainWindow, QWidget { background: #f4f6fa; color: #172033; font-family: Segoe UI; font-size: 10pt; }
-QLabel#brand { font-size: 20pt; font-weight: 700; color: #14213d; }
-QLabel#muted { color: #68758a; }
-QPushButton { background: #ffffff; border: 1px solid #dce2ec; border-radius: 8px; padding: 9px 14px; }
-QPushButton:hover { background: #edf3ff; border-color: #8ba9e8; }
-QTableWidget { background: white; border: 1px solid #e0e5ee; border-radius: 10px; gridline-color: #edf0f5; }
-QHeaderView::section { background: #edf1f7; padding: 8px; border: 0; font-weight: 600; }
-QListWidget { background: white; border: 1px solid #e0e5ee; border-radius: 10px; padding: 8px; }
-QLineEdit, QComboBox { background: white; border: 1px solid #dce2ec; border-radius: 7px; padding: 8px; }
+QMainWindow, QWidget {
+    background: #f5f7fb; color: #182338; font-family: "Segoe UI"; font-size: 10pt;
+}
+QLabel#brand { font-size: 19pt; font-weight: 700; color: #14233f; }
+QLabel#muted { color: #66758c; }
+QPushButton {
+    background: #ffffff; color: #1d2b43; border: 1px solid #d8e0ec;
+    border-radius: 9px; padding: 9px 15px; font-weight: 600;
+}
+QPushButton:hover { background: #edf4ff; border-color: #8aa9dc; }
+QPushButton:pressed { background: #e2ecfb; }
+QTableWidget {
+    background: #ffffff; alternate-background-color: #f7f9fc;
+    border: 1px solid #dfe6f0; border-radius: 12px;
+    gridline-color: #edf1f6; selection-background-color: #e5efff;
+    selection-color: #172b4d;
+}
+QHeaderView::section {
+    background: #edf2f8; color: #34445f; padding: 10px 8px;
+    border: 0; border-bottom: 1px solid #dfe6f0; font-weight: 700;
+}
+QListWidget {
+    background: #ffffff; border: 1px solid #dfe6f0; border-radius: 12px;
+    padding: 8px; outline: 0;
+}
+QListWidget::item { padding: 12px 10px; border-radius: 8px; margin: 2px 0; }
+QListWidget::item:selected { background: #e8f0ff; color: #173d78; font-weight: 700; }
+QLineEdit, QComboBox {
+    background: #ffffff; border: 1px solid #d8e0ec; border-radius: 8px;
+    padding: 9px 10px; selection-background-color: #cfe0ff;
+}
+QSplitter::handle { background: #e4eaf2; width: 1px; }
 """
 
 
