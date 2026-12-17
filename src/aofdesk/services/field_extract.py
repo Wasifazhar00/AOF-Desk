@@ -112,6 +112,14 @@ def _find_label(line: str, alias: str, mode: str, known_aliases: list[str] | Non
     # Exact means exact wording. Mid-line labels follow another known field label.
     for match in re.finditer(rf"(?<!\w){escaped}(?!\w)\s*[:：-]?", line, re.IGNORECASE):
         prefix = line[:match.start()].strip()
+        remainder = line[match.end():].lstrip(" :：-\t")
+        # Do not accept a short Data label as the beginning of a longer PDF
+        # label (Title -> Title of Account, Name -> Name as per CNIC, etc.).
+        if re.match(
+            r"^(?:of|as|for|manager|name|code|number|no\.?|details|date|issue|expiry|line|type|account|use|officials?)\b",
+            remainder, re.IGNORECASE,
+        ):
+            continue
         if not prefix or any(re.search(re.escape(other), prefix, re.IGNORECASE)
                              for other in (known_aliases or [])):
             return match
