@@ -129,7 +129,7 @@ def test_workflow_footer_tracks_beginner_and_advanced_steps(qapp):
     window.mode_combo.setCurrentText("Advanced")
     assert "OF 7" in window.step_hint.text()
     window.nav.setCurrentRow(5)
-    assert "ADVANCED TOOL" in window.step_hint.text()
+    assert "STEP 6 OF 7" in window.step_hint.text()
     window.close()
 
 
