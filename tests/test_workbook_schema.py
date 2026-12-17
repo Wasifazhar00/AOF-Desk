@@ -222,3 +222,19 @@ def test_branch_manager_label_does_not_override_actual_branch_value():
         "Branch Name": "MAIN BRANCH",
         "Branch Code": "1894",
     }
+
+
+
+def test_data_short_label_does_not_match_prefix_of_pdf_label():
+    pages = [ExtractedPage(1, "Title of Account: Mr", False, 5)]
+    schema = [{
+        "field": "Title",
+        "target_cell": "E5",
+        "pdf_label": "Title of Account",
+        "match_mode": "Exact",
+        "occurrence": 1,
+    }]
+    result = extract_from_workbook_schema(pages, schema)
+    assert len(result) == 1
+    assert result[0]["value"] == "Mr"
+    assert result[0]["source_label"] == "Title of Account"
