@@ -18,6 +18,7 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.excel_export import export_sheets_to_pdf
+from aofdesk.services.excel_workbook import save_cell_updates_with_excel, ExcelAutomationUnavailable
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
@@ -978,11 +979,36 @@ class MainWindow(QMainWindow):
                 protected_paths.add(self.workbook_path.resolve())
             if selected_output in protected_paths:
                 raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
-            backup = save_cell_updates(source, path, updates)
+            if selected_output.suffix.casefold() != suffix:
+                raise ValueError("Keep the same workbook file type as the source (" + suffix + ").")
+            native_excel_save = True
+            try:
+                backup = save_cell_updates_with_excel(source, path, updates)
+            except ExcelAutomationUnavailable as native_error:
+                answer = QMessageBox.question(
+                    self, "Excel-native workbook editing unavailable",
+                    str(native_error) + "\\n\\n"
+                    "Compatibility saving uses a Python workbook library. It preserves cell values, "
+                    "formulas and common formatting, but may not preserve every Excel drawing, shape, "
+                    "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+                native_excel_save = False
+                backup = save_cell_updates(source, path, updates)
             self.output_workbook_path = Path(path)
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
-            QMessageBox.information(self, "Saved safely",
-                                    f"New workbook:\n{path}\n\nSource backup:\n{backup}")
+            save_note = (
+                "Microsoft Excel edited the copied workbook directly; original workbook objects and VBA were preserved."
+                if native_excel_save else
+                "Compatibility save was used because Microsoft Excel automation was unavailable. Complex drawings or objects may not be preserved; inspect the workbook carefully before using it."
+            )
+            QMessageBox.information(
+                self, "Saved safely",
+                f"New workbook:\\n{path}\\n\\nSource backup:\\n{backup}\\n\\n{save_note}"
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
 
