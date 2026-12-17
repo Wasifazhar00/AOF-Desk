@@ -38,7 +38,7 @@ def test_ambiguous_account_type_keeps_general_scope():
 def test_readable_english_lines_survive_corrupted_urdu_native_text():
     page = ExtractedPage(
         1,
-        "Account Number\\nϡέΎϓϡέΎϓϡέΎϓ\\n123456789\\nCIF No\\n67890",
+        "Account Number\nϡέΎϓϡέΎϓϡέΎϓ\n123456789\nCIF No\n67890",
         True,
         8,
         ocr_text="Account Number: 12345678S",
