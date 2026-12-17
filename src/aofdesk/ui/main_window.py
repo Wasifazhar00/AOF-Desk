@@ -400,7 +400,7 @@ class MainWindow(QMainWindow):
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
-                document.print_(printer)
+                document.print(printer)
                 self.status.setText("Print job sent")
         except Exception as exc:
             QMessageBox.critical(self, "Print error", str(exc))
@@ -483,13 +483,14 @@ class MainWindow(QMainWindow):
                     except Exception as ocr_error:
                         ocr_errors.append("Page " + str(index + 1) + ": " + str(ocr_error))
             self.pages = pages
-            if self.workbook_path:
-                char_map = read_urdu_character_map(self.workbook_path)
+            active_workbook = self.active_workbook_path()
+            if active_workbook:
+                char_map = read_urdu_character_map(active_workbook)
                 for extracted_page in pages:
                     extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
-                schema = read_extraction_schema(self.workbook_path)
+                schema = read_extraction_schema(active_workbook)
                 self.schema = schema
-                catalog = read_label_catalog(self.workbook_path)
+                catalog = read_label_catalog(active_workbook)
                 self.candidates = extract_from_workbook_schema(
                     pages, schema, catalog, self.learning, self.form_scope_combo.currentText())
             else:
@@ -514,7 +515,7 @@ class MainWindow(QMainWindow):
             total_words = sum(p.word_count for p in pages)
             identity_note = ""
             if self.workbook_path:
-                identity = compare_identity(read_master_identity(self.workbook_path),
+                identity = compare_identity(read_master_identity(active_workbook),
                                             candidates_to_identity(self.candidates))
                 identity_note = f" Identity check: {identity['reason']}"
                 self.identity_blocked = identity["blocked"]
@@ -577,17 +578,18 @@ class MainWindow(QMainWindow):
         if not updates:
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
-        suffix = self.workbook_path.suffix.lower()
+        source = self.active_workbook_path()
+        suffix = source.suffix.lower()
         path, _ = QFileDialog.getSaveFileName(
             self, "Save reviewed workbook as a new file",
-            str(self.workbook_path.with_name(self.workbook_path.stem + "_reviewed" + suffix)),
+            str(source.with_name(source.stem + "_reviewed" + suffix)),
             "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
         try:
-            if Path(path).resolve() == self.workbook_path.resolve():
+            if Path(path).resolve() == source.resolve():
                 raise ValueError("Choose a different output filename; the source workbook is read-only.")
-            backup = save_cell_updates(self.workbook_path, path, updates)
+            backup = save_cell_updates(source, path, updates)
             self.output_workbook_path = Path(path)
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
             QMessageBox.information(self, "Saved safely",
@@ -652,7 +654,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "No workbook", "Choose a workbook first.")
             return
         try:
-            target = backup_file(self.workbook_path)
+            target = backup_file(self.active_workbook_path())
             self.refresh_backups()
             QMessageBox.information(self, "Backup created", str(target))
         except Exception as exc:
