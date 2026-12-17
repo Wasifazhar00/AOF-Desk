@@ -132,7 +132,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
         }
         section_terms = (
             "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION", "CHECKLIST",
-            "SECTION", "AOF / KYC", "ANEXURE", "ASSAN ACCOUNT", "ASAAN ACCOUNT",
+            "SECTION", "AOF / KYC", "ANEXURE",
             "REMITTANCE ANEXURE", "E REMITTNACE",
         )
         single_word_labels = {
