@@ -50,3 +50,5 @@ Release validation batch: Windows-safe Tesseract tessdata configuration; bilingu
 Validation retry: corrected regression fixtures for explicit occurrence mappings and literal PDF line breaks; Excel export validation assertion corrected.
 
 Operator workflow completion batch: Beginner/Advanced mode, interactive first-run tour, searchable offline help, synthetic no-customer-data practice workflow, redacted technical diagnostics, native Excel PDF export with approximate fallback warning, and full workflow regression tests.
+
+Final source validation: include UI message formatting correction and verified AOF_Extraction corrections explicitly resolving repeated-label ambiguity by destination cell. The previous full Windows validation passed 81 tests, lint, and bundled OCR smoke; this run validates the exact final branch head.
