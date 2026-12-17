@@ -90,6 +90,12 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
         if "AOF_Extraction" not in wb.sheetnames:
             ws = wb.create_sheet("AOF_Extraction")
             ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"])
+        else:
+            ws = wb["AOF_Extraction"]
+            expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"]
+            actual = [ws.cell(1, column).value for column in range(1, 11)]
+            if actual != expected:
+                raise ValueError("A sheet named AOF_Extraction already exists with a different layout. Rename it in the working copy; AOF Desk will not overwrite it.")
             ws.freeze_panes = "A2"
             ws.auto_filter.ref = "A1:J1"
             for column, width in {"A": 28, "B": 20, "C": 18, "D": 28, "E": 36, "F": 12, "G": 20, "H": 14, "I": 18, "J": 36}.items():
@@ -115,6 +121,10 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
             ws.freeze_panes = "A2"
             ws.auto_filter.ref = "A1:J1"
         ws = wb["AOF_Extraction"]
+        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"]
+        actual = [ws.cell(1, column).value for column in range(1, 11)]
+        if actual != expected:
+            raise ValueError("The AOF_Extraction sheet has a different layout; it will not be overwritten.")
         existing_corrections = {}
         for existing_row in ws.iter_rows(min_row=2, values_only=True):
             if len(existing_row) > 9:
@@ -157,6 +167,10 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         if "AOF_Extraction" not in wb.sheetnames:
             return {}
         ws = wb["AOF_Extraction"]
+        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"]
+        actual = [ws.cell(1, column).value for column in range(1, 11)]
+        if actual != expected:
+            raise ValueError("The AOF_Extraction sheet has a different layout.")
         corrections = {}
         for row in ws.iter_rows(min_row=2, values_only=True):
             target = str(row[2] or "").strip().upper() if len(row) > 2 else ""
