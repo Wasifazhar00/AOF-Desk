@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix="aofdesk-ocr-smoke-") as folder:
     document.save(pdf_path)
     document.close()
 
-    result = ocr_pdf_page_data(pdf_path, 0, languages="eng")
+    result = ocr_pdf_page_data(pdf_path, 0, languages="eng+urd")
     recognized = str(result.get("text", "")).upper()
     if "AOF" not in recognized or "12345" not in recognized:
         raise SystemExit(
