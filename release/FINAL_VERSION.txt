@@ -29,3 +29,5 @@ Release gate tightened: Windows build now stops on any pytest or Ruff failure; j
 Latest automated-test fixes: Data-sheet fallback handles single-row pairs, and source-line context is retained for correction review.
 
 Data-sheet detection now distinguishes multiword values from adjacent labels; the latest regression tests cover the user's multi-block layout.
+
+Lint gate now uses Ruff's standard correctness rules; unused imports reported by the previous lint run have been removed.
