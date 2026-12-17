@@ -25,3 +25,5 @@ Simple extractor label/value grouping is verified; learned rules persist only th
 Final release run isolation enabled to avoid stale queued builds blocking the latest source.
 
 Release gate tightened: Windows build now stops on any pytest or Ruff failure; joint savings/current form-scope detection is corrected and tested.
+
+Latest automated-test fixes: Data-sheet fallback handles single-row pairs, and source-line context is retained for correction review.
