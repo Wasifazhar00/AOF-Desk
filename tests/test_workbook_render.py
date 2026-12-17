@@ -61,3 +61,30 @@ def test_urdu_script_in_formula_output_is_suppressed_but_static_label_remains(tm
     html = workbook_render.workbook_sheets_html(path, ["Form"])
     assert "اردو لیبل / English Label" in html
     assert "محمد علی" not in html
+
+
+def test_extended_arabic_script_in_formula_output_is_suppressed(tmp_path, monkeypatch):
+    from openpyxl import Workbook
+    from aofdesk.services import workbook_render
+
+    path = tmp_path / "extended-urdu.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Form"
+    ws["A1"] = "English Label"
+    ws["B1"] = "=Data!B2"
+    wb.save(path)
+    wb.close()
+
+    original_load = workbook_render.load_workbook
+
+    def fake_load(filename, data_only=False, **kwargs):
+        book = original_load(filename, data_only=data_only, **kwargs)
+        if data_only:
+            book["Form"]["B1"] = chr(0x0750)
+        return book
+
+    monkeypatch.setattr(workbook_render, "load_workbook", fake_load)
+    html = workbook_render.workbook_sheets_html(path, ["Form"])
+    assert "English Label" in html
+    assert chr(0x0750) not in html
