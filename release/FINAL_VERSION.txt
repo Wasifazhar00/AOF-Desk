@@ -77,3 +77,11 @@ Test-hang diagnosis and prevention — 17 December 2026
 - Guard the delayed first-run Guided Tour callback so it cannot launch a modal dialog after the main window is hidden or closed.
 - Add a regression test for the hidden-window callback.
 - Run pytest verbosely with the 20 slowest durations and a 120-second per-test timeout so a future hang reports its test name and stack instead of consuming the full job timeout.
+
+
+Workflow UI upgrade — 17 December 2026
+- Added a persistent, percentage-based workflow status panel with phase updates for workbook setup, PDF extraction, approved workbook saving, and PDF export.
+- Added per-step operator guidance for import, extraction/review, approval, form selection, preview/export, label learning, and backup/restore.
+- Added visible recovery guidance when core operations fail, including practical next actions and a direct route to the offline Help Centre.
+- Added headless UI regression tests for progress percentages, completion/error states, and step-specific guidance.
+- Validate the final Windows build, test suite, lint, offline OCR smoke test, installer and portable package before release.
