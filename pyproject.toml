@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aof-desk"
+version = "0.1.0"
+description = "Offline Urdu/English PDF-to-Excel reconciliation desktop application"
+requires-python = ">=3.11,<3.13"
+dependencies = ["PySide6>=6.7,<7", "openpyxl>=3.1,<4", "PyMuPDF>=1.24,<2", "pytesseract>=0.3.13,<1", "Pillow>=10,<13", "reportlab>=4.2,<5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.6", "pyinstaller>=6.10"]
+
+[project.scripts]
+aof-desk = "aofdesk.ui.main_window:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
