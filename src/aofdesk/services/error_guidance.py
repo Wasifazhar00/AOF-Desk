@@ -69,6 +69,6 @@ def explain_error(error: Exception, operation: str = "operation") -> str:
         next_step = "If it happens again, note the error code and the step you were performing."
 
     return (
-        f"Error code: {code}\\n\\nWhat happened: {what}\\n\\nLikely cause: {cause}"
-        f"\\n\\nHow to fix it: {fix}\\n\\nWhat to do next: {next_step}"
+        f"Error code: {code}\n\nWhat happened: {what}\n\nLikely cause: {cause}"
+        f"\n\nHow to fix it: {fix}\n\nWhat to do next: {next_step}"
     )
