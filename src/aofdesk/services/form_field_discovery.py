@@ -7,8 +7,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
-_CELL_REF = re.compile(r"(?:'Data'|Data)!\\$?([A-Z]{1,3})\\$?(\\d+)", re.IGNORECASE)
-_RANGE_REF = re.compile(r"(?:'Data'|Data)!\\$?([A-Z]{1,3})\\$?(\\d+):\\$?([A-Z]{1,3})\\$?(\\d+)", re.IGNORECASE)
+_CELL_REF = re.compile(r"(?:'Data'|Data)!\$?([A-Z]{1,3})\$?(\d+)", re.IGNORECASE)
+_RANGE_REF = re.compile(r"(?:'Data'|Data)!\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)", re.IGNORECASE)
 
 
 def _column_number(column: str) -> int:
