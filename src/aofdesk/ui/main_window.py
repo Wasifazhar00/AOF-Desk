@@ -169,11 +169,18 @@ class MainWindow(QMainWindow):
             "extracts its nearby value, and shows every match or not-found field for review."
         ))
         scope_row = QHBoxLayout()
-        scope_row.addWidget(QLabel("PDF form / learning scope (your selection is kept)"))
+        scope_row.addWidget(QLabel("PDF type / learning scope (your selection is kept)"))
         self.form_scope_combo = QComboBox()
         self.form_scope_combo.addItem("*")
         scope_row.addWidget(self.form_scope_combo)
         box.addLayout(scope_row)
+        scope_note = QLabel(
+            "This selector chooses PDF label rules only. Approved values always go to the Data master sheet; "
+            "choose form sheets separately under Select forms."
+        )
+        scope_note.setObjectName("muted")
+        scope_note.setWordWrap(True)
+        box.addWidget(scope_note)
         self.candidate_table = QTableWidget(0, 9)
         self.candidate_table.setHorizontalHeaderLabels(
             ["English field", "Candidate value (English)", "PDF page", "Source",
@@ -284,12 +291,12 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "AOF Desk · Quick guide",
             "THE SIMPLE WORKFLOW\\n\\n"
-            "1. Choose your existing Excel workbook. The app reads its Data and PDF_Extractor sheets.\\n"
+            "1. Choose your existing Excel workbook. Data defines every field and target cell; PDF_Extractor only supplies printed-label hints.\\n"
             "2. Choose the customer's filled PDF. Native PDF text is preferred; bundled OCR handles scanned pages offline.\\n"
             "3. Review detected values. Click Keep, Update or Clear. Edit the candidate value in English.\\n"
              "   Correct English field or PDF label in the review table to teach the mapping automatically.\\n"
             "4. Check customer identity. A real identifier conflict cannot be overridden. If identifiers are missing, continue only after personally confirming the same customer.\\n"
-            "5. Continue to approval and save as a NEW workbook. The original is not overwritten.\\n\\n"
+            "5. Continue to approval and save as a NEW workbook. Approved values go to Data; choose forms separately for preview / export. The original is not overwritten.\\n\\n"
             "Urdu is only a fallback for locating labels; values saved to the workbook must be English. Fields absent from a form are left unchanged."
         )
 
