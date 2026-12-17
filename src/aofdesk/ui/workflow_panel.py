@@ -88,6 +88,7 @@ class WorkflowPanel(QFrame):
 
     def update_progress(self, title, detail, value):
         self.title.setText("WORKING · " + title.upper())
+        self.title.setStyleSheet("")
         self.detail.setText(detail)
         self.progress.setRange(0, 100)
         self.progress.setValue(max(0, min(100, int(value))))
