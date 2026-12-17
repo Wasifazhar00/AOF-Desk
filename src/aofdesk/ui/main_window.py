@@ -309,7 +309,7 @@ class MainWindow(QMainWindow):
             "2. Choose the customer's filled PDF. Readable English PDF text is preferred; bundled OCR supplements scanned or damaged text, offline.\n"
             "3. Review every Data field. Click Keep, Update or Clear. Edit the candidate value in English.\n"
             "   Correct the English field or PDF label in the review table to teach the mapping automatically.\n"
-            "4. Review PDF values. Existing Excel customer values may belong to an earlier customer and are not compared or used to block extraction.\\n"
+            "4. Review PDF values. Existing Excel customer values may belong to an earlier customer and are not compared or used to block extraction.\n"
             "5. Save approved changes as a NEW workbook. Values go to Data; choose form sheets separately for preview / export. The original is not overwritten.\n\n"
             "Urdu is a fallback for locating labels only; values saved to the workbook must be English. Fields absent from a PDF are left unchanged."
         )
