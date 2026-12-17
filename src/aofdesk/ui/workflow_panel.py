@@ -112,6 +112,10 @@ class WorkflowPanel(QFrame):
         self.progress.setRange(0, 100)
         self.progress.setValue(100)
         self.percent.setText("Complete · review")
+        self.error.setStyleSheet(
+            "color:#835414;background:#fff8e8;border:1px solid #efd8a7;"
+            "border-radius:8px;padding:8px;"
+        )
         self.error.setText("NEXT ACTION\n" + solution)
         self.error.show()
 
@@ -122,5 +126,6 @@ class WorkflowPanel(QFrame):
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
         self.percent.setText("Not complete")
+        self.error.setStyleSheet("")
         self.error.setText("WHAT TO TRY NEXT\n" + solution)
         self.error.show()
