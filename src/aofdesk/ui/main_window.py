@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
-from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_region_data, validate_bundled_ocr_assets
+from aofdesk.services.ocr import ocr_pdf_page_data, ocr_pdf_pages_data, ocr_pdf_region_data, validate_bundled_ocr_assets
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 from aofdesk.services.learning import LabelLearningStore, normalize_label
@@ -655,17 +655,21 @@ class MainWindow(QMainWindow):
             pages = extract_pdf(self.pdf_path)
             ocr_pages = 0
             ocr_errors = []
-            for index, page in enumerate(pages):
-                # Also OCR pages whose native text is absent or has a broken embedded font.
-                if page.is_scanned:
-                    try:
-                        result = ocr_pdf_page_data(self.pdf_path, index)
-                        page.ocr_text = result["text"]
-                        page.ocr_confidence = result["mean_word_confidence"]
-                        page.low_confidence_words = result.get("low_confidence_words", 0)
-                        ocr_pages += 1
-                    except Exception as ocr_error:
-                        ocr_errors.append("Page " + str(index + 1) + ": " + str(ocr_error))
+            # OCR only scanned/garbled pages, with a hard cap of two workers to
+            # improve throughput without allowing unbounded memory or CPU use.
+            pending_ocr = [index for index, page in enumerate(pages) if page.is_scanned]
+            ocr_results, ocr_failures = ocr_pdf_pages_data(
+                self.pdf_path, pending_ocr, max_workers=2
+            )
+            for index in pending_ocr:
+                if index in ocr_results:
+                    result = ocr_results[index]
+                    pages[index].ocr_text = result["text"]
+                    pages[index].ocr_confidence = result["mean_word_confidence"]
+                    pages[index].low_confidence_words = result.get("low_confidence_words", 0)
+                    ocr_pages += 1
+                else:
+                    ocr_errors.append("Page " + str(index + 1) + ": " + ocr_failures.get(index, "OCR failed"))
             self.pages = pages
             active_workbook = self.active_workbook_path()
             if active_workbook:
