@@ -17,6 +17,7 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_urdu_character_map, normalize_urdu_text,
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
+from aofdesk.services.form_field_discovery import find_data_fields_used_by_sheets
 from aofdesk.services.excel_export import export_sheets_to_pdf
 from aofdesk.services.excel_workbook import (save_cell_updates_with_excel, ExcelAutomationUnavailable,
                                                 prepare_working_copy_with_excel,
@@ -123,6 +124,8 @@ class MainWindow(QMainWindow):
         self.pdf_path = None
         self.pages = []
         self.candidates = []
+        self.schema = []
+        self.form_field_discovery = None
         self.learning = LabelLearningStore()
         self.settings = QSettings("AOFDesk", "AOFDesk")
         self.setStyleSheet(STYLE)
@@ -835,6 +838,24 @@ class MainWindow(QMainWindow):
         self.forms_summary = QLabel("No output forms selected yet.")
         self.forms_summary.setObjectName("muted")
         box.addWidget(self.forms_summary)
+        discovery_help = QLabel(
+            "After selecting sheets, choose Find relevant fields. AOF Desk checks formulas for direct "
+            "links to Data cells and shows the exact master fields used by those forms. If the template "
+            "uses named ranges, VBA or fixed values, it safely keeps the complete Data field list."
+        )
+        discovery_help.setWordWrap(True)
+        discovery_help.setObjectName("muted")
+        box.addWidget(discovery_help)
+        self.form_discovery_summary = QLabel("Relevant Data fields have not been scanned yet.")
+        self.form_discovery_summary.setWordWrap(True)
+        self.form_discovery_summary.setObjectName("muted")
+        box.addWidget(self.form_discovery_summary)
+        self.form_discovery_table = QTableWidget(0, 3)
+        self.form_discovery_table.setHorizontalHeaderLabels(["Data field", "Destination", "PDF label hint"])
+        self.form_discovery_table.horizontalHeader().setStretchLastSection(True)
+        self.form_discovery_table.setAlternatingRowColors(True)
+        self.form_discovery_table.setMaximumHeight(220)
+        box.addWidget(self.form_discovery_table)
         self.forms_list = QListWidget()
         self.forms_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.forms_list.itemChanged.connect(self.update_forms_summary)
@@ -844,11 +865,15 @@ class MainWindow(QMainWindow):
         all_btn.clicked.connect(lambda: self.set_form_checks(True))
         none_btn = QPushButton("Select none")
         none_btn.clicked.connect(lambda: self.set_form_checks(False))
+        find_btn = QPushButton("Find relevant fields")
+        find_btn.setObjectName("primaryButton")
+        find_btn.clicked.connect(self.discover_form_fields)
         preview_btn = QPushButton("Preview selected sheets")
         preview_btn.clicked.connect(self.refresh_preview)
         row.addWidget(all_btn)
         row.addWidget(none_btn)
         row.addStretch()
+        row.addWidget(find_btn)
         row.addWidget(preview_btn)
         box.addLayout(row)
         return page
@@ -901,6 +926,60 @@ class MainWindow(QMainWindow):
         for i in range(self.forms_list.count()):
             self.forms_list.item(i).setCheckState(state)
         self.update_forms_summary()
+
+    def discover_form_fields(self):
+        """Inspect selected output sheets and report their direct Data dependencies."""
+        source = self.active_workbook_path()
+        if not source or not source.is_file():
+            QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
+            return
+        names = self.selected_form_names()
+        if not names:
+            QMessageBox.information(self, "Select form sheets", "Tick one or more output sheets first.")
+            return
+        try:
+            schema = getattr(self, "schema", None) or read_data_extraction_schema(
+                source, read_extraction_schema(source)
+            )
+            if not schema:
+                raise ValueError("No required fields were detected on the Data master sheet.")
+            result = find_data_fields_used_by_sheets(source, names, schema)
+            self.form_field_discovery = result
+            shown_fields = result["fields"] if result["has_direct_links"] else schema
+            self.form_discovery_table.setRowCount(len(shown_fields))
+            for row, field in enumerate(shown_fields):
+                destination = str(field.get("target_sheet") or "Data") + "!" + str(field.get("target_cell") or "")
+                values = [field.get("field", ""), destination, field.get("pdf_label", "")]
+                for column, value in enumerate(values):
+                    self.form_discovery_table.setItem(row, column, QTableWidgetItem(str(value)))
+            if result["has_direct_links"]:
+                self.form_discovery_summary.setText(
+                    f"Found {result['matched_fields']} of {result['all_fields']} Data fields directly "
+                    f"referenced by {len(names)} selected sheet(s), across {result['formula_count']} formulas. "
+                    "These are dependency hints; AOF Desk still keeps every Data field available for review "
+                    "so indirect or manually entered fields are not silently missed."
+                )
+                if result["unmatched_data_references"]:
+                    self.form_discovery_summary.setText(
+                        self.form_discovery_summary.text() + "\nUnmapped Data references: "
+                        + ", ".join(result["unmatched_data_references"][:20])
+                    )
+            else:
+                self.form_discovery_summary.setText(
+                    "No direct Data-cell formulas were found. " + result["unresolved_reason"]
+                    + f" Showing all {len(schema)} authoritative Data fields; no fields have been excluded."
+                )
+            self._workflow_complete(
+                "Form field scan complete",
+                f"Inspected {len(names)} selected form sheet(s). {len(shown_fields)} relevant field row(s) are shown."
+            )
+        except Exception as exc:
+            self._workflow_failed(
+                "Find relevant form fields", exc,
+                "Confirm the selected sheets still exist and that the working workbook is accessible. "
+                "If the workbook uses macros or named ranges, continue with the complete Data field list."
+            )
+            QMessageBox.critical(self, "Form field scan error", explain_error(exc, "finding form fields"))
 
     def refresh_preview(self):
         source = self.active_workbook_path()
