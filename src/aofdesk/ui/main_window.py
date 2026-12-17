@@ -138,6 +138,15 @@ class MainWindow(QMainWindow):
         refresh = QPushButton("Re-run extraction")
         refresh.clicked.connect(self.run_extraction)
         buttons.addWidget(refresh)
+        mark_update = QPushButton("Set all to Update")
+        mark_update.clicked.connect(lambda: self.set_all_decisions("Update"))
+        mark_keep = QPushButton("Set all to Keep")
+        mark_keep.clicked.connect(lambda: self.set_all_decisions("Keep"))
+        mark_clear = QPushButton("Set all to Clear")
+        mark_clear.clicked.connect(lambda: self.set_all_decisions("Clear"))
+        buttons.addWidget(mark_update)
+        buttons.addWidget(mark_keep)
+        buttons.addWidget(mark_clear)
         approval_button = QPushButton("Continue to approval")
         approval_button.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
         buttons.addWidget(approval_button)
@@ -204,6 +213,19 @@ class MainWindow(QMainWindow):
         return page
 
 
+
+
+    def set_all_decisions(self, decision):
+        if decision == "Clear":
+            answer = QMessageBox.question(
+                self, "Confirm bulk clear",
+                "Set every extracted field to Clear? This will erase those target cells in the new output workbook.")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        for row in range(self.candidate_table.rowCount()):
+            control = self.candidate_table.cellWidget(row, 7)
+            if control:
+                control.setCurrentText(decision)
 
     def _approval_page(self):
         page = QWidget()
@@ -447,10 +469,12 @@ class MainWindow(QMainWindow):
                 for extracted_page in pages:
                     extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
                 schema = read_extraction_schema(self.workbook_path)
+                self.schema = schema
                 catalog = read_label_catalog(self.workbook_path)
                 self.candidates = extract_from_workbook_schema(
                     pages, schema, catalog, self.learning, self.form_scope_combo.currentText())
             else:
+                self.schema = []
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.form_scope_combo.currentText())
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
@@ -484,10 +508,16 @@ class MainWindow(QMainWindow):
                 self.identity_blocked = True
                 self.identity_reason = "Select the source workbook before applying updates."
                 self.status.setText("PDF extraction complete · review required")
+            missing_fields = [item["field"] for item in getattr(self, "schema", [])
+                              if not any(candidate.get("field") == item["field"]
+                                         for candidate in self.candidates)]
+            missing_note = (" Missing schema fields: " + ", ".join(missing_fields[:12])
+                            + ("…" if len(missing_fields) > 12 else "")
+                            if missing_fields else " All configured fields produced a candidate.")
             self.pdf_summary.setText(
                 f"{len(pages)} pages · {total_words} extracted words · "
                 f"{ocr_pages} pages OCR processed · {len(self.candidates)} field candidates. "
-                "All candidates require human review." + identity_note)
+                "All candidates require human review." + missing_note + identity_note)
         except Exception as exc:
             QMessageBox.critical(self, "Extraction error", str(exc))
 
