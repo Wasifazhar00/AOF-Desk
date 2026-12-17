@@ -63,3 +63,6 @@ UI refresh — 17 December 2026
 - Reorganized extraction review into recovery actions and decision actions, reducing the crowded toolbar.
 - Reworked approval into a clear proposed-changes confirmation screen with explicit Keep/Update/Clear explanations and source-workbook protection reminder.
 - Added dashboard, extraction, and approval UI regression tests.
+
+Syntax/build correction validation — 17 December 2026
+- Re-run the full Windows release workflow against the latest main branch after the UI source correction and regression test commit. Do not publish artifacts unless tests, lint, OCR smoke test and packaging all pass.
