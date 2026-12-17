@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QRect, QPoint
 from PySide6.QtGui import QPixmap, QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QScrollArea,
-    QSpinBox, QVBoxLayout, QWidget,
+    QSpinBox, QVBoxLayout,
 )
 
 
