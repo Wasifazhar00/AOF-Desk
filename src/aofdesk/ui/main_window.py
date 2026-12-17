@@ -89,6 +89,7 @@ QPushButton#quietButton {
 QPushButton#quietButton:hover { background: #e1ebf9; }
 QHeaderView::section { padding: 11px 9px; }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
+"""  # End of application stylesheet
 
 
 
