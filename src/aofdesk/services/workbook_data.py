@@ -116,13 +116,15 @@ def read_master_identity(path: str | Path) -> dict[str, str]:
 
 
 def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] | None = None) -> list[dict]:
-    """Use labels already present on Data as fallback PDF search targets.
+    """Discover adjacent Data-sheet label/value pairs without assuming fixed columns.
 
-    Data is laid out as alternating label/value cells. Existing PDF_Extractor
-    mappings always win; this only adds labels whose destination is not already
-    configured, so it cannot silently redirect an existing field.
+    The workbook may have several side-by-side label/value blocks (for example
+    D/E, G/H and J/K). Identify label columns by repeated adjacent values and
+    label-cell formatting, then preserve each destination independently. This
+    avoids treating customer values as labels and allows repeated labels at
+    different destinations.
     """
-    wb = load_workbook(path, read_only=True, data_only=True)
+    wb = load_workbook(path, read_only=False, data_only=True)
     try:
         if "Data" not in wb.sheetnames:
             return []
@@ -132,25 +134,60 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             for item in (configured_schema or [])
             if item.get("target_cell")
         }
+
+        label_columns = []
+        for col in range(1, ws.max_column):
+            populated = [
+                ws.cell(row, col) for row in range(1, ws.max_row + 1)
+                if isinstance(ws.cell(row, col).value, str)
+                and str(ws.cell(row, col).value).strip()
+            ]
+            if len(populated) < 2:
+                continue
+            paired = sum(
+                1 for cell in populated
+                if ws.cell(cell.row, col + 1).value not in (None, "")
+            )
+            styled = sum(
+                1 for cell in populated
+                if (cell.fill and cell.fill.fill_type == "solid")
+                or (cell.font and cell.font.bold)
+            )
+            pair_ratio = paired / len(populated)
+            style_ratio = styled / len(populated)
+            if paired >= 2 and (pair_ratio >= 0.45 and style_ratio >= 0.5
+                                or pair_ratio >= 0.75):
+                label_columns.append(col)
+
+        section_terms = (
+            "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION",
+            "CHECKLIST", "SECTION", "AOF / KYC",
+        )
         results = []
-        seen_labels = set()
-        for row in ws.iter_rows():
-            for col in range(0, len(row) - 1, 2):
-                label = row[col].value
-                value_cell = row[col + 1]
-                if label is None or not str(label).strip():
+        seen_targets = set(configured)
+        for row in range(1, ws.max_row + 1):
+            for col in label_columns:
+                label_cell = ws.cell(row, col)
+                value_cell = ws.cell(row, col + 1)
+                if not isinstance(label_cell.value, str):
                     continue
-                label_text = str(label).strip()
-                cell_ref = value_cell.coordinate
-                if cell_ref.upper() in configured or label_text.casefold() in seen_labels:
+                label_text = label_cell.value.strip()
+                if not label_text or len(label_text) > 100 or "\\n" in label_text:
                     continue
-                # Only consider plausible field labels, not arbitrary notes.
-                if len(label_text) > 100 or "\n" in label_text:
+                upper = label_text.upper()
+                if any(term in upper for term in section_terms):
                     continue
-                seen_labels.add(label_text.casefold())
+                target = value_cell.coordinate
+                if target.upper() in seen_targets:
+                    continue
+                # Ignore numeric-only strings and obvious values accidentally
+                # placed in a label column; real labels contain alphabetic text.
+                if not any(char.isalpha() for char in label_text):
+                    continue
+                seen_targets.add(target.upper())
                 results.append({
                     "field": label_text,
-                    "target_cell": cell_ref,
+                    "target_cell": target,
                     "pdf_label": label_text,
                     "match_mode": "Exact",
                     "occurrence": 1,
