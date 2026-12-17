@@ -76,11 +76,13 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     # Fast path: one mixed-language pass. Use the heavier fallback matrix only
     # when the first pass is empty or its average word confidence is weak.
     attempts = []
+    engine_errors: list[str] = []
     primary_language = languages or "eng+urd"
     try:
         primary = _run_pass(enhanced, binary, primary_language, 6)
         attempts.append((_ocr_quality(primary, primary_language, 6), primary, primary_language))
-    except pytesseract.TesseractError:
+    except pytesseract.TesseractError as exc:
+        engine_errors.append(str(exc))
         primary = {}
     primary_scores = []
     for raw in primary.get("conf", []):
@@ -98,12 +100,14 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
                 try:
                     data = _run_pass(fallback_image, binary, lang, psm)
                     attempts.append((_ocr_quality(data, lang, psm), data, lang))
-                except pytesseract.TesseractError:
+                except pytesseract.TesseractError as exc:
+                    engine_errors.append(str(exc))
                     continue
     if not attempts:
+        detail = engine_errors[-1][:1200] if engine_errors else "No OCR pass returned a result."
         raise RuntimeError(
-            "Offline Urdu/English OCR could not start. Reinstall AOF Desk to restore "
-            "the bundled Tesseract engine and English/Urdu language files."
+            "Offline Urdu/English OCR could not start. Check the bundled Tesseract "
+            "runtime and language files. Engine diagnostic: " + detail
         )
 
     attempts.sort(key=lambda item: item[0], reverse=True)
