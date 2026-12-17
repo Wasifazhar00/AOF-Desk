@@ -61,3 +61,11 @@ def test_dashboard_has_clear_workflow_and_safe_file_actions(qapp):
     assert "No PDF selected" in window.pdf_label.text()
     window.close()
 
+def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
+    window = MainWindow()
+    assert window.candidate_table.columnCount() == 9
+    assert window.candidate_table.horizontalHeaderItem(0).text() == "English field"
+    assert window.approval_table.columnCount() == 4
+    assert window.approval_table.horizontalHeaderItem(0).text() == "Data field"
+    window.close()
+
