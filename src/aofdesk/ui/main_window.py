@@ -283,6 +283,12 @@ class MainWindow(QMainWindow):
             )
             return
         if current == 1:
+            if not self.candidates:
+                QMessageBox.information(
+                    self, "Extraction needs attention",
+                    "No review fields are available yet. Follow the recovery guidance above, correct the Data field layout or PDF selection, and run extraction again before continuing.",
+                )
+                return
             self.refresh_approval()
         if current == 3:
             # Refresh preview only when the operator actually moves to that step.
