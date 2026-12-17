@@ -119,7 +119,7 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
                                   if re.search(rf"^\s*(?:{pattern})\b", line, re.IGNORECASE)), None)
                     if not match:
                         continue
-                    value = (match.group(1) or "").strip(" :-：")
+                    value = (match.group(2) or "").strip(" :-：")
                     if not value:
                         value = next((candidate for candidate in lines[index + 1:index + 4]
                                       if candidate and not _looks_like_label(candidate, all_patterns)), "")
