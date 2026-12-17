@@ -389,7 +389,7 @@ class MainWindow(QMainWindow):
                 # Also OCR pages whose native text is absent; low-text Urdu pages are flagged.
                 if page.is_scanned:
                     result = ocr_pdf_page_data(self.pdf_path, index)
-                    page.text = result["text"]
+                    page.ocr_text = result["text"]
                     page.word_count = result["word_count"]
                     page.ocr_confidence = result["mean_word_confidence"]
                     page.low_confidence_words = result.get("low_confidence_words", 0)
