@@ -109,3 +109,15 @@ def test_corrected_field_mapping_is_reused_by_target_cell(tmp_path):
         [page], schema, {}, store, "AOF")
     assert result[0]["field"] == "Account Holder Name"
     assert result[0]["value"] == "Alice Example"
+
+
+def test_learning_captures_label_without_customer_value():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(1, "Customer Full Name: Alice Example", False, 5)
+    schema = [{"field": "name", "target_cell": "E7",
+               "pdf_label": "Customer Full Name", "match_mode": "Exact",
+               "occurrence": 1, "value_type": "Text"}]
+    result = extract_from_workbook_schema([page], schema)
+    assert result[0]["source_label"] == "Customer Full Name"
+    assert result[0]["source_line"] == "Customer Full Name: Alice Example"
