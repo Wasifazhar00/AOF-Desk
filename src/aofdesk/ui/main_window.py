@@ -460,15 +460,18 @@ class MainWindow(QMainWindow):
         try:
             pages = extract_pdf(self.pdf_path)
             ocr_pages = 0
+            ocr_errors = []
             for index, page in enumerate(pages):
-                # Also OCR pages whose native text is absent; low-text Urdu pages are flagged.
+                # Also OCR pages whose native text is absent or has a broken embedded font.
                 if page.is_scanned:
-                    result = ocr_pdf_page_data(self.pdf_path, index)
-                    page.ocr_text = result["text"]
-                    page.word_count = result["word_count"]
-                    page.ocr_confidence = result["mean_word_confidence"]
-                    page.low_confidence_words = result.get("low_confidence_words", 0)
-                    ocr_pages += 1
+                    try:
+                        result = ocr_pdf_page_data(self.pdf_path, index)
+                        page.ocr_text = result["text"]
+                        page.ocr_confidence = result["mean_word_confidence"]
+                        page.low_confidence_words = result.get("low_confidence_words", 0)
+                        ocr_pages += 1
+                    except Exception as ocr_error:
+                        ocr_errors.append("Page " + str(index + 1) + ": " + str(ocr_error))
             self.pages = pages
             if self.workbook_path:
                 char_map = read_urdu_character_map(self.workbook_path)
@@ -523,7 +526,8 @@ class MainWindow(QMainWindow):
             self.pdf_summary.setText(
                 f"{len(pages)} pages · {total_words} extracted words · "
                 f"{ocr_pages} pages OCR processed · {len(self.candidates)} field candidates. "
-                "All candidates require human review." + missing_note + identity_note)
+                "All candidates require human review." + missing_note + identity_note
+                + (" OCR warnings: " + "; ".join(ocr_errors) if ocr_errors else ""))
         except Exception as exc:
             QMessageBox.critical(self, "Extraction error", str(exc))
 
