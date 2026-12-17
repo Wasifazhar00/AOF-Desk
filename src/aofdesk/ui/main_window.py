@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox,
-    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox
+    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView
 )
 
 from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
@@ -15,6 +15,10 @@ from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
                                              read_urdu_character_map, normalize_urdu_text, read_master_identity)
 from aofdesk.services.reconcile import compare_identity, candidates_to_identity
+from aofdesk.services.workbook_render import workbook_sheets_html
+from PySide6.QtPrintSupport import QPrinter, QPrintDialog
+from PySide6.QtGui import QTextDocument
+from PySide6.QtCore import Qt
 
 
 STYLE = """
@@ -70,10 +74,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._extract_page())
         self.stack.addWidget(self._placeholder("Approve updates",
             "The final approval stage must map reviewed candidates to exact Data-sheet cells. No workbook writes are enabled until that mapping and identity check are complete."))
-        self.stack.addWidget(self._placeholder("Select forms",
-            "Select one or more original workbook form sheets. Source sheets must remain unchanged."))
-        self.stack.addWidget(self._placeholder("Preview & print",
-            "Selected-sheet rendering, PDF export, and direct printing are still under implementation."))
+        self.stack.addWidget(self._forms_page())
+        self.stack.addWidget(self._preview_page())
         self.stack.addWidget(self._learning_page())
         self.stack.addWidget(self._backup_page())
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
@@ -112,6 +114,10 @@ class MainWindow(QMainWindow):
         self.pdf_summary = QLabel("PDF extraction summary will appear here.")
         self.pdf_summary.setWordWrap(True)
         box.addWidget(self.pdf_summary)
+        box.addWidget(QLabel("Form sheets to export and print"))
+        self.form_list = QListWidget()
+        self.form_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        box.addWidget(self.form_list)
         return page
 
     def _extract_page(self):
@@ -196,6 +202,119 @@ class MainWindow(QMainWindow):
         self.refresh_backups()
         return page
 
+
+    def _forms_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Choose form sheets")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Tick one or more sheets. Helper sheets are hidden from the form list."))
+        self.forms_list = QListWidget()
+        self.forms_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        box.addWidget(self.forms_list, 1)
+        row = QHBoxLayout()
+        all_btn = QPushButton("Select all")
+        all_btn.clicked.connect(lambda: self.set_form_checks(True))
+        none_btn = QPushButton("Select none")
+        none_btn.clicked.connect(lambda: self.set_form_checks(False))
+        preview_btn = QPushButton("Preview selected sheets")
+        preview_btn.clicked.connect(self.refresh_preview)
+        row.addWidget(all_btn)
+        row.addWidget(none_btn)
+        row.addStretch()
+        row.addWidget(preview_btn)
+        box.addLayout(row)
+        return page
+
+    def _preview_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Preview, export and print")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Preview uses workbook cell values and basic formatting. Excel pagination, shapes and VBA-driven layouts may differ."))
+        self.preview = QTextBrowser()
+        box.addWidget(self.preview, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh preview")
+        refresh.clicked.connect(self.refresh_preview)
+        export = QPushButton("Export selected sheets to PDF")
+        export.clicked.connect(self.export_selected_pdf)
+        print_btn = QPushButton("Print selected sheets")
+        print_btn.clicked.connect(self.print_selected_sheets)
+        row.addWidget(refresh)
+        row.addWidget(export)
+        row.addWidget(print_btn)
+        box.addLayout(row)
+        return page
+
+    def selected_form_names(self):
+        return [self.forms_list.item(i).text() for i in range(self.forms_list.count())
+                if self.forms_list.item(i).checkState() == Qt.CheckState.Checked]
+
+    def set_form_checks(self, checked):
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        for i in range(self.forms_list.count()):
+            self.forms_list.item(i).setCheckState(state)
+
+    def refresh_preview(self):
+        if not self.workbook_path:
+            QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
+            return
+        names = self.selected_form_names()
+        if not names:
+            QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
+            return
+        try:
+            self.preview.setHtml(workbook_sheets_html(self.workbook_path, names))
+            self.nav.setCurrentRow(4)
+        except Exception as exc:
+            QMessageBox.critical(self, "Preview error", str(exc))
+
+    def export_selected_pdf(self):
+        if not self.workbook_path:
+            QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
+            return
+        names = self.selected_form_names()
+        if not names:
+            QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
+            return
+        default = self.workbook_path.with_name(self.workbook_path.stem + "_selected_forms.pdf")
+        path, _ = QFileDialog.getSaveFileName(self, "Export selected forms", str(default), "PDF files (*.pdf)")
+        if not path:
+            return
+        try:
+            document = QTextDocument()
+            document.setHtml(workbook_sheets_html(self.workbook_path, names))
+            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+            printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+            printer.setOutputFileName(path)
+            document.print_(printer)
+            self.status.setText("Selected sheets exported to PDF")
+            QMessageBox.information(self, "PDF exported", "Saved " + str(len(names)) + " sheet(s) to:\n" + path)
+        except Exception as exc:
+            QMessageBox.critical(self, "PDF export error", str(exc))
+
+    def print_selected_sheets(self):
+        if not self.workbook_path:
+            QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
+            return
+        names = self.selected_form_names()
+        if not names:
+            QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
+            return
+        try:
+            document = QTextDocument()
+            document.setHtml(workbook_sheets_html(self.workbook_path, names))
+            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+            dialog = QPrintDialog(printer, self)
+            if dialog.exec() == QPrintDialog.DialogCode.Accepted:
+                document.print_(printer)
+                self.status.setText("Print job sent")
+        except Exception as exc:
+            QMessageBox.critical(self, "Print error", str(exc))
+
     def _placeholder(self, heading, detail):
         page = QWidget()
         box = QVBoxLayout(page)
@@ -218,6 +337,15 @@ class MainWindow(QMainWindow):
             self.workbook_path = Path(path)
             self.xlsx_label.setText(self.workbook_path.name)
             self.summary.setRowCount(len(info["sheets"]))
+            self.forms_list.clear()
+            helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup"}
+            from PySide6.QtWidgets import QListWidgetItem
+            for sheet in info["sheets"]:
+                if sheet["name"] not in helper_sheets:
+                    item = QListWidgetItem(sheet["name"])
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                    item.setCheckState(Qt.CheckState.Checked)
+                    self.forms_list.addItem(item)
             for row, sheet in enumerate(info["sheets"]):
                 for col, value in enumerate([sheet["name"], sheet["rows"],
                                              sheet["columns"], sheet["merged_ranges"]]):
@@ -321,8 +449,10 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Missing target",
                                     f"No Data-sheet target cell is defined for {candidate['field']}.")
                 return
+            value_item = self.candidate_table.item(row, 1)
+            corrected_value = value_item.text() if value_item else candidate.get("value")
             updates.append({"sheet": "Data", "cell": target_cell,
-                            "decision": decision, "value": (self.candidate_table.item(row, 1).text()\n                                                               if self.candidate_table.item(row, 1) else candidate.get("value"))})
+                            "decision": decision, "value": corrected_value})
         if not updates:
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
