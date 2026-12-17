@@ -25,3 +25,20 @@ def compare_identity(master: dict, incoming: dict) -> dict:
         "At least one identifier matched. Review missing identifiers and every field before update.")
     return {"blocked": blocked, "conflicts": conflicts, "matches": matches,
             "missing": missing, "name_similarity": similarity, "reason": reason}
+
+
+def candidates_to_identity(candidates: list[dict]) -> dict:
+    """Extract only strong identity fields from candidate rows for conflict checking."""
+    identity = {}
+    mapping = {
+        "account_number": ("Account Number", "Account Number (AOF)"),
+        "cif": ("CIF Number", "CIF No", "CIF"),
+        "cnic": ("CNIC Number", "Identity No", "CNIC"),
+        "name": ("Account Holder Name (CNIC)", "Title (Account Title)", "Name as per CNIC"),
+    }
+    for key, names in mapping.items():
+        match = next((item for item in candidates
+                      if item.get("field") in names and item.get("value")), None)
+        if match:
+            identity[key] = match["value"]
+    return identity
