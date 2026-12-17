@@ -558,6 +558,11 @@ class MainWindow(QMainWindow):
             decision = control.currentText().casefold() if control else "keep"
             if decision == "keep":
                 continue
+            if decision == "update" and candidate.get("ambiguous"):
+                QMessageBox.warning(
+                    self, "Ambiguous label mapping",
+                    f"{candidate['field']} shares a PDF label with another field. Keep it for now, then teach a form-specific label or target mapping before updating.")
+                return
             target_cell = candidate.get("target_cell")
             if not target_cell:
                 QMessageBox.warning(self, "Missing target",
@@ -665,7 +670,12 @@ class MainWindow(QMainWindow):
             return
         folder = self.workbook_path.parent / "AOF-Desk Backups"
         self.backup_list.clear()
-        self.backup_list.addItems([str(path) for path in list_backups(folder)])
+        allowed_stems = {self.workbook_path.stem}
+        if self.output_workbook_path:
+            allowed_stems.add(self.output_workbook_path.stem)
+        backups = [path for path in list_backups(folder)
+                   if any(path.name.startswith(stem + "_") for stem in allowed_stems)]
+        self.backup_list.addItems([str(path) for path in backups])
 
     def restore_selected_backup(self):
         if not self.workbook_path:
