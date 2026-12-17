@@ -30,3 +30,11 @@ Regression coverage:
 
 Build source-of-truth correction:
 - PDF values are authoritative; no customer identity comparison with existing workbook values is performed. Review decisions still control which extracted values are written to the new workbook.
+
+
+Final validation batch — 17 December 2026
+- Offline OCR page/region caching with file-change invalidation.
+- Pinned English/Urdu tessdata models and build-time language verification.
+- Startup OCR asset checks and actionable stable error guidance.
+- Safer target-specific learning, missing-field PDF selection, and complete operator guide.
+- Portable package size report and optional Qt/ML dependency exclusions.
