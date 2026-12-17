@@ -257,7 +257,7 @@ class MainWindow(QMainWindow):
         self.previous_step_button.setEnabled(position > 0)
         has_next = position < len(visible_rows) - 1
         self.next_step_button.setEnabled(has_next)
-        self.next_step_button.setText("Continue →" if has_next else "Workflow complete")
+        self.next_step_button.setText("Continue →" if has_next else "End of steps")
 
     def go_to_previous_step(self):
         visible_rows = [row for row in range(self.nav.count())
