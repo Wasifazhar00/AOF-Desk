@@ -15,3 +15,5 @@ Operational requirements:
 - All extracted values still require human review.
 
 Final code review: Data-sheet multi-block label detection, repeated-label target handling, Urdu-only output blocking, and label-only local learning corrections included.
+
+Final review completion: form-specific learning overrides global rules; Data-sheet fallback discovers adjacent label/value blocks across multiple columns and keeps repeated labels distinct.
