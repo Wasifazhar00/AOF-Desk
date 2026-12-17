@@ -192,6 +192,39 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         )
         prepared.append((item, aliases, matching_rules))
 
+    # Repeated Data labels are assigned to successive PDF appearances only
+    # when the PDF actually contains enough appearances. If a label occurs
+    # once but feeds two Data fields, both remain reviewable against that one
+    # source value rather than inventing a missing second occurrence.
+    repeated_groups = {}
+    for prepared_item in prepared:
+        item = prepared_item[0]
+        key = re.sub(r"[^a-z0-9]", "", str(item.get("pdf_label", "")).casefold())
+        if key and key != "branch":
+            repeated_groups.setdefault(key, []).append(prepared_item)
+    for group in repeated_groups.values():
+        if len(group) < 2:
+            continue
+        sample_item = group[0][0]
+        label = str(sample_item.get("pdf_label", ""))
+        mode = str(sample_item.get("match_mode", "Exact")).casefold()
+        occurrences_found = 0
+        for page in pages:
+            sources = list(_page_sources(page))
+            native = next((source for source in sources if source[1] == "Native PDF text"),
+                          sources[0] if sources else None)
+            if not native:
+                continue
+            lines = [re.sub(r"\\s+", " ", line).strip() for line in native[0].splitlines()]
+            occurrences_found += sum(
+                1 for line in lines
+                if _find_label(line, label, mode, known_field_labels)
+            )
+        if occurrences_found >= len(group):
+            for index, (item, _, _) in enumerate(group, start=1):
+                if int(item.get("occurrence") or 1) <= 1:
+                    item["occurrence"] = index
+
     results = []
     for item, aliases, matching_rules in prepared:
         mode = item.get("match_mode", "Exact").casefold()
@@ -278,8 +311,10 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     field_key not in ("branchname", "branchcode")
                     and sum(
                         1 for other, other_aliases, _ in prepared
-                        if set(a.casefold() for a in aliases) &
-                           set(a.casefold() for a in other_aliases)
+                        if (set(a.casefold() for a in aliases) &
+                            set(a.casefold() for a in other_aliases)
+                            and int(other.get("occurrence") or 1) ==
+                                int(item.get("occurrence") or 1))
                     ) > 1
                 ),
                 "value_type": item.get("value_type", "Text"),
