@@ -924,11 +924,13 @@ class MainWindow(QMainWindow):
             self.load_workbook_path(path)
 
     def load_workbook_path(self, path):
+        self._workflow_start("Preparing workbook", "Creating a safety backup and an isolated working copy. This may take a moment.")
         try:
             source_path = Path(path)
             # Create and use a separate working copy immediately. The selected
             # source workbook is never opened for writing.
             backup = backup_file(source_path)
+            self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 35)
             try:
                 working_copy = prepare_working_copy_with_excel(source_path)
                 self.native_excel_mode = True
@@ -948,6 +950,7 @@ class MainWindow(QMainWindow):
                     return False
                 working_copy = prepare_working_copy(source_path)
                 self.native_excel_mode = False
+            self._workflow_progress("Preparing workbook", "Working copy ready. Inspecting sheets and field layout.", 75)
             info = inspect_workbook(working_copy)
             self.workbook_path = source_path
             self.output_workbook_path = working_copy
@@ -971,6 +974,7 @@ class MainWindow(QMainWindow):
                     self.summary.setItem(row, col, QTableWidgetItem(str(value)))
             self.update_forms_summary()
             self.status.setText("Source workbook protected · isolated working copy created")
+            self._workflow_complete("Workbook ready", "Workbook inspected. Your source is protected and the working copy is ready. Next, choose the completed PDF.")
             QMessageBox.information(self, "Safe working copy ready",
                 f"Original workbook (read-only):\n{source_path}\n\n"
                 f"Working copy used by AOF Desk:\n{working_copy}\n\n"
@@ -979,6 +983,7 @@ class MainWindow(QMainWindow):
             self.refresh_backups()
             return True
         except Exception as exc:
+            self._workflow_failed("Workbook setup", exc, "Close the workbook in Excel, check that the file is not read-only or locked, confirm you have write access to its folder, then select it again.")
             QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
             return False
 
@@ -1024,8 +1029,10 @@ class MainWindow(QMainWindow):
         if not self.pdf_path:
             QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
             return
+        self._workflow_start("PDF extraction", "Reading PDF text and checking pages that need local English/Urdu OCR.")
         try:
             pages = extract_pdf(self.pdf_path)
+            self._workflow_progress("PDF extraction", "PDF opened. Checking scanned pages and OCR requirements.", 20)
             ocr_pages = 0
             ocr_errors = []
             # OCR only scanned/garbled pages, with a hard cap of two workers to
@@ -1034,6 +1041,7 @@ class MainWindow(QMainWindow):
             ocr_results, ocr_failures = ocr_pdf_pages_data(
                 self.pdf_path, pending_ocr, max_workers=2
             )
+            self._workflow_progress("PDF extraction", f"Processing {len(pending_ocr)} scanned page(s) with bundled offline OCR.", 40)
             for index in pending_ocr:
                 if index in ocr_results:
                     result = ocr_results[index]
@@ -1044,6 +1052,7 @@ class MainWindow(QMainWindow):
                 else:
                     ocr_errors.append("Page " + str(index + 1) + ": " + ocr_failures.get(index, "OCR failed"))
             self.pages = pages
+            self._workflow_progress("PDF extraction", "PDF text and OCR are ready. Matching against the Data master fields.", 65)
             active_workbook = self.active_workbook_path()
             if active_workbook:
                 scopes = [self.form_scope_combo.itemText(i)
@@ -1128,6 +1137,7 @@ class MainWindow(QMainWindow):
             active_copy = self.active_workbook_path()
             if active_copy and active_copy.is_file():
                 self.write_candidates_to_workbook(active_copy)
+            self._workflow_progress("PDF extraction", "Field matching finished. Preparing the review table.", 88)
             self._loading_candidates = True
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
@@ -1173,7 +1183,9 @@ class MainWindow(QMainWindow):
                     "You can still use How to use for a step-by-step guide.")
                 self.status.setText("No fields detected · source files unchanged")
             self.pdf_summary.setText(summary_text)
+            self._workflow_complete("Extraction ready", f"Processed {len(pages)} page(s). Review every value and correct uncertain fields before approval.")
         except Exception as exc:
+            self._workflow_failed("PDF extraction", exc, "Confirm the PDF opens normally, select the matching Excel workbook first, keep the bundled OCR folder beside the app, and retry. If only one page fails, use the manual PDF-area reader for that field.")
             QMessageBox.critical(self, "Extraction error", explain_error(exc, "PDF extraction"))
 
 
@@ -1231,6 +1243,7 @@ class MainWindow(QMainWindow):
             "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
+        self._workflow_start("Saving approved changes", "Validating the output path and writing only the approved Update/Clear decisions to a new workbook.")
         try:
             selected_output = Path(path).resolve()
             protected_paths = {source.resolve()}
@@ -1240,6 +1253,7 @@ class MainWindow(QMainWindow):
                 raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
             if selected_output.suffix.casefold() != suffix:
                 raise ValueError("Keep the same workbook file type as the source (" + suffix + ").")
+            self._workflow_progress("Saving approved changes", f"Applying {len(updates)} approved change(s) to a separate output file.", 55)
             native_excel_save = self.native_excel_mode
             if native_excel_save:
                 try:
@@ -1262,6 +1276,7 @@ class MainWindow(QMainWindow):
             else:
                 backup = save_cell_updates(source, path, updates)
             self.output_workbook_path = Path(path)
+            self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
             save_note = (
                 "Microsoft Excel edited the copied workbook directly; original workbook objects and VBA were preserved."
@@ -1273,6 +1288,7 @@ class MainWindow(QMainWindow):
                 f"New workbook:\n{path}\n\nSource backup:\n{backup}\n\n{save_note}"
             )
         except Exception as exc:
+            self._workflow_failed("Save workbook", exc, "Choose a new filename in a folder where you have write permission. Close the destination workbook if it is open in Excel, and keep the original file extension.")
             QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
 
 
