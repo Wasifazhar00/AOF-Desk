@@ -31,10 +31,11 @@ def candidates_to_identity(candidates: list[dict]) -> dict:
     """Extract only strong identity fields from candidate rows for conflict checking."""
     identity = {}
     mapping = {
-        "account_number": ("Account Number", "Account Number (AOF)"),
-        "cif": ("CIF Number", "CIF No", "CIF"),
-        "cnic": ("CNIC Number", "Identity No", "CNIC"),
-        "name": ("Account Holder Name (CNIC)", "Title (Account Title)", "Name as per CNIC"),
+        "account_number": ("Account Number", "Account Number (AOF)", "Account No", "A/C Number"),
+        "cif": ("CIF Number", "CIF No", "CIF", "Customer ID"),
+        "cnic": ("CNIC Number", "Identity No", "CNIC", "National Identity Number"),
+        "name": ("Account Holder Name (CNIC)", "Account Holder Name", "Title (Account Title)",
+                 "Account Title", "Customer Name", "Name as per CNIC"),
     }
     for key, names in mapping.items():
         match = next((item for item in candidates
