@@ -70,6 +70,7 @@ class WorkflowPanel(QFrame):
 
     def show_step(self, title, instruction):
         self.title.setText("WORKFLOW · " + title.upper())
+        self.title.setStyleSheet("")
         self.detail.setText(instruction)
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
@@ -79,6 +80,7 @@ class WorkflowPanel(QFrame):
     def set_busy(self, title, detail):
         """Use an indeterminate bar when the underlying operation has no measurable units."""
         self.title.setText("WORKING · " + title.upper())
+        self.title.setStyleSheet("")
         self.detail.setText(detail)
         self.progress.setRange(0, 0)
         self.percent.setText("Working…")
@@ -94,14 +96,27 @@ class WorkflowPanel(QFrame):
 
     def complete(self, title, detail):
         self.title.setText("COMPLETE · " + title.upper())
+        self.title.setStyleSheet("")
         self.detail.setText(detail)
         self.progress.setRange(0, 100)
         self.progress.setValue(100)
         self.percent.setText("100%")
         self.error.hide()
 
+    def attention(self, title, detail, solution):
+        """Show a completed operation that still needs operator review."""
+        self.title.setText("REVIEW NEEDED · " + title.upper())
+        self.title.setStyleSheet("color:#92520b;")
+        self.detail.setText(detail)
+        self.progress.setRange(0, 100)
+        self.progress.setValue(100)
+        self.percent.setText("Complete · review")
+        self.error.setText("NEXT ACTION\n" + solution)
+        self.error.show()
+
     def failed(self, title, detail, solution):
         self.title.setText("NEEDS ATTENTION · " + title.upper())
+        self.title.setStyleSheet("color:#9b3030;")
         self.detail.setText(detail)
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
