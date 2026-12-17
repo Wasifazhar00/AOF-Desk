@@ -10,7 +10,7 @@ on:
       - "release/FINAL_VERSION.txt"
 
 concurrency:
-  group: aof-desk-windows-build-${{ github.ref }}
+  group: aof-desk-windows-build-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
