@@ -97,6 +97,13 @@ def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
 
 
 def _find_label(line: str, alias: str, mode: str, known_aliases: list[str] | None = None):
+    # "Branch" is also part of unrelated labels such as Branch Manager and
+    # FOR BRANCH USE. Only the standalone printed Branch: value is a target.
+    if alias.strip().casefold() == "branch" and re.search(
+        r"\\bbranch\\s+(?:manager|name|code|office|use|officials?)\\b",
+        line, re.IGNORECASE,
+    ):
+        return None
     escaped = re.escape(alias)
     if mode == "starts":
         return re.search(rf"^\s*{escaped}\b\s*[:：-]?", line, re.IGNORECASE)
