@@ -40,3 +40,48 @@ def test_pages_with_mixed_english_and_broken_urdu_font_are_marked_for_ocr(monkey
     assert len(pages) == 1
     assert pages[0].is_scanned is True
     assert "Account Number" in pages[0].text
+
+
+def test_full_page_ocr_is_cached_for_unchanged_pdf_and_invalidated_on_change(tmp_path, monkeypatch):
+    from aofdesk.services import ocr
+
+    pdf = tmp_path / "sample.pdf"
+    pdf.write_bytes(b"first")
+    calls = []
+
+    def fake_ocr(path, page_index, languages="eng+urd"):
+        calls.append((str(path), page_index, languages))
+        return {"text": "Account Number: 123", "mean_word_confidence": 90.0}
+
+    monkeypatch.setattr(ocr, "_ocr_pdf_page_data_uncached", fake_ocr)
+    ocr._cached_page_ocr.cache_clear()
+    first = ocr.ocr_pdf_page_data(pdf, 0)
+    second = ocr.ocr_pdf_page_data(pdf, 0)
+    assert first == second
+    assert len(calls) == 1
+
+    pdf.write_bytes(b"second content changed")
+    pdf.touch()
+    ocr.ocr_pdf_page_data(pdf, 0)
+    assert len(calls) == 2
+
+
+def test_region_ocr_cache_uses_selection_and_pdf_version(tmp_path, monkeypatch):
+    from aofdesk.services import ocr
+
+    pdf = tmp_path / "sample.pdf"
+    pdf.write_bytes(b"first")
+    calls = []
+
+    def fake_ocr(path, page_index, rect, languages="eng+urd"):
+        calls.append((page_index, rect))
+        return {"text": "Verified value", "page_index": page_index,
+                "normalized_rect": list(rect)}
+
+    monkeypatch.setattr(ocr, "_ocr_pdf_region_data_uncached", fake_ocr)
+    ocr._cached_region_ocr.cache_clear()
+    rect = (0.1, 0.2, 0.6, 0.3)
+    assert ocr.ocr_pdf_region_data(pdf, 0, rect) == ocr.ocr_pdf_region_data(pdf, 0, rect)
+    assert len(calls) == 1
+    ocr.ocr_pdf_region_data(pdf, 0, (0.1, 0.2, 0.7, 0.3))
+    assert len(calls) == 2
