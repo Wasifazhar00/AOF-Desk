@@ -184,4 +184,5 @@ def ocr_pdf_region_data(path: str | Path, page_index: int,
         "low_confidence_words": sum(1 for score in scores if score < 55),
         "page_index": page_index,
         "normalized_rect": [x0, y0, x1, y1],
+        "page_size": [round(bounds.width, 2), round(bounds.height, 2)],
     }
