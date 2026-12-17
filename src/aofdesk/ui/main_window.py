@@ -647,6 +647,17 @@ class MainWindow(QMainWindow):
         if not names:
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
+        answer = QMessageBox.question(
+            self, "Approximate print preview",
+            "This direct print option reconstructs the selected sheets and may not preserve "
+            "Excel's exact page layout. For the closest match, cancel and use "
+            "'Export selected sheets to PDF' with Microsoft Excel's native print engine, "
+            "then print that PDF.\\n\\nContinue with approximate printing?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         try:
             document = QTextDocument()
             document.setHtml(workbook_sheets_html(source, names))
@@ -654,7 +665,7 @@ class MainWindow(QMainWindow):
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
                 document.print(printer)
-                self.status.setText("Print job sent")
+                self.status.setText("Approximate print job sent")
         except Exception as exc:
             QMessageBox.critical(self, "Print error", explain_error(exc, "printing"))
 
