@@ -94,19 +94,19 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         mode = item.get("match_mode", "Exact").casefold()
         occurrences = []
         for page in pages:
-            lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+            lines = [re.sub(r"\s+", " ", line).strip() for line in page.text.splitlines()]
             for index, line in enumerate(lines):
                 for alias in aliases:
                     escaped = re.escape(alias)
                     if mode == "contains":
                         matched = re.search(escaped, line, re.IGNORECASE)
                     elif mode == "starts":
-                        matched = re.search(rf"^\\s*{escaped}\\b", line, re.IGNORECASE)
+                        matched = re.search(rf"^\s*{escaped}\\b", line, re.IGNORECASE)
                     else:
-                        matched = re.search(rf"^\\s*{escaped}\\s*[:：\\-]?", line, re.IGNORECASE)
+                        matched = re.search(rf"^\s*{escaped}\s*[:：\\-]?", line, re.IGNORECASE)
                     if not matched:
                         continue
-                    tail = line[matched.end():].strip(" :：-\\t")
+                    tail = line[matched.end():].strip(" :：-\t")
                     value = tail or next((candidate for candidate in lines[index + 1:index + 4]
                                           if candidate and not _looks_like_label(candidate,
                                               [re.escape(x) for x in all_labels])), "")
