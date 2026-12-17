@@ -17,6 +17,7 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_urdu_character_map, normalize_urdu_text,
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
+from aofdesk.services.excel_export import export_sheets_to_pdf
 from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
@@ -549,14 +550,41 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
+            try:
+                export_sheets_to_pdf(source, names, path)
+                self.status.setText("Selected sheets exported using Microsoft Excel print engine")
+                QMessageBox.information(
+                    self, "PDF exported",
+                    "Saved " + str(len(names)) + " sheet(s) using Microsoft Excel's native print engine:\n"
+                    + path + "\n\nOriginal worksheet print areas, page setup and pagination were used."
+                )
+                return
+            except Exception as native_error:
+                answer = QMessageBox.question(
+                    self, "Native Excel export unavailable",
+                    "AOF Desk could not use Microsoft Excel's native PDF export.\n\n"
+                    + str(native_error) + "\n\n"
+                    "Do you want to create an APPROXIMATE PDF instead? It may not preserve "
+                    "complex objects, exact pagination or pixel-perfect layout.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self.status.setText("PDF export cancelled · reviewed Excel workbook remains safe")
+                    return
             document = QTextDocument()
             document.setHtml(workbook_sheets_html(source, names))
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
             printer.setOutputFileName(path)
             document.print(printer)
-            self.status.setText("Selected sheets exported to PDF")
-            QMessageBox.information(self, "PDF exported", "Saved " + str(len(names)) + " sheet(s) to:\n" + path)
+            self.status.setText("Approximate PDF export completed")
+            QMessageBox.warning(
+                self, "Approximate PDF exported",
+                "Saved an approximate PDF for " + str(len(names)) + " sheet(s):\n" + path
+                + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
+                "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
+            )
         except Exception as exc:
             QMessageBox.critical(self, "PDF export error", explain_error(exc, "PDF export"))
 
