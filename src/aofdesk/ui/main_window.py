@@ -1031,6 +1031,10 @@ def _select_pdf_region(window):
         candidate["confidence"] = result.get("mean_word_confidence")
         candidate["not_found"] = False
         candidate["suspicious_value"] = is_suspicious_value(value)
+        # The operator selected this exact region for this exact Data target;
+        # this explicit action resolves an otherwise ambiguous repeated label.
+        candidate["ambiguous"] = False
+        candidate["mapping_resolution"] = "Operator-selected PDF region"
         selection["page_size"] = result.get("page_size", [])
         candidate["region_anchor"] = selection
         window.candidate_table.item(row, 1).setText(value)
