@@ -46,3 +46,5 @@ Windows validation rerun: Tesseract language-list parsing now accepts both singl
 OCR smoke-test diagnostic improvement: when bundled OCR fails all passes, retain the final Tesseract engine error so the next Windows validation identifies the exact missing runtime/model condition instead of masking it.
 
 Release validation batch: Windows-safe Tesseract tessdata configuration; bilingual OCR smoke test; repeated PDF label ambiguity protection; explicit region resolution; native Microsoft Excel PDF export with clearly labelled approximate fallback; regression tests and release documentation.
+
+Validation retry: corrected regression fixtures for explicit occurrence mappings and literal PDF line breaks; Excel export validation assertion corrected.
