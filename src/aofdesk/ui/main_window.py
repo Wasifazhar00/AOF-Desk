@@ -845,8 +845,12 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            if Path(path).resolve() == source.resolve():
-                raise ValueError("Choose a different output filename; the source workbook is read-only.")
+            selected_output = Path(path).resolve()
+            protected_paths = {source.resolve()}
+            if self.workbook_path:
+                protected_paths.add(self.workbook_path.resolve())
+            if selected_output in protected_paths:
+                raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
             backup = save_cell_updates(source, path, updates)
             self.output_workbook_path = Path(path)
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
