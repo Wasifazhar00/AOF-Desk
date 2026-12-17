@@ -56,3 +56,10 @@ Final source validation: include UI message formatting correction and verified A
 Workbook fidelity batch: when Microsoft Excel is installed, approved Data-cell changes are applied to an isolated temporary workbook through Excel COM, recalculated and atomically saved to the requested output path to preserve native drawings, shapes, VBA and print settings. Compatibility saving is offered only with an explicit warning. Added native-save regression tests and GUI smoke tests for Beginner/Advanced navigation, Help Centre search and Guided Tour.
 
 Final workbook-fidelity validation batch: use Microsoft Excel COM for initial working-copy creation, AOF_Extraction updates, approved Data-cell writes and native PDF export. This avoids openpyxl round-tripping the supplied form workbook when Excel is installed. If Excel is unavailable, compatibility mode requires explicit consent and warns about unsupported shapes/drawings. Added fake-COM regression tests for source preservation, workbook preparation and correction-sheet retention.
+
+UI refresh — 17 December 2026
+- Rebuilt the start page as a clear three-step operator dashboard with separate Excel/PDF selection, sample practice, and source-file safety messaging.
+- Modernized the visual theme with consistent cards, hierarchy, spacing, accessible action emphasis, and clearer status presentation.
+- Reorganized extraction review into recovery actions and decision actions, reducing the crowded toolbar.
+- Reworked approval into a clear proposed-changes confirmation screen with explicit Keep/Update/Clear explanations and source-workbook protection reminder.
+- Added dashboard, extraction, and approval UI regression tests.
