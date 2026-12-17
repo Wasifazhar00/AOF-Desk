@@ -1,5 +1,7 @@
 """Safe workbook inspection, backups, and explicit selective updates."""
 from pathlib import Path
+from datetime import datetime
+import shutil
 from openpyxl import load_workbook
 from .backup import backup_file
 
@@ -56,3 +58,40 @@ def save_cell_updates(source: str | Path, destination: str | Path,
     finally:
         wb.close()
     return backup
+
+
+def prepare_working_copy(source: str | Path, working_dir: str | Path | None = None) -> Path:
+    """Create an isolated workbook copy and add AOF Desk's private review sheet.
+
+    The selected source workbook is only read and copied; it is never opened for
+    writing. Existing sheets, formulas, VBA, print settings, and page layouts
+    are retained in the copy.
+    """
+    source = Path(source).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    if source.suffix.lower() not in {".xlsx", ".xlsm"}:
+        raise ValueError("Choose an Excel .xlsx or .xlsm workbook.")
+    folder = Path(working_dir).expanduser().resolve() if working_dir else source.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    destination = folder / f"{source.stem}_AOF-Desk_Working_{stamp}{source.suffix}"
+    shutil.copy2(source, destination)
+
+    wb = load_workbook(destination, keep_vba=source.suffix.lower() == ".xlsm")
+    try:
+        if "AOF_Extraction" not in wb.sheetnames:
+            ws = wb.create_sheet("AOF_Extraction")
+            ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"])
+            ws.freeze_panes = "A2"
+            ws.auto_filter.ref = "A1:J1"
+            for column, width in {"A": 28, "B": 20, "C": 18, "D": 28, "E": 36, "F": 12, "G": 20, "H": 14, "I": 18, "J": 36}.items():
+                ws.column_dimensions[column].width = width
+        if getattr(wb, "calculation", None) is not None:
+            wb.calculation.calcMode = "auto"
+            wb.calculation.fullCalcOnLoad = True
+            wb.calculation.forceFullCalc = True
+        wb.save(destination)
+    finally:
+        wb.close()
+    return destination
