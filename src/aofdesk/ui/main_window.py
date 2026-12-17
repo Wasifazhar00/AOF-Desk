@@ -1045,7 +1045,7 @@ def _select_pdf_region(window):
             f"Recognized value for {candidate['field']}:\n{value}\n\nReview and approve it before writing to the Data sheet.")
     except Exception as exc:
         QMessageBox.critical(window, "PDF selection OCR failed",
-            f"Could not read the selected PDF area.\n\nReason: {exc}\n\nTry another page or a larger, clearer selection. The source workbook remains unchanged.")
+            explain_error(exc, "manual PDF region OCR"))
 
 
 def _load_sheet_corrections(window):
@@ -1077,7 +1077,7 @@ def _load_sheet_corrections(window):
         window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
     except Exception as exc:
         QMessageBox.critical(window, "Could not read corrections",
-            f"AOF_Extraction could not be read. Close it in Excel, save your changes, and try again.\n\n{exc}")
+            explain_error(exc, "loading verified extraction-sheet corrections"))
 
 
 def _approve_selected_learning(window):
