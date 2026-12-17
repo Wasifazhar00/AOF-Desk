@@ -116,30 +116,34 @@ def read_master_identity(path: str | Path) -> dict[str, str]:
 
 
 def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] | None = None) -> list[dict]:
-    """Discover adjacent Data-sheet label/value pairs without assuming fixed columns.
+    """Build the extraction target list from Data; PDF_Extractor supplies PDF-label hints only.
 
-    The workbook may have several side-by-side label/value blocks (for example
-    D/E, G/H and J/K). Identify label columns by repeated adjacent values and
-    label-cell formatting, then preserve each destination independently. This
-    avoids treating customer values as labels and allows repeated labels at
-    different destinations.
+    Every labelled Data cell is included, even when its value cell is blank.
+    Configured rows are joined by target cell, never used as the field list.
     """
-    wb = load_workbook(path, read_only=False, data_only=True)
+    wb = load_workbook(path, read_only=False, data_only=False)
     try:
         if "Data" not in wb.sheetnames:
             return []
         ws = wb["Data"]
-        configured = {
-            str(item.get("target_cell", "")).strip().upper()
-            for item in (configured_schema or [])
-            if item.get("target_cell")
+        configured_by_target = {
+            str(item.get("target_cell", "")).strip().upper(): item
+            for item in (configured_schema or []) if item.get("target_cell")
+        }
+        section_terms = (
+            "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION", "CHECKLIST",
+            "SECTION", "AOF / KYC", "ANEXURE", "ASSAN ACCOUNT", "ASAAN ACCOUNT",
+            "REMITTANCE ANEXURE", "E REMITTNACE",
+        )
+        single_word_labels = {
+            "cnic", "iban", "cif", "dob", "city", "country", "branch", "title",
+            "gender", "mobile", "relation", "name", "address", "relationship",
+            "date", "email", "profession",
         }
 
-        single_word_labels = {
-            "cnic", "iban", "cif", "dob", "city", "country",
-            "branch", "title", "gender", "mobile", "relation",
-        }
-        possible_label_columns = set()
+        # Identify the left-hand columns of adjacent label/value blocks. Styled
+        # label cells count even when the corresponding value cell is empty.
+        candidate_columns: set[int] = set()
         for col in range(1, ws.max_column):
             populated = [
                 ws.cell(row, col) for row in range(1, ws.max_row + 1)
@@ -148,109 +152,64 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             ]
             if not populated:
                 continue
-            paired = sum(
-                1 for cell in populated
-                if ws.cell(cell.row, col + 1).value not in (None, "")
-            )
-            styled = sum(
-                1 for cell in populated
-                if (cell.fill and cell.fill.fill_type == "solid")
-                or (cell.font and cell.font.bold)
-            )
-            different_style = sum(
-                1 for cell in populated
-                if ws.cell(cell.row, col + 1).style_id != cell.style_id
-            )
-            pair_ratio = paired / len(populated)
+            styled = sum(1 for cell in populated
+                         if cell.fill and cell.fill.fill_type == "solid")
+            paired = sum(1 for cell in populated
+                         if ws.cell(cell.row, col + 1).value not in (None, "")
+                         or ws.cell(cell.row, col + 1).has_style)
+            different_style = sum(1 for cell in populated
+                                  if ws.cell(cell.row, col + 1).style_id != cell.style_id)
             style_ratio = styled / len(populated)
-            different_style_ratio = different_style / len(populated)
+            pair_ratio = paired / len(populated)
+            different_ratio = different_style / len(populated)
             label_like = sum(
                 1 for cell in populated
                 if len(str(cell.value).strip().split()) >= 2
                 or str(cell.value).strip().casefold() in single_word_labels
-                or (cell.fill and cell.fill.fill_type == "solid")
-                or (cell.font and cell.font.bold)
             )
-            repeated_block = (
-                len(populated) >= 2 and paired >= 2
-                and ((pair_ratio >= 0.45 and style_ratio >= 0.5)
-                     or pair_ratio >= 0.75)
-            )
-            styled_empty_block = (
-                len(populated) >= 2 and styled >= 2
-                and style_ratio >= 0.75 and different_style_ratio >= 0.75
-            )
-            single_row_pair = paired >= 1 and label_like >= 1
-            if repeated_block or styled_empty_block or single_row_pair:
-                possible_label_columns.add(col)
+            if ((len(populated) >= 2 and styled >= 2 and style_ratio >= 0.55
+                 and different_ratio >= 0.55)
+                or (len(populated) >= 2 and pair_ratio >= 0.75 and label_like >= 2)):
+                candidate_columns.add(col)
 
-        label_terms = {
-            "account", "number", "name", "mobile", "branch", "address",
-            "cnic", "cif", "date", "country", "city", "income",
-            "occupation", "contact", "type", "email", "iban", "relation",
-            "relationship", "father", "mother", "source", "fund",
-            "employer", "department", "remitter", "title", "birth",
-            "expiry", "issue", "dob", "code", "mode",
-        }
-        # A value cell may itself look like a label (e.g. "John Smith").
-        # If the next cell contains a known label phrase, this column is the
-        # preceding value column, not another label column.
-        for col in list(possible_label_columns):
-            next_values = [
-                ws.cell(row, col + 1).value for row in range(1, ws.max_row + 1)
-            ]
-            populated_next = [
-                value for value in next_values if isinstance(value, str) and value.strip()
-            ]
-            label_like_next = sum(
-                1 for value in populated_next
-                if any(term in value.casefold() for term in label_terms)
-            )
-            if populated_next and label_like_next / len(populated_next) >= 0.5:
-                possible_label_columns.discard(col)
-
-        # If two adjacent columns still look like label columns, the latter
-        # is normally the value column of the former (for example J/K).
         label_columns = sorted(
-            col for col in possible_label_columns
-            if col - 1 not in possible_label_columns
+            col for col in candidate_columns if col - 1 not in candidate_columns
         )
-
-        section_terms = (
-            "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION",
-            "CHECKLIST", "SECTION", "AOF / KYC", "ANEXURE", "ASSAN ACCOUNT", "ASAAN ACCOUNT",
-        )
-        results = []
-        seen_targets = set(configured)
+        results: list[dict] = []
+        seen_targets: set[str] = set()
         for row in range(1, ws.max_row + 1):
             for col in label_columns:
                 label_cell = ws.cell(row, col)
                 value_cell = ws.cell(row, col + 1)
                 if not isinstance(label_cell.value, str):
                     continue
-                label_text = label_cell.value.strip()
-                if not label_text or len(label_text) > 100 or "\n" in label_text:
+                label_text = " ".join(label_cell.value.split()).strip()
+                if (not label_text or len(label_text) > 100
+                    or any(term in label_text.upper() for term in section_terms)
+                    or not any(char.isalpha() for char in label_text)):
                     continue
-                upper = label_text.upper()
-                if any(term in upper for term in section_terms):
+
+                target_cell = value_cell.coordinate
+                for merged in ws.merged_cells.ranges:
+                    if value_cell.coordinate in merged:
+                        target_cell = ws.cell(merged.min_row, merged.min_col).coordinate
+                        break
+                target_key = target_cell.upper()
+                if target_key in seen_targets:
                     continue
-                target = value_cell.coordinate
-                if target.upper() in seen_targets:
-                    continue
-                # Ignore numeric-only strings and obvious values accidentally
-                # placed in a label column; real labels contain alphabetic text.
-                if not any(char.isalpha() for char in label_text):
-                    continue
-                seen_targets.add(target.upper())
+                seen_targets.add(target_key)
+                configured = configured_by_target.get(target_key, {})
                 results.append({
                     "field": label_text,
-                    "target_cell": target,
-                    "pdf_label": label_text,
-                    "match_mode": "Exact",
-                    "occurrence": 1,
-                    "value_type": "Text",
-                    "extractor_row": None,
-                    "source": "Data sheet fallback",
+                    "target_cell": target_cell,
+                    "target_sheet": "Data",
+                    "pdf_label": str(configured.get("pdf_label") or label_text).strip(),
+                    "match_mode": str(configured.get("match_mode") or "Exact").strip(),
+                    "occurrence": int(configured.get("occurrence") or 1),
+                    "value_type": str(configured.get("value_type") or "Text").strip(),
+                    "extractor_row": configured.get("extractor_row"),
+                    "source": "Data sheet",
+                    "data_value": value_cell.value,
                 })
         return results
     finally:
