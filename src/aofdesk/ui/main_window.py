@@ -835,9 +835,12 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export selected forms", str(default), "PDF files (*.pdf)")
         if not path:
             return
+        self._workflow_start("PDF export", "Preparing the selected form sheets for PDF export. Native Excel layout is preferred.")
         try:
+            self._workflow_progress("PDF export", "Using Microsoft Excel native print engine to preserve print areas and pagination.", 35)
             try:
                 export_sheets_to_pdf(source, names, path)
+                self._workflow_complete("PDF exported", "Selected sheets were exported using Microsoft Excel native print settings.")
                 self.status.setText("Selected sheets exported using Microsoft Excel print engine")
                 QMessageBox.information(
                     self, "PDF exported",
@@ -871,6 +874,8 @@ class MainWindow(QMainWindow):
                 + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
                 "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
             )
+        except Exception as exc:
+            self._workflow_failed("PDF export", exc, "Confirm the workbook opens in Excel, close any PDF with the same output name, and retry. If native Excel export is unavailable, review the explicit approximate-export warning before continuing.")
         except Exception as exc:
             QMessageBox.critical(self, "PDF export error", explain_error(exc, "PDF export"))
 
