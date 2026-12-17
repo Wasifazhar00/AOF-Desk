@@ -74,3 +74,26 @@ def test_verified_extraction_sheet_corrections_are_read_by_target_cell(tmp_path)
     wb.close()
 
     assert read_extraction_corrections(source) == {"E7": "Correct English Name"}
+
+
+def test_missing_data_sheet_is_created_only_in_working_copy(tmp_path):
+    source = tmp_path / "without_data.xlsx"
+    wb = Workbook()
+    wb.active.title = "KFS Current"
+    wb.active["A1"] = "Customer form"
+    wb.save(source)
+    wb.close()
+    original_bytes = source.read_bytes()
+
+    working = prepare_working_copy(source)
+    source_wb = load_workbook(source, read_only=True, data_only=True)
+    working_wb = load_workbook(working, read_only=True, data_only=True)
+    try:
+        assert "Data" not in source_wb.sheetnames
+        assert "Data" in working_wb.sheetnames
+        assert "AOF Desk created" in working_wb["Data"]["A1"].value
+        assert "KFS Current" in working_wb.sheetnames
+    finally:
+        source_wb.close()
+        working_wb.close()
+    assert source.read_bytes() == original_bytes
