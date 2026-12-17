@@ -202,7 +202,7 @@ def test_repeated_data_label_maps_to_distinct_pdf_occurrences():
 def test_branch_manager_label_does_not_override_actual_branch_value():
     pages = [ExtractedPage(
         1,
-        "Account Opening Officer Branch Manager\\nWASIF AZHAR\\n"
+        "Account Opening Officer Branch Manager\nWASIF AZHAR\n"
         "Branch: 1894 - MAIN BRANCH",
         False,
         9,
