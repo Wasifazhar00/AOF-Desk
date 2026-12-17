@@ -82,17 +82,19 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     for item in schema:
         label = item["pdf_label"]
         aliases = list(catalog.get(label, [label]))
+        matching_rules = []
         if learning_store:
             for rule in learning_store.rules:
                 if (rule.get("form", "*") in ("*", form)
                         and rule.get("field") == item["field"]
                         and rule.get("target_sheet", "") in ("", "Data")):
                     aliases.append(rule.get("alias", ""))
+                    matching_rules.append(rule)
         aliases = [alias for alias in aliases if alias]
         all_labels.extend(aliases)
-        prepared.append((item, aliases))
+        prepared.append((item, aliases, matching_rules))
     results = []
-    for item, aliases in prepared:
+    for item, aliases, matching_rules in prepared:
         mode = item.get("match_mode", "Exact").casefold()
         occurrences = []
         for page in pages:
@@ -122,12 +124,48 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             results.append({
                 "field": item["field"], "value": found["value"],
                 "page": found["page"], "source": found["source"],
-                "source_label": found["source_label"], "target_cell": item["target_cell"],
+                "source_label": found["source_label"],
+                "target_cell": next((r.get("target_cell") for r in matching_rules if r.get("target_cell")), item["target_cell"]),
+                "target_sheet": next((r.get("target_sheet") for r in matching_rules if r.get("target_sheet")), "Data"),
                 "extractor_row": item.get("extractor_row"),
                 "confidence": 0.65, "needs_review": True,
-                "ambiguous": sum(1 for other, other_aliases in prepared
+                "ambiguous": sum(1 for other, other_aliases, _ in prepared
                                  if set(a.casefold() for a in aliases) &
                                     set(a.casefold() for a in other_aliases)) > 1,
                 "value_type": item.get("value_type", "Text"),
             })
+    # User-taught standalone rules can add a field missing from PDF_Extractor.
+    if learning_store:
+        known_targets = {item.get("target_cell") for item in schema}
+        for rule in learning_store.rules:
+            target_cell = rule.get("target_cell", "").strip()
+            alias = rule.get("alias", "").strip()
+            if (not target_cell or not alias or target_cell in known_targets
+                    or rule.get("form", "*") not in ("*", form)):
+                continue
+            found = None
+            for page in pages:
+                lines = [re.sub(r"\\s+", " ", line).strip() for line in page.text.splitlines()]
+                for index, line in enumerate(lines):
+                    match = re.search(rf"^\\s*{re.escape(alias)}\\s*[:：-]?\\s*(.*?)\\s*$",
+                                      line, re.IGNORECASE)
+                    if match:
+                        value = (match.group(1) or "").strip(" :：-")
+                        if not value:
+                            value = next((v for v in lines[index + 1:index + 4]
+                                          if v and not _looks_like_label(v, [re.escape(x) for x in all_labels])), "")
+                        if value:
+                            found = {"value": value, "page": page.page_number, "source_label": line}
+                            break
+                if found:
+                    break
+            if found:
+                results.append({
+                    "field": rule.get("field", alias), "value": found["value"],
+                    "page": found["page"], "source": "user_learning_rule",
+                    "source_label": found["source_label"], "target_cell": target_cell,
+                    "target_sheet": rule.get("target_sheet") or "Data",
+                    "confidence": 0.60, "needs_review": True, "ambiguous": False,
+                    "value_type": "Text",
+                })
     return results
