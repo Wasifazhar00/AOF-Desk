@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 
 from aofdesk.services.pdf_reader import extract_pdf, ExtractedPage
 from aofdesk.services.ocr import ocr_pdf_page_data
-from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value
+from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value
 from aofdesk.services.workbook import inspect_workbook, save_cell_updates
 from aofdesk.services.learning import LabelLearningStore
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
@@ -487,7 +487,8 @@ class MainWindow(QMainWindow):
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.form_scope_combo.currentText())
             self.candidate_table.setRowCount(len(self.candidates))
             for row, item in enumerate(self.candidates):
-                mapping = "Ambiguous label" if item.get("ambiguous") else "Review"
+                mapping = ("Suspicious value" if item.get("suspicious_value") else
+                           "Ambiguous label" if item.get("ambiguous") else "Review")
                 target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                                   if item.get("target_cell") else "")
                 confidence = ("Not scored" if item.get("confidence") is None
@@ -553,6 +554,12 @@ class MainWindow(QMainWindow):
                 return
             value_item = self.candidate_table.item(row, 1)
             corrected_value = value_item.text() if value_item else candidate.get("value")
+            if (decision == "update" and candidate.get("suspicious_value")
+                    and is_suspicious_value(corrected_value)):
+                QMessageBox.warning(
+                    self, "Correct this value first",
+                    "This extracted value contains corrupted-looking characters. Edit the candidate value manually before approving Update.")
+                return
             corrected_value = normalize_candidate_value(
                 corrected_value, candidate.get("value_type", "Text"))
             updates.append({"sheet": candidate.get("target_sheet") or "Data",
