@@ -1,15 +1,8 @@
 name: AOF Desk — Windows Validation Build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "scripts/build_windows.ps1"
-      - "installer/**"
-      - "pyproject.toml"
-      - ".github/workflows/windows-validation.yml"
+  # Deliberately manual: batch validation after implementation is complete.
+  # The release workflow is triggered separately by release/FINAL_VERSION.txt.
   workflow_dispatch:
 
 concurrency:
