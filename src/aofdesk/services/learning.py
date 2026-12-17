@@ -86,12 +86,16 @@ class LabelLearningStore:
         self.save()
 
     def resolve(self, label: str, *, form: str = "*",
-                target_sheet: str = "") -> dict[str, Any] | None:
+                target_sheet: str = "", target_cell: str = "") -> dict[str, Any] | None:
         key = normalize_label(label)
         matches = [r for r in self.rules if r.get("normalized_alias") == key
                    and r.get("form", "*") in ("*", form)
-                   and r.get("target_sheet", "") in ("", target_sheet)]
+                   and r.get("target_sheet", "") in ("", target_sheet)
+                   and (not target_cell or r.get("target_cell", "") in ("", target_cell))]
         if not matches:
+            return None
+        destinations = {r.get("target_cell", "") for r in matches}
+        if not target_cell and len(destinations - {""}) > 1:
             return None
         matches.sort(key=lambda r: (r.get("form") == form,
                                     r.get("target_sheet") == target_sheet), reverse=True)
