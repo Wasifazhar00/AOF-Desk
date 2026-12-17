@@ -280,7 +280,10 @@ class MainWindow(QMainWindow):
         row.addWidget(imp)
         row.addWidget(remove)
         box.addLayout(row)
-        self.rules_summary = QLabel(f"{len(self.learning.rules)} saved local rules")
+        self.rules_summary = QLabel(
+            f"{len(self.learning.rules)} saved local rules · storage: {self.learning.path}"
+        )
+        self.rules_summary.setWordWrap(True)
         box.addWidget(self.rules_summary)
         self.rules_list = QListWidget()
         box.addWidget(self.rules_list, 1)
@@ -875,7 +878,9 @@ class MainWindow(QMainWindow):
             target = (rule.get("target_sheet") or "Data") + "!" + (rule.get("target_cell") or "schema")
             self.rules_list.addItem(rule.get("alias", "") + "  ->  " +
                                     rule.get("field", "") + "  [" + scope + "; " + target + "]")
-        self.rules_summary.setText(str(len(self.learning.rules)) + " saved local rules")
+        self.rules_summary.setText(
+            str(len(self.learning.rules)) + " saved local rules · storage: " + str(self.learning.path)
+        )
 
     def remove_selected_rule(self):
         row = self.rules_list.currentRow()
