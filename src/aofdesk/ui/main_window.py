@@ -474,7 +474,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                 selected.append((candidate, value, decision))
         self.approval_table.setRowCount(len(selected))
         for row, (candidate, value, decision) in enumerate(selected):
-            destination = (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
+            destination = (
+                "Review only · no Data destination" if candidate.get("review_only")
+                else (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
+            )
             for col, text_value in enumerate([candidate["field"], value, destination, decision]):
                 self.approval_table.setItem(row, col, QTableWidgetItem(str(text_value)))
         self.approval_status.setText(
