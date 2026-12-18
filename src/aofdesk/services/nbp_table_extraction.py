@@ -190,8 +190,19 @@ def _parts_from_text(text: str):
     return eng, urd, "", "A"
 
 
+def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -> CellParts:
+    key = tuple(round(float(value), 1) for value in bbox) if bbox else None
+    if parts_cache is not None and key in parts_cache:
+        return parts_cache[key]
+    parts = split_cell_scripts(page, bbox) if bbox else CellParts()
+    if parts_cache is not None and key is not None:
+        parts_cache[key] = parts
+    return parts
+
+
 def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tuple | None]],
-                   row_bbox, *, ocr_reader: Callable | None = None) -> list[dict]:
+                   row_bbox, *, ocr_reader: Callable | None = None,
+                   parts_cache: dict | None = None) -> list[dict]:
     """Pair one detected row using NBP Patterns A-D; retain blank value cells."""
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
@@ -209,7 +220,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
                                 match.group("urd").strip())
         if not english or english.casefold() in {"account opening form"}:
             return []
-        parts = split_cell_scripts(page, _bbox) if _bbox else CellParts()
+        parts = _cached_cell_parts(page, _bbox, parts_cache)
         ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
@@ -240,7 +251,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         value_text = cells[value_index][0] if value_index is not None else ""
         if not label_text:
             continue
-        parts = split_cell_scripts(page, label_bbox) if label_bbox else CellParts()
+        parts = _cached_cell_parts(page, label_bbox, parts_cache)
         english = parts.english or "".join(c for c in label_text if not is_urdu_char(c)).strip()
         if not english or not re.search(r"[A-Za-z]", english):
             continue
@@ -268,6 +279,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
 
 
 def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
+                             ocr_urdu_labels: bool = False,
                              progress_cb: Callable | None = None,
                              cancel_token=None, diagnostics: dict | None = None) -> list[dict]:
     """Extract bilingual table fields without ever OCRing an entire page.
@@ -275,7 +287,11 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     Progress callback receives (stage, current, total, eta_seconds, message).
     Page 3 declaration prose and header/footer rows are excluded conservatively.
     """
-    if ocr_reader is None:
+    # English label/value extraction is native-PDF based. Urdu OCR is an
+    # optional verification pass, not a prerequisite for mapping English
+    # workbook fields. Running two or three Tesseract passes for every Urdu
+    # label made an otherwise text-based PDF unnecessarily slow.
+    if ocr_reader is None and ocr_urdu_labels:
         from aofdesk.services.urdu_bbox_ocr import ocr_urdu_bbox
 
         def ocr_reader(page_index, bbox, hint=""):
@@ -311,27 +327,32 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 continue
             rows = _table_rows(page)
             rows.extend(_inline_rows_from_page(page, page_dict, rows))
+            # Cache per-cell character geometry. The old implementation split
+            # every label cell once to count Urdu OCR work and then split it a
+            # second time during pairing.
+            parts_cache: dict = {}
             ocr_total = 0
-            for candidate_row in rows:
-                candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
-                if len(candidate_cells) == 2:
-                    label_indexes = [0]
-                elif len(candidate_cells) >= 3:
-                    label_indexes = [0, 2]
-                elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
-                    label_indexes = [0]
-                else:
-                    label_indexes = []  # Pattern D and non-field lines are skipped.
-                for label_index in label_indexes:
-                    label_text, label_bbox = candidate_cells[label_index]
-                    if not label_text or not label_bbox:
-                        continue
-                    if re.match(r"^(?:CUSTOMER INFORMATION|ACCOUNT INFORMATION|"
-                                r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
-                                label_text, re.I):
-                        continue
-                    if split_cell_scripts(page, label_bbox).urdu_bbox:
-                        ocr_total += 1
+            if ocr_reader is not None:
+                for candidate_row in rows:
+                    candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
+                    if len(candidate_cells) == 2:
+                        label_indexes = [0]
+                    elif len(candidate_cells) >= 3:
+                        label_indexes = [0, 2]
+                    elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
+                        label_indexes = [0]
+                    else:
+                        label_indexes = []
+                    for label_index in label_indexes:
+                        label_text, label_bbox = candidate_cells[label_index]
+                        if not label_text or not label_bbox:
+                            continue
+                        if re.match(r"^(?:CUSTOMER INFORMATION|ACCOUNT INFORMATION|"
+                                    r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
+                                    label_text, re.I):
+                            continue
+                        if _cached_cell_parts(page, label_bbox, parts_cache).urdu_bbox:
+                            ocr_total += 1
             ocr_done = 0
 
             def page_ocr_reader(page_index, bbox, hint="", _ocr_total=ocr_total, _page_no=page_no):
@@ -357,7 +378,11 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     continue
                 if row_bbox[1] < 24 or row_bbox[3] > page.rect.height - 24:
                     continue
-                results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=page_ocr_reader))
+                results.extend(pair_table_row(
+                    page, page_no, cells, row_bbox,
+                    ocr_reader=page_ocr_reader if ocr_reader is not None else None,
+                    parts_cache=parts_cache,
+                ))
                 if progress_cb:
                     progress_cb("pairing", row_index, len(rows), None,
                                 f"Pairing row {row_index} of {len(rows)} on page {page_no}")
@@ -384,6 +409,71 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             "maximum": max(scores) if scores else None,
         }
     return results
+
+
+def _semantic_label_error(item: dict, extracted: dict) -> str:
+    """Reject cross-field matches where a generic/incorrect label is unsafe."""
+    from aofdesk.services.learning import normalize_label
+
+    target = normalize_label(item.get("field", ""))
+    source = normalize_label(extracted.get("english_label", ""))
+    if not target or not source:
+        return "The source label is missing."
+
+    if "iban" in target and "iban" not in source:
+        return "IBAN fields require an explicit IBAN label."
+    if ("cnic" in target or "national identity" in target) and not any(
+        token in target for token in ("name", "issue date", "expiry date", "date")
+    ):
+        if not any(token in source for token in ("cnic", "identity", "national identity")):
+            return "CNIC fields require a CNIC/identity-number label."
+    if "account number" in target or "account no" in target:
+        if "iban" in source:
+            return "An IBAN label cannot populate an account-number field."
+    if "relationship" in target or target == "relation":
+        if not any(token in source for token in ("relationship", "relation", "relative", "next of kin")):
+            return "A contact/person-name label cannot populate a relationship field."
+    if "contact" in target and "other" in target:
+        if not any(token in source for token in ("other", "alternate", "secondary", "additional")):
+            return "An alternate-contact field requires an explicit other/alternate contact label."
+    if "debit card" in target or "card name" in target or "name on card" in target:
+        if "card" not in source:
+            return "A debit-card name requires a card-specific PDF label."
+    return ""
+
+
+def _semantic_value_error(item: dict, value: str) -> str:
+    """Reject values whose shape contradicts the destination's banking field."""
+    from aofdesk.services.learning import normalize_label
+
+    target = normalize_label(item.get("field", ""))
+    kind = normalize_label(item.get("value_type", ""))
+    text = str(value or "").strip()
+    compact = re.sub(r"[^A-Z0-9]", "", text.upper())
+    digits = re.sub(r"\D", "", text)
+    is_iban = bool(re.fullmatch(r"PK[A-Z0-9]{22}", compact))
+    is_cnic = bool(re.fullmatch(r"\d{5}-?\d{7}-?\d", text))
+    cnic_target = (
+        ("cnic" in target or "national identity" in target)
+        and not any(token in target for token in ("name", "issue date", "expiry date"))
+    ) or kind == "cnic"
+    iban_target = "iban" in target or kind == "iban"
+    phone_target = any(token in target for token in ("mobile number", "phone number", "contact number", "telephone")) or kind in ("phone", "mobile")
+    name_target = "name" in target and not any(
+        token in target for token in ("business nature", "nature of business")
+    )
+
+    if iban_target and not is_iban:
+        return "The extracted value is not a valid Pakistan IBAN format."
+    if cnic_target and not is_cnic:
+        return "The extracted value is not a 13-digit CNIC."
+    if phone_target and not (10 <= len(digits) <= 13):
+        return "The extracted value does not look like a phone number."
+    if ("account number" in target or "account no" in target) and is_iban:
+        return "The extracted value is an IBAN, not an account number."
+    if name_target and (is_iban or is_cnic or len(digits) >= 8):
+        return "An identifier/number cannot be accepted as a person's name."
+    return ""
 
 
 def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
@@ -477,8 +567,20 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         # destination ambiguous. A shared generic alias (e.g. "Branch") must
         # not poison a more specific extracted label ("Branch Name").
         selected_label = normalize_label(selected.get("english_label", "")) if selected else ""
+        selected_owners = [
+            other for other, other_aliases, other_normalized, other_na in prepared
+            if not other_na and selected_label and selected_label in other_normalized
+        ]
+        owner_occurrences = [
+            max(1, int(other.get("occurrence") or 1))
+            for other in selected_owners
+        ]
+        # Repeated generic labels are safe only when the workbook explicitly
+        # assigns different occurrence numbers. Two destinations both asking
+        # for occurrence 1 must never receive the same source field silently.
         ambiguous = (
-            len(alias_owners.get(selected_label, set())) > 1
+            len(selected_owners) > 1
+            and len(set(owner_occurrences)) != len(owner_occurrences)
             if selected_label else any(
                 len(alias_owners.get(normalize_label(alias), set())) > 1
                 for alias in aliases if normalize_label(alias)
@@ -505,6 +607,16 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             })
             continue
         value = str(selected.get("value", "") or "")
+        semantic_error = _semantic_label_error(item, selected)
+        value_error = _semantic_value_error(item, value) if value else ""
+        validation_error = semantic_error or value_error
+        if ambiguous:
+            collision_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
+            validation_error = f"{validation_error} {collision_error}".strip()
+        # Keep the source evidence for correction, but do not prefill a value
+        # when the label collision or banking-field validation is unsafe.
+        if validation_error:
+            value = ""
         pairing_confidence = float(selected.get("pairing_confidence") or 0)
         english_confidence = float(selected.get("english_confidence", 1.0))
         value_confidence = float(selected.get("value_confidence", 1.0))
@@ -516,7 +628,11 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "field": item.get("field", target),
             "value": value,
             "page": selected.get("page", "—"),
-            "source": "AcroForm" if selected.get("source_value") == "acroform" else "Native PDF text",
+            "source": (
+                "Ambiguous label mapping" if ambiguous else
+                "Rejected field match" if validation_error else
+                "AcroForm" if selected.get("source_value") == "acroform" else "Native PDF text"
+            ),
             "source_label": selected.get("english_label", ""),
             "source_urdu_label": selected.get("urdu_label", ""),
             "source_line": f"{selected.get('english_label', '')}: {value}",
@@ -541,8 +657,9 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "needs_review": True,
             "not_found": False,
             "ambiguous": ambiguous,
+            "validation_error": validation_error,
             "value_type": item.get("value_type", "Text"),
-            "suspicious_value": is_suspicious_value(value),
+            "suspicious_value": is_suspicious_value(str(selected.get("value", "") or "")),
         })
     return results
 
