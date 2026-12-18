@@ -26,3 +26,17 @@ def test_pattern_c_and_d_native_text_rows_are_supported(tmp_path):
         "text": "دستخط", "confidence": 88
     })
     assert section == []
+
+
+def test_committed_pattern_fixtures_are_valid_pdfs():
+    from pathlib import Path
+    import fitz
+
+    root = Path(__file__).resolve().parents[1] / "assets" / "nbp_aof_fixtures"
+    names = [f"nbp_pattern_{pattern}.pdf" for pattern in "ABCD"]
+    for name in names:
+        fixture = root / name
+        assert fixture.is_file()
+        with fitz.open(fixture) as document:
+            assert len(document) == 1
+            assert document[0].get_text("text")
