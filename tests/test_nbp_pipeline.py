@@ -82,3 +82,27 @@ def test_pipeline_returns_existing_data_identity_for_pre_save_reconciliation(tmp
         "cnic": "11111-1111111-1",
         "cif": "OLD-CIF",
     }
+
+
+
+def test_branch_header_splits_code_and_name_without_ambiguity():
+    from aofdesk.services.nbp_pipeline import _branch_header_fields
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    fields = _branch_header_fields(
+        "SPECIMEN SIGNATURE CARD\\n\\nBranch: 1894 - CHOWK AZAM-LAYYAH ROAD     Date: 09-12-2026",
+        4,
+    )
+    assert [(item["english_label"], item["value"]) for item in fields] == [
+        ("Branch Code", "1894"),
+        ("Branch Name", "CHOWK AZAM-LAYYAH ROAD"),
+    ]
+    schema = [
+        {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
+        {"field": "Branch Code", "pdf_label": "Branch", "target_cell": "H7"},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [item["value"] for item in candidates] == [
+        "CHOWK AZAM-LAYYAH ROAD", "1894"
+    ]
+    assert not any(item["ambiguous"] for item in candidates)
