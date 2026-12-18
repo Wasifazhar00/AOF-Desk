@@ -112,10 +112,10 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         parsed = _parse_date(text)
         if parsed is None:
             issues.append("Enter a valid date (for example DD/MM/YYYY).")
-        elif parsed > date.today():
-            issues.append("Date cannot be in the future.")
         elif "expiry" in label and parsed < date.today():
             issues.append("Expiry date is in the past; verify it against the document.")
+        elif "expiry" not in label and parsed > date.today():
+            issues.append("Date cannot be in the future.")
         else:
             normalized = parsed.strftime("%d/%m/%Y")
 
