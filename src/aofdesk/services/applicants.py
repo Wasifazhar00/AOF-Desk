@@ -10,6 +10,10 @@ def applicant_role_for_field(field: str, minor_context: bool = False) -> str:
         return "Guardian / Parent"
     if "minor" in label or "child applicant" in label:
         return "Minor Applicant"
+    if minor_context and any(token in label for token in ("account holder", "customer name", "name as per cnic", "applicant name", "cnic number")):
+        return "Minor Applicant"
+    if "joint applicant" in label:
+        return "Joint Applicant 2"
     match = re.search(r"(?:joint )?applicant (\d+)", label)
     if match:
         number = int(match.group(1))
@@ -35,10 +39,13 @@ def review_applicant_structure(candidates: list[dict], form_scope: str = "*") ->
         )
     roles = {item["applicant_role"] for item in candidates}
     issues = []
-    if "joint" in scope and not any(role.startswith("Joint Applicant") for role in roles):
+    has_joint = any(role.startswith("Joint Applicant") for role in roles)
+    has_primary = "Primary Applicant" in roles
+    if "joint" in scope and (not has_joint or not has_primary):
         issues.append(
-            "Joint account selected, but the Data schema has no separately identified joint-applicant fields. "
-            "Add distinct applicant-specific Data labels and destinations before saving."
+            "Joint account selected, but the Data schema must identify both a primary applicant "
+            "and at least one separate joint applicant destination. Add distinct applicant-specific "
+            "Data labels and destinations before saving."
         )
     if minor_context and "Guardian / Parent" not in roles:
         issues.append(
