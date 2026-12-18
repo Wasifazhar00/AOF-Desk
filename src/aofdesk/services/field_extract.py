@@ -455,6 +455,11 @@ def detect_form_scope(pages: list[ExtractedPage], available_scopes: list[str]) -
             r"\bjoint\s+savings?\b",
             r"\bjoint\s+current\b",
         ),
+        "minor": (
+            r"\bminor\s+account\b",
+            r"\bminor\s+savings?\b",
+            r"\baccount\s+for\s+minor\b",
+        ),
         "asaan": (r"\basaan\b", r"\bsimplified\s+account\b"),
         "current": (r"\bcurrent\s+account\b",),
         "savings": (r"\bsavings?\s+account\b",),
