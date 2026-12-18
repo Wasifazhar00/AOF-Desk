@@ -172,7 +172,9 @@ class PDFRegionDialog(QDialog):
 
         worker = Worker(task)
         worker.signals.finished.connect(self._on_page_rendered)
-        worker.signals.error.connect(self._on_page_render_error)
+        worker.signals.error.connect(
+            lambda detail, request_id=request_id: self._on_page_render_error(detail, request_id)
+        )
         worker.signals.cancelled.connect(self._on_page_render_cancelled)
         self._render_worker = worker
         QThreadPool.globalInstance().start(worker)
@@ -188,7 +190,9 @@ class PDFRegionDialog(QDialog):
         self.page_spin.blockSignals(False)
         image = QPixmap()
         if not image.loadFromData(result["png"], "PNG"):
-            self._on_page_render_error("Could not decode the rendered PDF page image.")
+            self._on_page_render_error(
+                "Could not decode the rendered PDF page image.", result["request_id"]
+            )
             return
         self._base_pixmap = image.scaled(
             1200, 1600, Qt.AspectRatioMode.KeepAspectRatio,
@@ -200,7 +204,9 @@ class PDFRegionDialog(QDialog):
             "Drag around the field value."
         )
 
-    def _on_page_render_error(self, detail):
+    def _on_page_render_error(self, detail, request_id=None):
+        if request_id is not None and request_id != self._render_request_id:
+            return
         self._render_worker = None
         message = str(detail).splitlines()[-1] if detail else "Unknown PDF rendering error."
         self.image_label.clear_page("Could not render this PDF page.")
