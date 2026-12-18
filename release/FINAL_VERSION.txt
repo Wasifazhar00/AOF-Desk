@@ -24,3 +24,8 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Move workbook preview HTML generation off the UI thread; keep QTextDocument installation on the UI thread.
 
 - Remove stale UI imports after extracting the reviewed-save worker service.
+
+
+- Move native Excel PDF export and approximate PDF/print data preparation to background workers; retain Qt printing on the UI thread.
+- Add Pakistan IBAN mod-97, NBP 10-digit account, name/amount/date, and related DOB/age/CNIC issue/expiry validation with regression tests.
+- Run the final Windows build and test workflow against the resulting branch head. Gold-set accuracy and PyMuPDF licensing remain explicit release gates.
