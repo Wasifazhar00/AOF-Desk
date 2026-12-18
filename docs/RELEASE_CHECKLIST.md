@@ -103,3 +103,9 @@ installation test have passed.
 - Minor-account templates must have separate minor identity fields and guardian/parent fields; incomplete schema blocks saving.
 - Repeated applicant labels must remain ambiguous unless the operator has supplied target-specific mapping; never assign applicant 1 data to applicant 2 by appearance order.
 - Test the actual bank's joint and minor PDFs before enabling those templates for production; field roles are inferred from explicit Data labels and must be reviewed.
+
+
+- After a successful save, confirm the transient LOCALAPPDATA working copy is deleted while the newly saved output and original template remain.
+- Confirm the shared backup folder stores backups under the original template's name, not a unique temporary working-copy name; keep at most 10 backups per original template and 90 days.
+- Confirm a confirmed New customer reset removes the previous app-owned working copy only after the new clean copy is successfully created.
+- Confirm failed saves retain the active working copy for recovery.
