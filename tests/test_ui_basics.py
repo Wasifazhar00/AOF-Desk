@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings
@@ -185,7 +186,7 @@ def test_batch_mode_queues_multiple_pdfs_for_separate_customer_reviews(qapp, mon
 
 def test_cancelled_single_pdf_picker_does_not_discard_batch_queue(qapp, monkeypatch):
     window = MainWindow()
-    window.batch_pdf_paths = [__import__("pathlib").Path("queued.pdf")]
+    window.batch_pdf_paths = [Path("queued.pdf")]
     window.batch_pdf_index = 0
     monkeypatch.setattr(
         QFileDialog,
