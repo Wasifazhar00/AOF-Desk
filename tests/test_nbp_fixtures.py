@@ -1,0 +1,28 @@
+from scripts.generate_nbp_fixtures import generate_fixtures
+from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
+
+
+def test_four_synthetic_layout_pdfs_are_generated(tmp_path):
+    paths = generate_fixtures(tmp_path)
+    assert [path.name for path in paths] == [
+        "nbp_pattern_A.pdf", "nbp_pattern_B.pdf",
+        "nbp_pattern_C.pdf", "nbp_pattern_D.pdf",
+    ]
+    assert all(path.is_file() and path.stat().st_size > 0 for path in paths)
+
+
+def test_pattern_c_and_d_native_text_rows_are_supported(tmp_path):
+    paths = generate_fixtures(tmp_path)
+    fields = extract_nbp_table_fields(str(paths[2]), ocr_reader=lambda *_: {
+        "text": "اکاؤنٹ کی قسم", "confidence": 88
+    })
+    assert len(fields) == 1
+    assert fields[0]["english_label"] == "Account Type"
+    assert fields[0]["value"] == "Current"
+    assert fields[0]["source_english"] == "text"
+    assert fields[0]["source_value"] == "text"
+
+    section = extract_nbp_table_fields(str(paths[3]), ocr_reader=lambda *_: {
+        "text": "دستخط", "confidence": 88
+    })
+    assert section == []
