@@ -433,6 +433,9 @@ def _semantic_label_error(item: dict, extracted: dict) -> str:
     if "relationship" in target or target == "relation":
         if not any(token in source for token in ("relationship", "relation", "relative", "next of kin")):
             return "A contact/person-name label cannot populate a relationship field."
+    if "contact" in target and "other" in target:
+        if not any(token in source for token in ("other", "alternate", "secondary", "additional")):
+            return "An alternate-contact field requires an explicit other/alternate contact label."
     if "debit card" in target or "card name" in target or "name on card" in target:
         if "card" not in source:
             return "A debit-card name requires a card-specific PDF label."
