@@ -33,3 +33,6 @@ the exact PDF layout. The four synthetic fixtures exercise the four row patterns
 but the actual NBP PDF still needs an independently labelled gold set to measure
 character-level Urdu accuracy and pairing precision/recall. No 95% real-form
 accuracy claim is made from synthetic tests or OCR non-empty output coverage.
+
+
+Urdu label crops are processed by independent PSM 7 and PSM 6 passes; PSM 13 is a recovery mode when both primary passes are weak. Different readings are surfaced as alternates in the review table and require manual verification before Update. The bundled `tessdata_best` LSTM model uses OEM 1; legacy OEM 0 is not enabled because that model family does not provide the legacy engine.
