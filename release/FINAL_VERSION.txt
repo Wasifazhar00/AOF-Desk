@@ -146,3 +146,14 @@ Customer safety and reliability hardening — 18 December 2026
 - Pinned Windows dependency versions and strengthened Ruff checks with bugbear rules.
 - Added licensing review documentation: PyMuPDF remains AGPL-3.0/commercial dual-licensed; do not redistribute until the owner selects a licensing path.
 - Run the full Windows tests, strengthened lint, offline bilingual OCR smoke test, installer and portable packaging on this exact branch head.
+
+
+Full customer workflow, batch and code-structure validation — 18 December 2026
+- Added sequential batch PDF intake. Each customer is reviewed and saved separately; a fresh working copy is created between customers and the next PDF is not processed until the operator confirms.
+- Added applicant-role grouping for explicit primary, joint, minor and guardian Data fields. Joint/minor templates block saving when required separate applicant destinations are absent; automatic minor-account scope detection is included.
+- Split workflow page builders into src/aofdesk/ui/pages.py and extraction actions into src/aofdesk/ui/extraction_actions.py; main_window.py is reduced to roughly 1,530 lines.
+- Excel native save and review-sheet COM failures now use the same explicit compatibility recovery path; Excel processes and temporary files are cleaned on all setup/save failure paths.
+- Windows COM exceptions without a readable Excel message are classified as AOF-EXCEL-001 rather than AOF-GEN-001.
+- Fixed rapid backup timestamp collisions and made retention per source workbook.
+- Added tests for sequential batch selection/cancel behavior, joint/minor applicant structure, minor form detection, COM error classification, new-customer reset, cleanup and validation.
+- Validate exact branch head: all pytest tests, Ruff E4/E7/E9/F/B, pip dependency consistency, bilingual OCR smoke test, installer and portable packaging. Do not create a release until all steps pass.
