@@ -50,8 +50,8 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     if not text:
         return {"valid": False, "issues": ["Value is empty."], "normalized": ""}
 
-    if ("cnic" in label or "identity number" in label or "national identity" in label
-            or kind == "cnic"):
+    if (("cnic" in label and "issue" not in label and "expiry" not in label)
+            or "identity number" in label or "national identity" in label or kind == "cnic"):
         digits = _digits(text)
         if len(digits) != 13:
             issues.append("CNIC must contain exactly 13 digits.")
