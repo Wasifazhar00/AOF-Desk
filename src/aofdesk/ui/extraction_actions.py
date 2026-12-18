@@ -107,8 +107,6 @@ def complete_manual_region_ocr(window, payload):
         "Suspicious value" if candidate["suspicious_value"] else "Manual selection"
     )
     active_copy = window.active_workbook_path()
-    if active_copy and active_copy.is_file():
-        window.write_candidates_to_workbook(active_copy)
 
     form_scope = window.current_form_scope().strip()
     if form_scope in ("", "*"):
@@ -145,6 +143,8 @@ def complete_manual_region_ocr(window, payload):
         "Field value recovered",
         "The value is ready for review. Compare it with the PDF and choose Update only after verification.",
     )
+    if active_copy and active_copy.is_file():
+        window.write_candidates_to_workbook(active_copy)
     QMessageBox.information(
         window, "Value recovered",
         f"Recognized value for {candidate['field']}:\\n{value}\\n\\n"
