@@ -649,7 +649,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self.workflow_panel.show_step("PDF export cancelled", "No PDF was created. Your reviewed Excel workbook is still safe.")
                     return
             self.workflow_panel.set_busy("Approximate PDF export", "Reconstructing selected sheets. The final layout must be checked against Excel.")
-                document = QTextDocument()
+            document = QTextDocument()
             document.setHtml(workbook_sheets_html(source, names))
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
