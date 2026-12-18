@@ -17,7 +17,11 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and fi
 - PDF-first customer data extraction: existing values in the Excel Data sheet are treated as potentially stale and are never compared with PDF identifiers or used to block extraction / saving.
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
-- Timestamped workbook backup and restore.
+- Timestamped workbook backup and restore, with per-workbook retention (latest 10, maximum 90 days) and age-based cleanup of app-owned working copies after 30 days.
+- New customer reset: creates a fresh isolated copy from the selected original template and clears only Data destination values; it refuses to clear formula cells and never modifies the source.
+- Session identity reconciliation: subsequent PDFs are compared with the first identified customer in the active session; a mismatch blocks saving until a new customer session is started. Stale source-workbook values are not used as identity baselines.
+- Banking-field validation for CNIC, Pakistani mobile numbers, Pakistan IBAN and dates; OCR candidates with low confidence or weak words require manual operator verification before Update.
+
 - New-output workbook saving with source protection and backup creation. When Microsoft Excel is installed, AOF Desk edits the isolated copy through Excel automation to preserve workbook-native shapes, drawings, VBA and print settings, then recalculates linked form formulas. If Excel automation is unavailable, a clearly warned compatibility save is offered; complex workbook objects may not survive that fallback.
 - Multi-sheet form selection and HTML preview. Selected-sheet PDF export uses Microsoft Excel's native print engine when installed; if Excel automation is unavailable, the app asks before producing a clearly labelled approximate PDF. The PDF matching profile is separate from output form selection.
 - Beginner/Advanced navigation, an interactive first-run guided tour, a searchable offline Help Centre, and a synthetic sample-practice workflow that does not require customer files.
@@ -50,7 +54,8 @@ Python is only required for development/build. End users receive a bundled Windo
 Requires Python 3.11 for development:
 
 ```powershell
-python -m pip install -e ".[dev]"
+python -m pip install -r requirements-win.lock
+python -m pip install --no-deps --no-build-isolation -e .
 python -m pytest -q
 python -m aofdesk
 ```
