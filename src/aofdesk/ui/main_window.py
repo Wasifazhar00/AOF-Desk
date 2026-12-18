@@ -748,7 +748,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self.workflow_panel.show_step("Import cancelled", "No working copy was created. Your original workbook remains unchanged.")
                     return False
                 self.workflow_panel.set_busy("Preparing workbook", "Creating a compatibility working copy. Complex Excel objects may not be preserved.")
-                    working_copy = prepare_working_copy(source_path, working_dir=working_dir)
+                working_copy = prepare_working_copy(source_path, working_dir=working_dir)
                 self.native_excel_mode = False
             cleanup_working_copies(working_dir, keep=working_copy)
             self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
