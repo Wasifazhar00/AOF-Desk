@@ -21,7 +21,7 @@ def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
         if len(document) != 4:
             return False
         first_page = document[0].get_text("text", sort=True)
-        return bool(re.search(r"\\bNBP\\b|National Bank of Pakistan", first_page, re.I))
+        return bool(re.search(r"\bNBP\b|National Bank of Pakistan", first_page, re.I))
 
 
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
