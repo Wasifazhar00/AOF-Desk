@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
+import unicodedata
 
 import fitz
 from PIL import Image, ImageOps
@@ -133,17 +134,39 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
 
 
 def _run_best_urdu_pass(image: Image.Image) -> dict:
-    """Try line mode first, then block and raw-line fallbacks when recognition is weak."""
-    results = [_run_urdu(image, 7)]
-    if not results[0]["text"] or results[0]["confidence"] < 45:
-        results.append(_run_urdu(image, 6))
+    """Run two independent layout passes and expose disagreements for human review."""
+    results = [_run_urdu(image, 7), _run_urdu(image, 6)]
     if not any(item["text"] and item["confidence"] >= 45 for item in results):
         # PSM 13 can recover short isolated Urdu labels that PSM 6/7 discard.
         results.append(_run_urdu(image, 13))
-    return max(
+    best = max(
         results,
         key=lambda item: (bool(item["text"]), float(item["confidence"])),
     )
+
+    def normalized(text):
+        return re.sub(r"\\s+", "", unicodedata.normalize("NFKC", str(text or ""))).casefold()
+
+    unique_texts = []
+    seen = set()
+    for item in results:
+        candidate = str(item.get("text", "")).strip()
+        key = normalized(candidate)
+        if candidate and key not in seen:
+            seen.add(key)
+            unique_texts.append(candidate)
+    best_key = normalized(best.get("text", ""))
+    alternates = [value for value in unique_texts if normalized(value) != best_key]
+    return {
+        **best,
+        "disagreement": bool(alternates),
+        "alternates": alternates,
+        "pass_results": [
+            {"psm": item.get("psm"), "text": item.get("text", ""),
+             "confidence": item.get("confidence", 0)}
+            for item in results
+        ],
+    }
 
 
 def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
