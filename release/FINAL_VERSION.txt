@@ -164,3 +164,11 @@ Backup and working-copy lifecycle hardening — 18 December 2026
 - Successfully saved transient working copies are deleted after the approved output is safely written; a confirmed New customer reset removes the prior app-owned copy after the new clean copy succeeds.
 - Backup retention is bounded per original template (10 copies / 90 days); abandoned app-owned working copies are removed after 30 days.
 - Added guarded deletion and backup-reference regression tests. Run the full Windows validation again after the corrected applicant-review indentation and the latest backup lifecycle changes.
+
+
+Final regression corrections — 18 December 2026
+- Corrected applicant-role classification so Father/Mother fields are guardian fields in minor-account mode, not minor identity fields.
+- Kept permission-error guidance compatible with existing recovery tests while making clear that a lock is only one possible cause.
+- Confirmed batch mode asks before replacing an existing unsaved customer session.
+- Save now backs up the original template into a shared per-template backup folder, then removes the transient working copy only after the separate output workbook is safely saved.
+- Re-run full Windows validation on the exact current branch head, including 128+ tests, expanded Ruff bugbear checks, offline OCR, installer and portable packaging.
