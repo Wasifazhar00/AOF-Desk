@@ -1186,6 +1186,151 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_progress(event.stage, event.message, event.percent)
 
     def _on_background_finished(self, payload):
+        if payload.get("mode") == "workbook_setup":
+            if payload.get("native_error"):
+                self._hide_background_progress()
+                self._background_mode = None
+                answer = QMessageBox.question(
+                    self, "Microsoft Excel automation unavailable",
+                    payload["native_error"] + "\n\n"
+                    "AOF Desk can continue in compatibility mode using a Python workbook library. "
+                    "Common cells, formulas and formatting are supported, but complex shapes, "
+                    "drawings, ActiveX objects or workbook-specific features may not survive. "
+                    "For strict form fidelity, choose No and install/repair Microsoft Excel. Continue?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self._start_workbook_setup(
+                        payload["source"], native=False, backup_path=payload.get("backup")
+                    )
+                else:
+                    self.workflow_panel.show_step(
+                        "Workbook import cancelled",
+                        "No working copy was created. The original workbook remains unchanged.",
+                    )
+                return
+            self._finish_workbook_setup(payload)
+            return
+        if payload.get("mode") == "new_customer":
+            if payload.get("native_error"):
+                self._hide_background_progress()
+                self._background_mode = None
+                answer = QMessageBox.question(
+                    self, "Excel-native reset unavailable",
+                    payload["native_error"] + "\n\n"
+                    "Continue using compatibility mode? Complex workbook objects may not survive. "
+                    "Your current customer session will be kept unless the new copy is completed.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self._start_new_customer(
+                        native=False,
+                        preserve_batch=bool(getattr(self, "_pending_new_customer_preserve_batch", False)),
+                    )
+                else:
+                    self._pending_new_customer_preserve_batch = False
+                    self.workflow_panel.show_step(
+                        "New customer cancelled",
+                        "The previous customer session remains available and unchanged.",
+                    )
+                    self.cancel_operation_button.show()
+                return
+            self._finish_new_customer(payload)
+            return
+        if payload.get("mode") == "form_discovery":
+            self._apply_form_discovery_result(payload)
+            return
+        if payload.get("mode") == "candidate_write":
+            self._background_mode = None
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            if payload.get("native_error"):
+                self.workflow_panel.attention(
+                    "Review evidence not synced",
+                    "The extracted values remain available in the review table, but the optional AOF_Extraction worksheet could not be refreshed.",
+                    "Close the workbook in Excel and retry the review sync. Do not use the worksheet as the approval record until it has been refreshed.",
+                )
+            else:
+                self._workflow_complete(
+                    "Review evidence synced",
+                    "The AOF_Extraction worksheet was refreshed. Data values remain unchanged until you approve them.",
+                )
+            return
+        if payload.get("mode") == "legacy_result":
+            self._background_mode = None
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            result = payload["result"]
+            if result.get("no_schema"):
+                self.pages = result["pages"]
+                self.schema = []
+                self.candidates = []
+                self._loading_candidates = True
+                self.candidate_table.setRowCount(0)
+                self._loading_candidates = False
+                self.pdf_summary.setText(
+                    "NO DATA FIELD LABELS WERE RECOGNISED. Nothing has been changed. "
+                    "Add English field labels beside their destination value cells in the Data sheet "
+                    "(supported D/E, G/H or J/K blocks), then re-run extraction. "
+                    "PDF_Extractor is not used as a replacement for the Data field list."
+                )
+                self.status.setText("Data field layout not recognised · no updates allowed")
+                self.workflow_panel.failed(
+                    "Data fields not recognised",
+                    "AOF Desk could not identify required fields in the Excel Data sheet. No customer values were written.",
+                    "Open the Data sheet in the working copy and add each English label beside its destination value cell. Save and re-run extraction.",
+                )
+                return
+            detected = result.get("effective_scope", result.get("detected_scope", "*"))
+            if self.current_form_scope() in ("", "*") and detected not in ("", "*"):
+                self.form_scope_combo.setCurrentText(detected)
+            self._apply_nbp_extraction_result(result)
+            pages = result["pages"]
+            candidates = result["candidates"]
+            schema = result["schema"]
+            found = sum(1 for item in candidates if not item.get("not_found"))
+            missing = [item.get("field", "") for item in candidates if item.get("not_found")]
+            summary = (
+                f"{len(pages)} pages · {sum(page.word_count for page in pages)} extracted words · "
+                f"{result.get('ocr_pages', 0)} pages OCR processed · {found} matched / "
+                f"{len(schema)} Data fields searched. Review every value before approval."
+            )
+            if missing:
+                summary += " Not found: " + ", ".join(missing[:10]) + ("…" if len(missing) > 10 else "")
+            if result.get("ocr_errors"):
+                summary += "\nOCR warnings: " + "; ".join(result["ocr_errors"])
+            if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+                summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get("reason", "Customer identity could not be reconciled.")
+            if self.applicant_review.get("issues"):
+                summary += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(self.applicant_review["issues"])
+            if result.get("rule_warnings"):
+                summary += "\nSaved region rule warnings: " + "; ".join(result["rule_warnings"][:3])
+            self.pdf_summary.setText(summary)
+            self.status.setText("PDF extraction complete · review extracted values before updating Data")
+            if not candidates:
+                self._workflow_failed(
+                    "No fields detected",
+                    f"PDF processing finished for {len(pages)} page(s), but no usable fields were matched. Nothing was approved or written to Data.",
+                    "Confirm the selected PDF and workbook match. Check Data labels and OCR language resources. You can select a field and use Read selected PDF area for manual recovery.",
+                )
+            elif result.get("ocr_errors") or result.get("write_warning"):
+                detail = f"Prepared {len(candidates)} review rows. Check every value against the PDF before approval."
+                if result.get("ocr_errors"):
+                    detail += f" {len(result['ocr_errors'])} scanned page(s) need manual review."
+                if result.get("write_warning"):
+                    detail += " The optional AOF_Extraction worksheet could not be synced."
+                self.workflow_panel.attention(
+                    "Extraction ready · attention needed", detail,
+                    "Review all candidate values. Use the manual PDF-area reader for unreadable fields. AOF_Extraction is only a review mirror; the Data sheet is changed only after explicit approval.",
+                )
+            else:
+                self._workflow_complete(
+                    "Extraction ready",
+                    f"Processed {len(pages)} page(s) and prepared {len(candidates)} review rows. Check every value before approving changes.",
+                )
+            return
         if payload.get("mode") == "manual_region_ocr":
             try:
                 complete_manual_region_ocr(self, payload)
