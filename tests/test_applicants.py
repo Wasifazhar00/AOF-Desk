@@ -9,11 +9,11 @@ def test_applicant_roles_are_inferred_from_explicit_schema_labels():
 
 def test_joint_account_requires_separate_applicant_destinations():
     result = review_applicant_structure(
-        [{"field": "Account Holder Name"}, {"field": "Joint Applicant 2 Name"}],
+        [{"field": "Account Holder Name"}],
         form_scope="Joint Savings",
     )
     assert result["blocked"]
-    assert "primary applicant" in result["issues"][0]
+    assert "separate joint applicant destination" in result["issues"][0]
 
 
 def test_minor_account_requires_guardian_fields():
@@ -32,3 +32,13 @@ def test_minor_account_accepts_explicit_guardian_fields():
     )
     assert not result["blocked"]
     assert "Guardian / Parent" in result["roles"]
+
+
+def test_joint_account_accepts_primary_and_separate_joint_fields():
+    result = review_applicant_structure(
+        [{"field": "Account Holder Name"}, {"field": "Joint Applicant 2 Name"}],
+        form_scope="Joint Savings",
+    )
+    assert not result["blocked"]
+    assert "Primary Applicant" in result["roles"]
+    assert "Joint Applicant 2" in result["roles"]
