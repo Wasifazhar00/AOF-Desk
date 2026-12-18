@@ -411,7 +411,10 @@ def make_approximate_pdf_render_task(html, destination, sheet_count):
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
             printer.setOutputFileName(str(output))
-            document.print(printer)
+            print_document = getattr(document, "print_", None) or getattr(document, "print", None)
+            if print_document is None:
+                raise RuntimeError("This PySide6 build does not expose QTextDocument's print method.")
+            print_document(printer)
             if not output.is_file() or output.stat().st_size < 100:
                 raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
         except Exception:
@@ -457,7 +460,10 @@ def make_print_render_task(html, printer):
                  "Preparing the selected pages for the Windows print system…")
         document = QTextDocument()
         document.setHtml(markup)
-        document.print(printer)
+        print_document = getattr(document, "print_", None) or getattr(document, "print", None)
+        if print_document is None:
+            raise RuntimeError("This PySide6 build does not expose QTextDocument's print method.")
+        print_document(printer)
         progress("Print rendering", 1, 1, 0,
                  "The print job was sent to the Windows print system.")
         return {"mode": "print_render"}
