@@ -133,3 +133,16 @@ Final form-to-field review polish — 17 December 2026
 Final lint correction and validation trigger — 17 December 2026
 - Removed the unnecessary future-annotations import from the form-field discovery service so module imports satisfy Ruff E402.
 - Trigger the full Windows validation on this exact branch head. Require all tests, lint, offline bilingual OCR smoke test, installer and portable packaging to pass before distributing artifacts.
+
+
+Customer safety and reliability hardening — 18 December 2026
+- Excel COM workbook-open failures are classified as Excel automation failures and offer an explicit compatibility-copy recovery path, even when the source file is not locked by another application.
+- Temporary workbook files are cleaned up when Excel COM startup fails.
+- Added New customer reset: rebuild a fresh working copy from the original source and clear only Data destination values; formula destinations are protected.
+- Added current-session identity reconciliation between successive PDFs; a mismatch blocks saving until a new customer session is started. Stale values in the original workbook are not used as identity baselines.
+- Added CNIC, Pakistani mobile, Pakistan IBAN and date validation before approved Data updates.
+- OCR confidence gating now uses page confidence and weak-word evidence; low/unscored OCR requires operator correction before Update.
+- Added per-workbook backup retention (10 copies / 90 days) and age-based cleanup of app-owned working copies (30 days).
+- Pinned Windows dependency versions and strengthened Ruff checks with bugbear rules.
+- Added licensing review documentation: PyMuPDF remains AGPL-3.0/commercial dual-licensed; do not redistribute until the owner selects a licensing path.
+- Run the full Windows tests, strengthened lint, offline bilingual OCR smoke test, installer and portable packaging on this exact branch head.
