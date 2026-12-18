@@ -997,6 +997,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         except RuntimeError as exc:
             self._background_mode = None
             self._hide_background_progress()
+            self.cancel_operation_button.show()
             QMessageBox.information(self, "Operation already running", str(exc))
             return False
 
