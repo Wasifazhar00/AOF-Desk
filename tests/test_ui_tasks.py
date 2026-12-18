@@ -7,6 +7,7 @@ from aofdesk.services.ui_tasks import (
     make_new_customer_task,
     make_form_discovery_task,
     make_candidate_write_task,
+    make_legacy_extraction_task,
 )
 
 
@@ -112,3 +113,42 @@ def test_candidate_write_task_updates_only_app_owned_review_sheet(tmp_path):
         assert workbook["AOF_Extraction"]["E2"].value == "New Customer"
     finally:
         workbook.close()
+
+
+
+def test_legacy_extraction_task_runs_pdf_ocr_and_mapping_in_worker(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import aofdesk.services.pdf_reader as pdf_reader
+    import aofdesk.services.ocr as ocr
+    import aofdesk.services.field_extract as field_extract
+
+    page = SimpleNamespace(
+        page_number=1, page_index=0, text="Customer Name: Example",
+        ocr_text="", is_scanned=False, word_count=4,
+        ocr_confidence=None, low_confidence_words=0,
+    )
+    candidate = {
+        "field": "Customer Name", "value": "Example", "page": 1,
+        "source": "Native text", "confidence": 99, "low_confidence_words": 0,
+        "target_sheet": "Data", "target_cell": "E1", "source_label": "Customer Name",
+        "not_found": False, "suspicious_value": False,
+    }
+    monkeypatch.setattr(pdf_reader, "extract_pdf", lambda path: [page])
+    monkeypatch.setattr(ocr, "ocr_pdf_pages_data", lambda *args, **kwargs: ({}, {}))
+    monkeypatch.setattr(
+        field_extract, "extract_labeled_candidates",
+        lambda pages, learning, scope: [dict(candidate)],
+    )
+    learning = SimpleNamespace(rules=[])
+
+    task = make_legacy_extraction_task(
+        tmp_path / "input.pdf", None, "*", [], learning, {},
+        native_workbook=False,
+    )
+    progress = []
+    result = task(lambda *args: progress.append(args), _Token())
+
+    assert result["mode"] == "legacy_result"
+    assert result["result"]["candidates"][0]["value"] == "Example"
+    assert result["result"]["ocr_pages"] == 0
+    assert progress
