@@ -13,7 +13,7 @@ from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, valida
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import (inspect_workbook, prepare_working_copy, write_extraction_candidates, clear_customer_values_compat)
 from aofdesk.services.learning import LabelLearningStore, normalize_label
-from aofdesk.services.backup import backup_file, list_backups, restore_backup, cleanup_working_copies, delete_working_copy
+from aofdesk.services.backup import backup_file, list_backups, cleanup_working_copies, delete_working_copy
 from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
                                              read_urdu_character_map, normalize_urdu_text,
