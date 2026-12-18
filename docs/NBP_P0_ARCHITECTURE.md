@@ -22,7 +22,14 @@ The inspection confirmed that the Urdu ToUnicode mapping is not reliable, so
 font-run isolation is necessary for this particular PDF. This is a structural
 inspection, not a field-accuracy certification.
 
+The review workflow validates common Pakistani banking identifiers and values
+before any Update decision is written. Pakistan IBAN uses the mod-97 checksum;
+DOB/age and CNIC issue/expiry relationships are cross-checked when the operator
+approves those related fields together. A validation warning blocks the save
+until the operator corrects the candidate values.
+
 Known limitation: table detection quality depends on PyMuPDF's table finder and
-the exact PDF layout. The actual four-page NBP AOF is required to tune table
-boundaries, declaration exclusion and pairing confidence before claiming the
-acceptance percentages.
+the exact PDF layout. The four synthetic fixtures exercise the four row patterns,
+but the actual NBP PDF still needs an independently labelled gold set to measure
+character-level Urdu accuracy and pairing precision/recall. No 95% real-form
+accuracy claim is made from synthetic tests or OCR non-empty output coverage.
