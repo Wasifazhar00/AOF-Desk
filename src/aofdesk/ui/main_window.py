@@ -748,7 +748,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.information(self, "Operation already running", str(exc))
 
     def _finish_print_preparation(self, html):
-        pending = self._pending_print
         self._pending_print = None
         self._background_mode = None
         try:
