@@ -27,3 +27,10 @@ def test_invalid_workbook_has_recovery_instructions():
     message = explain_error(zipfile.BadZipFile("bad workbook"), "open")
     assert "AOF-XLSX-001" in message
     assert "Save As" in message
+
+
+def test_excel_com_failure_has_specific_guidance_not_file_lock_assumption():
+    message = explain_error(RuntimeError("Microsoft Excel COM automation could not prepare the working copy"), "workbook setup")
+    assert "AOF-EXCEL-001" in message
+    assert "even when the workbook is not open" in message
+    assert "compatibility-copy route" in message
