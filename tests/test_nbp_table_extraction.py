@@ -273,3 +273,29 @@ def test_specific_alias_wins_over_a_shared_generic_alias():
     candidates = map_nbp_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == ["CHOWK AZAM", "1894"]
     assert not any(item["ambiguous"] for item in candidates)
+
+
+
+def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    fields = [
+        {"english_label": "Occupation", "value": "Defence Forces Employee", "page": 1,
+         "pairing_confidence": 0.95},
+        {"english_label": "Consumer Segment",
+         "value": "Consumer-SALARIED PERSON - GOVERNMENT", "page": 1,
+         "pairing_confidence": 0.95},
+        {"english_label": "Employer Name", "value": "PAK AIR FORCE", "page": 1,
+         "pairing_confidence": 0.95},
+    ]
+    schema = [
+        {"field": "Name of Customer's Business", "pdf_label": "Employer Name",
+         "target_cell": "E8", "value_type": "BusinessName"},
+        {"field": "Nature of Customer's Business", "pdf_label": "Employer Name",
+         "target_cell": "E11", "value_type": "BusinessNature"},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert candidates[0]["not_applicable"] is True
+    assert candidates[0]["value"] == ""
+    assert candidates[1]["not_found"] is True
+    assert candidates[1]["value"] == ""
