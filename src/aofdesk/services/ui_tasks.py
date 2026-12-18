@@ -6,7 +6,6 @@ Python data so the GUI thread can apply results safely after completion.
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
 
 
 def _com_initialize():
@@ -59,6 +58,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
         cancel_token.raise_if_cancelled()
         progress("Workbook inspection", 0, 0, None, "Reading workbook sheets and form structure…")
         info = inspect_workbook(working)
+        cancel_token.raise_if_cancelled()
         cleanup_working_copies(folder, keep=working)
         progress("Workbook setup", 1, 1, 0, "Protected working copy is ready.")
         return {"mode": "workbook_setup", "source": str(source_path),
