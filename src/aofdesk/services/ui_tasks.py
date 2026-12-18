@@ -413,3 +413,41 @@ def make_approximate_pdf_render_task(html, destination, sheet_count):
         return {"mode": "pdf_export_approx", "path": str(output)}
 
     return task
+
+
+
+def make_read_corrections_task(workbook_path):
+    """Read operator-entered correction cells without blocking the review window."""
+    source = str(Path(workbook_path).expanduser().resolve())
+
+    def task(progress, cancel_token):
+        from .workbook import read_extraction_corrections
+        cancel_token.raise_if_cancelled()
+        progress("Read verified corrections", 0, 0, None,
+                 "Reading operator-entered values from AOF_Extraction…")
+        corrections = read_extraction_corrections(source)
+        cancel_token.raise_if_cancelled()
+        progress("Read verified corrections", 1, 1, 0,
+                 f"Found {len(corrections)} verified correction(s).")
+        return {"mode": "load_corrections", "corrections": corrections}
+
+    return task
+
+
+def make_print_render_task(html, printer):
+    """Render prepared print markup off the UI thread after the native dialog closes."""
+    markup = str(html)
+
+    def task(progress, cancel_token):
+        from PySide6.QtGui import QTextDocument
+        cancel_token.raise_if_cancelled()
+        progress("Print rendering", 0, 0, None,
+                 "Preparing the selected pages for the Windows print system…")
+        document = QTextDocument()
+        document.setHtml(markup)
+        document.print(printer)
+        progress("Print rendering", 1, 1, 0,
+                 "The print job was sent to the Windows print system.")
+        return {"mode": "print_render"}
+
+    return task
