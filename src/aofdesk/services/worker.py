@@ -102,11 +102,11 @@ class Worker(QRunnable):
 
         try:
             self.cancel_token.raise_if_cancelled()
+            # Tasks observe cancellation at safe checkpoints. Once a task has
+            # returned successfully, a late Cancel click must not misreport a
+            # committed file operation as cancelled.
             result = self.task(progress, self.cancel_token)
-            if self.cancel_token.is_cancelled():
-                self.signals.cancelled.emit()
-            else:
-                self.signals.finished.emit(result)
+            self.signals.finished.emit(result)
         except OperationCancelled:
             self.signals.cancelled.emit()
         except Exception:
