@@ -541,32 +541,40 @@ class MainWindow(MainWindowPages, QMainWindow):
         result = payload["result"]
         schema = payload["schema"]
         self.form_field_discovery = result
-        relevant_targets = {
-            str(item.get("target_cell", "")).replace("$", "").upper()
-            for item in (result["fields"] if result["has_direct_links"] else schema)
-        }
-        for row, candidate in enumerate(self.candidates):
-            target = str(candidate.get("target_cell", "")).replace("$", "").upper()
-            candidate["selected_form_relevant"] = bool(target and target in relevant_targets)
-            if row < self.candidate_table.rowCount():
-                status_item = self.candidate_table.item(row, 6)
-                if status_item:
-                    suffix = (
-                        " · selected-form linked" if candidate["selected_form_relevant"]
-                        else " · other Data field (kept)"
-                    )
-                    status_item.setText(
-                        status_item.text().split(" · selected-form", 1)[0]
-                        .split(" · other Data field", 1)[0] + suffix
-                    )
-        shown_fields = result["fields"] if result["has_direct_links"] else schema
-        self.form_discovery_table.setRowCount(len(shown_fields))
-        for row, field in enumerate(shown_fields):
-            destination = str(field.get("target_sheet") or "Data") + "!" + str(field.get("target_cell") or "")
-            for column, value in enumerate([
-                field.get("field", ""), destination, field.get("pdf_label", "")
-            ]):
-                self.form_discovery_table.setItem(row, column, QTableWidgetItem(str(value)))
+        self.candidate_table.setUpdatesEnabled(False)
+        self.form_discovery_table.setUpdatesEnabled(False)
+        try:
+            relevant_targets = {
+                str(item.get("target_cell", "")).replace("$", "").upper()
+                for item in (result["fields"] if result["has_direct_links"] else schema)
+            }
+            for row, candidate in enumerate(self.candidates):
+                target = str(candidate.get("target_cell", "")).replace("$", "").upper()
+                candidate["selected_form_relevant"] = bool(target and target in relevant_targets)
+                if row < self.candidate_table.rowCount():
+                    status_item = self.candidate_table.item(row, 6)
+                    if status_item:
+                        suffix = (
+                            " · selected-form linked" if candidate["selected_form_relevant"]
+                            else " · other Data field (kept)"
+                        )
+                        status_item.setText(
+                            status_item.text().split(" · selected-form", 1)[0]
+                            .split(" · other Data field", 1)[0] + suffix
+                        )
+            shown_fields = result["fields"] if result["has_direct_links"] else schema
+            self.form_discovery_table.setRowCount(len(shown_fields))
+            for row, field in enumerate(shown_fields):
+                destination = str(field.get("target_sheet") or "Data") + "!" + str(field.get("target_cell") or "")
+                for column, value in enumerate([
+                    field.get("field", ""), destination, field.get("pdf_label", "")
+                ]):
+                    self.form_discovery_table.setItem(row, column, QTableWidgetItem(str(value)))
+        finally:
+            self.candidate_table.setUpdatesEnabled(True)
+            self.form_discovery_table.setUpdatesEnabled(True)
+            self.candidate_table.viewport().update()
+            self.form_discovery_table.viewport().update()
         if result["has_direct_links"]:
             detail = (
                 f"Found {result['matched_fields']} of {result['all_fields']} Data fields directly "
