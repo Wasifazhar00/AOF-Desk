@@ -20,6 +20,9 @@ from aofdesk.services.ocr import bundled_tesseract
 _LOCK = threading.RLock()
 _CACHE = OrderedDict()
 _CACHE_LIMIT = 512
+_CACHE_HITS = 0
+_CACHE_MISSES = 0
+_CACHE_PERSISTENT_HITS = 0
 
 
 def _cache_path() -> Path:
@@ -126,16 +129,22 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         raise ValueError("Urdu OCR bounding box is invalid.")
     key_data = (_pdf_fingerprint(path), int(page_index), rect, _hint_key(normalized_urdu_hint))
     key = hashlib.sha256(repr(key_data).encode("utf-8")).hexdigest()
+    global _CACHE_HITS, _CACHE_MISSES, _CACHE_PERSISTENT_HITS
     with _LOCK:
         if key in _CACHE:
+            _CACHE_HITS += 1
             _CACHE.move_to_end(key)
             return {**_CACHE[key], "cache_hit": True}
     cached = _persistent_get(key)
     if cached is not None:
         with _LOCK:
+            _CACHE_HITS += 1
+            _CACHE_PERSISTENT_HITS += 1
             _CACHE[key] = cached
             _CACHE.move_to_end(key)
         return {**cached, "cache_hit": True}
+    with _LOCK:
+        _CACHE_MISSES += 1
 
     with fitz.open(path) as document:
         page = document[int(page_index)]
@@ -161,4 +170,12 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
 
 def cache_stats() -> dict:
     with _LOCK:
-        return {"memory_entries": len(_CACHE), "memory_limit": _CACHE_LIMIT}
+        total = _CACHE_HITS + _CACHE_MISSES
+        return {
+            "memory_entries": len(_CACHE),
+            "memory_limit": _CACHE_LIMIT,
+            "hits": _CACHE_HITS,
+            "misses": _CACHE_MISSES,
+            "persistent_hits": _CACHE_PERSISTENT_HITS,
+            "hit_rate": round(_CACHE_HITS / total, 4) if total else None,
+        }
