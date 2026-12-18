@@ -33,3 +33,33 @@ def test_restore_task_protects_destination_before_replacing_it(tmp_path):
 class _Token:
     def raise_if_cancelled(self):
         return None
+
+
+
+def test_restore_cancellation_after_safety_backup_keeps_destination_unchanged(tmp_path):
+    from aofdesk.services.worker import OperationCancelled
+
+    source = tmp_path / "source.xlsx"
+    destination = tmp_path / "working.xlsx"
+    source.write_bytes(b"new-data")
+    destination.write_bytes(b"existing-data")
+
+    class CancelAtRestoreBoundary:
+        calls = 0
+
+        def raise_if_cancelled(self):
+            self.calls += 1
+            if self.calls == 2:
+                raise OperationCancelled("cancelled")
+
+    try:
+        make_restore_task(source, destination)(lambda *args: None, CancelAtRestoreBoundary())
+    except OperationCancelled:
+        pass
+    else:
+        raise AssertionError("Expected cancellation before replacing the destination")
+
+    assert destination.read_bytes() == b"existing-data"
+    backups = list((tmp_path / "AOF-Desk Backups").glob("working_*.xlsx"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == b"existing-data"
