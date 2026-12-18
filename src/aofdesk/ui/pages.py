@@ -1,0 +1,479 @@
+"""Composable workflow page builders for the AOF Desk main window."""
+from PySide6.QtWidgets import (
+    QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget,
+)
+
+
+class MainWindowPages:
+    def _import_page(self):
+        """Beginner-friendly dashboard and safe file intake entry point."""
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(18, 18, 18, 22)
+        box.setSpacing(16)
+
+        hero = QFrame()
+        hero.setObjectName("heroCard")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(26, 24, 26, 24)
+        hero_layout.setSpacing(9)
+
+        eyebrow = QLabel("AOF DESK  /  WORKSPACE")
+        eyebrow.setStyleSheet("color:#52739e; font-size:9pt; font-weight:700; letter-spacing:1px;")
+        title = QLabel("Welcome. Let's get your forms ready.")
+        title.setObjectName("heroTitle")
+        title.setWordWrap(True)
+        subtitle = QLabel(
+            "Extract customer details from a filled PDF, review every value, "
+            "then update a separate copy of your Excel workbook."
+        )
+        subtitle.setObjectName("heroSubtitle")
+        subtitle.setWordWrap(True)
+        safety = QLabel(
+            "Your original PDF and Excel workbook are kept unchanged. "
+            "Nothing is written to the master sheet until you approve it."
+        )
+        safety.setWordWrap(True)
+        safety.setStyleSheet(
+            "background:#edf6f1; color:#245c43; border:1px solid #d4e9dc; "
+            "border-radius:9px; padding:10px 12px; font-weight:600;"
+        )
+        hero_layout.addWidget(eyebrow)
+        hero_layout.addWidget(title)
+        hero_layout.addWidget(subtitle)
+        hero_layout.addSpacing(5)
+        hero_layout.addWidget(safety)
+        box.addWidget(hero)
+
+        steps_title = QLabel("Your workflow")
+        steps_title.setObjectName("sectionTitle")
+        box.addWidget(steps_title)
+        steps = QHBoxLayout()
+        steps.setSpacing(10)
+        for number, heading, detail in (
+            ("01", "Select files", "Choose the workbook and filled PDF."),
+            ("02", "Review values", "Check OCR results and correct anything missed."),
+            ("03", "Approve & export", "Update a new workbook and export selected forms."),
+        ):
+            card = QFrame()
+            card.setObjectName("actionCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(15, 14, 15, 14)
+            card_layout.setSpacing(6)
+            badge = QLabel(number)
+            badge.setObjectName("stepNumber")
+            badge.setMaximumWidth(42)
+            heading_label = QLabel(heading)
+            heading_label.setStyleSheet("font-weight:700; color:#1d3150;")
+            detail_label = QLabel(detail)
+            detail_label.setObjectName("muted")
+            detail_label.setWordWrap(True)
+            card_layout.addWidget(badge)
+            card_layout.addWidget(heading_label)
+            card_layout.addWidget(detail_label)
+            card_layout.addStretch()
+            steps.addWidget(card, 1)
+        box.addLayout(steps)
+
+        files_title = QLabel("Start a task")
+        files_title.setObjectName("sectionTitle")
+        box.addWidget(files_title)
+        files_row = QHBoxLayout()
+        files_row.setSpacing(12)
+
+        workbook_card = QFrame()
+        workbook_card.setObjectName("actionCard")
+        workbook_layout = QVBoxLayout(workbook_card)
+        workbook_layout.setContentsMargins(17, 16, 17, 16)
+        workbook_layout.setSpacing(9)
+        workbook_heading = QLabel("1. Excel master workbook")
+        workbook_heading.setStyleSheet("font-weight:700; color:#1d3150;")
+        self.xlsx_label = QLabel("No Excel workbook selected")
+        self.xlsx_label.setObjectName("muted")
+        self.xlsx_label.setWordWrap(True)
+        xbtn = QPushButton("Choose Excel workbook")
+        xbtn.setObjectName("primaryButton")
+        xbtn.clicked.connect(self.choose_workbook)
+        workbook_layout.addWidget(workbook_heading)
+        workbook_layout.addWidget(self.xlsx_label)
+        workbook_layout.addWidget(xbtn)
+        workbook_layout.addStretch()
+
+        pdf_card = QFrame()
+        pdf_card.setObjectName("actionCard")
+        pdf_layout = QVBoxLayout(pdf_card)
+        pdf_layout.setContentsMargins(17, 16, 17, 16)
+        pdf_layout.setSpacing(9)
+        pdf_heading = QLabel("2. Filled account-opening PDF")
+        pdf_heading.setStyleSheet("font-weight:700; color:#1d3150;")
+        self.pdf_label = QLabel("No PDF selected")
+        self.pdf_label.setObjectName("muted")
+        self.pdf_label.setWordWrap(True)
+        pbtn = QPushButton("Choose filled PDF")
+        pbtn.setObjectName("quietButton")
+        pbtn.clicked.connect(self.choose_pdf)
+        pdf_layout.addWidget(pdf_heading)
+        pdf_layout.addWidget(self.pdf_label)
+        pdf_layout.addWidget(pbtn)
+        pdf_layout.addStretch()
+
+        files_row.addWidget(workbook_card, 1)
+        files_row.addWidget(pdf_card, 1)
+        box.addLayout(files_row)
+
+        reset_row = QHBoxLayout()
+        self.new_customer_button = QPushButton("New customer · clear previous customer data")
+        self.new_customer_button.setObjectName("quietButton")
+        self.new_customer_button.clicked.connect(self.new_customer)
+        reset_note = QLabel("Start a separate customer session from the original template.")
+        reset_note.setObjectName("muted")
+        reset_note.setWordWrap(True)
+        reset_row.addWidget(reset_note, 1)
+        reset_row.addWidget(self.new_customer_button)
+        box.addLayout(reset_row)
+
+        batch_row = QHBoxLayout()
+        self.batch_status = QLabel("Batch mode: no PDFs queued.")
+        self.batch_status.setObjectName("muted")
+        self.batch_status.setWordWrap(True)
+        batch_button = QPushButton("Choose multiple customer PDFs")
+        batch_button.clicked.connect(self.choose_batch_pdfs)
+        self.batch_continue_button = QPushButton("Continue batch")
+        self.batch_continue_button.clicked.connect(self.continue_batch)
+        self.batch_continue_button.setEnabled(False)
+        batch_row.addWidget(self.batch_status, 1)
+        batch_row.addWidget(batch_button)
+        batch_row.addWidget(self.batch_continue_button)
+        box.addLayout(batch_row)
+
+        practice_row = QHBoxLayout()
+        practice_note = QLabel("No sample files yet? Practice safely with fictional data.")
+        practice_note.setObjectName("muted")
+        practice_note.setWordWrap(True)
+        practice_button = QPushButton("Try sample practice")
+        practice_button.setObjectName("quietButton")
+        practice_button.clicked.connect(self.start_practice_mode)
+        practice_row.addWidget(practice_note, 1)
+        practice_row.addWidget(practice_button)
+        box.addLayout(practice_row)
+
+        details_title = QLabel("Workbook and PDF status")
+        details_title.setObjectName("sectionTitle")
+        box.addWidget(details_title)
+        self.summary = QTableWidget(0, 4)
+        self.summary.setHorizontalHeaderLabels(["Sheet", "Rows", "Columns", "Merged cells"])
+        self.summary.horizontalHeader().setStretchLastSection(True)
+        self.summary.setAlternatingRowColors(True)
+        self.summary.setMaximumHeight(180)
+        box.addWidget(self.summary)
+        self.pdf_summary = QLabel("PDF extraction summary will appear here.")
+        self.pdf_summary.setWordWrap(True)
+        self.pdf_summary.setObjectName("muted")
+        box.addWidget(self.pdf_summary)
+        box.addStretch()
+        return page
+
+
+    def _extract_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(18, 16, 18, 18)
+        box.setSpacing(12)
+
+        heading = QLabel("Review extracted information")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+
+        instruction = QFrame()
+        instruction.setObjectName("actionCard")
+        instruction_layout = QVBoxLayout(instruction)
+        instruction_layout.setContentsMargins(15, 12, 15, 12)
+        instruction_text = QLabel(
+            "Check the detected values before they reach Excel. Select a row to correct a missed field "
+            "with PDF-area OCR, or load a verified correction from the AOF_Extraction sheet. "
+            "Nothing is saved to Data until you approve it."
+        )
+        instruction_text.setWordWrap(True)
+        instruction_layout.addWidget(instruction_text)
+        box.addWidget(instruction)
+
+        scope_row = QHBoxLayout()
+        scope_label = QLabel("PDF label profile")
+        scope_label.setStyleSheet("font-weight:700;")
+        scope_row.addWidget(scope_label)
+        self.form_scope_combo = QComboBox()
+        self.form_scope_combo.addItem("Auto-detect", "*")
+        self.form_scope_combo.setMinimumWidth(190)
+        scope_row.addWidget(self.form_scope_combo)
+        scope_row.addStretch()
+        box.addLayout(scope_row)
+
+        scope_note = QLabel(
+            "The profile helps match different PDF labels; it does not select the destination form. "
+            "Approved values always update the Data master sheet. Choose output forms separately."
+        )
+        scope_note.setObjectName("muted")
+        scope_note.setWordWrap(True)
+        box.addWidget(scope_note)
+
+        self.candidate_table = QTableWidget(0, 9)
+        self.candidate_table.setHorizontalHeaderLabels(
+            ["English field", "Candidate value", "PDF page", "Source",
+             "OCR confidence", "Target", "Mapping", "PDF label (editable)", "Decision"])
+        self.candidate_table.horizontalHeader().setStretchLastSection(True)
+        self.candidate_table.setAlternatingRowColors(True)
+        self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.candidate_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.candidate_table.verticalHeader().setDefaultSectionSize(40)
+        self.candidate_table.setColumnWidth(0, 180)
+        self.candidate_table.setColumnWidth(1, 210)
+        self.candidate_table.setColumnWidth(2, 68)
+        self.candidate_table.setColumnWidth(3, 125)
+        self.candidate_table.setColumnWidth(4, 92)
+        self.candidate_table.setColumnWidth(5, 135)
+        self.candidate_table.setColumnWidth(6, 115)
+        self.candidate_table.setColumnWidth(7, 175)
+        self.candidate_table.itemChanged.connect(self._candidate_item_changed)
+        box.addWidget(self.candidate_table, 1)
+
+        recovery_row = QHBoxLayout()
+        rerun = QPushButton("Re-run extraction")
+        rerun.setObjectName("primaryButton")
+        rerun.clicked.connect(self.run_extraction)
+        region = QPushButton("Read selected PDF area")
+        region.clicked.connect(lambda: select_pdf_region(self))
+        corrections = QPushButton("Load verified corrections")
+        corrections.clicked.connect(lambda: load_sheet_corrections(self))
+        for button in (rerun, region, corrections):
+            recovery_row.addWidget(button)
+        recovery_row.addStretch()
+        box.addLayout(recovery_row)
+
+        decision_row = QHBoxLayout()
+        learning = QPushButton("Approve label learning")
+        learning.clicked.connect(lambda: approve_selected_learning(self))
+        keep = QPushButton("Keep all")
+        keep.clicked.connect(lambda: self.set_all_decisions("Keep"))
+        update = QPushButton("Update all")
+        update.clicked.connect(lambda: self.set_all_decisions("Update"))
+        clear = QPushButton("Clear all")
+        clear.clicked.connect(lambda: self.set_all_decisions("Clear"))
+        forms = QPushButton("Choose output forms")
+        forms.clicked.connect(lambda: self.nav.setCurrentRow(3))
+        approval = QPushButton("Review proposed changes  →")
+        approval.setObjectName("primaryButton")
+        approval.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
+        for button in (learning, keep, update, clear, forms):
+            decision_row.addWidget(button)
+        decision_row.addStretch()
+        decision_row.addWidget(approval)
+        box.addLayout(decision_row)
+        return page
+
+
+    def _learning_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Teach AOF Desk your labels")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Map an alternate PDF label to the exact field label in Data. "
+                             "Use form scope when the same wording means different things on different forms. "
+                             "For a new field, add its label and destination to Data first; you can then teach its PDF label here."))
+        self.alias_input = QLineEdit()
+        self.alias_input.setPlaceholderText("Printed label, e.g. Customer's Full Name")
+        self.field_input = QLineEdit()
+        self.field_input.setPlaceholderText("Exact field label from Data sheet")
+        self.form_input = QLineEdit()
+        self.form_input.setPlaceholderText("Form scope (optional; * means all forms)")
+        self.sheet_input = QLineEdit("Data")
+        self.sheet_input.setPlaceholderText("Destination sheet (Data master)")
+        self.sheet_input.setReadOnly(True)
+        self.cell_input = QLineEdit()
+        self.cell_input.setPlaceholderText("Data destination cell (optional, e.g. E6)")
+        for widget in (self.alias_input, self.field_input, self.form_input,
+                       self.sheet_input, self.cell_input):
+            box.addWidget(widget)
+        row = QHBoxLayout()
+        teach = QPushButton("Save learning rule")
+        teach.clicked.connect(self.teach_label)
+        export = QPushButton("Export rules")
+        export.clicked.connect(self.export_rules)
+        imp = QPushButton("Import rules")
+        imp.clicked.connect(self.import_rules)
+        remove = QPushButton("Remove selected rule")
+        remove.clicked.connect(self.remove_selected_rule)
+        row.addWidget(teach)
+        row.addWidget(export)
+        row.addWidget(imp)
+        row.addWidget(remove)
+        box.addLayout(row)
+        self.rules_summary = QLabel(
+            f"{len(self.learning.rules)} saved local rules · storage: {self.learning.path}"
+        )
+        self.rules_summary.setWordWrap(True)
+        box.addWidget(self.rules_summary)
+        self.rules_list = QListWidget()
+        box.addWidget(self.rules_list, 1)
+        self.refresh_rules_list()
+        return page
+
+
+    def _backup_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Backups and recovery")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Create a timestamped copy of a workbook, or restore a previous copy. "
+                             "Restoring over an existing file first backs up the current file."))
+        row = QHBoxLayout()
+        create = QPushButton("Back up workbook")
+        create.clicked.connect(self.create_backup)
+        restore = QPushButton("Restore selected backup")
+        restore.clicked.connect(self.restore_selected_backup)
+        row.addWidget(create)
+        row.addWidget(restore)
+        box.addLayout(row)
+        self.backup_list = QListWidget()
+        box.addWidget(self.backup_list, 1)
+        self.refresh_backups()
+        return page
+
+
+
+
+
+
+    def _approval_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        box.setContentsMargins(18, 16, 18, 18)
+        box.setSpacing(13)
+
+        heading = QLabel("Confirm changes before saving")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+
+        status_card = QFrame()
+        status_card.setObjectName("actionCard")
+        status_layout = QVBoxLayout(status_card)
+        status_layout.setContentsMargins(16, 13, 16, 13)
+        self.approval_status = QLabel("Review candidate decisions before saving.")
+        self.approval_status.setWordWrap(True)
+        status_layout.addWidget(self.approval_status)
+        box.addWidget(status_card)
+
+        table_title = QLabel("Proposed changes")
+        table_title.setObjectName("sectionTitle")
+        box.addWidget(table_title)
+        self.approval_table = QTableWidget(0, 4)
+        self.approval_table.setHorizontalHeaderLabels(
+            ["Data field", "Approved value", "Destination", "Decision"])
+        self.approval_table.horizontalHeader().setStretchLastSection(True)
+        self.approval_table.setAlternatingRowColors(True)
+        self.approval_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.approval_table.verticalHeader().setDefaultSectionSize(38)
+        box.addWidget(self.approval_table, 1)
+
+        note = QLabel(
+            "Keep = no change. Update = write the reviewed value. Clear = explicitly clear the destination. "
+            "Saving creates a NEW workbook; your source workbook is not overwritten."
+        )
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        box.addWidget(note)
+
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh summary")
+        refresh.clicked.connect(self.refresh_approval)
+        back = QPushButton("Back to extraction")
+        back.clicked.connect(lambda: self.nav.setCurrentRow(1))
+        save = QPushButton("Save approved changes to a NEW workbook")
+        save.setObjectName("primaryButton")
+        save.clicked.connect(self.save_reviewed_workbook)
+        row.addWidget(back)
+        row.addWidget(refresh)
+        row.addStretch()
+        row.addWidget(save)
+        box.addLayout(row)
+        return page
+
+
+    def _forms_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Choose form sheets")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel(
+            "Choose which workbook forms to preview, print or export. Data is the single master destination; "
+            "formulas and linked cells on each selected sheet read from Data. This selection does not change when extraction is re-run."
+        ))
+        self.forms_summary = QLabel("No output forms selected yet.")
+        self.forms_summary.setObjectName("muted")
+        box.addWidget(self.forms_summary)
+        discovery_help = QLabel(
+            "After selecting sheets, choose Find relevant fields. AOF Desk checks formulas for direct "
+            "links to Data cells and shows the exact master fields used by those forms. If the template "
+            "uses named ranges, VBA or fixed values, it safely keeps the complete Data field list."
+        )
+        discovery_help.setWordWrap(True)
+        discovery_help.setObjectName("muted")
+        box.addWidget(discovery_help)
+        self.form_discovery_summary = QLabel("Relevant Data fields have not been scanned yet.")
+        self.form_discovery_summary.setWordWrap(True)
+        self.form_discovery_summary.setObjectName("muted")
+        box.addWidget(self.form_discovery_summary)
+        self.form_discovery_table = QTableWidget(0, 3)
+        self.form_discovery_table.setHorizontalHeaderLabels(["Data field", "Destination", "PDF label hint"])
+        self.form_discovery_table.horizontalHeader().setStretchLastSection(True)
+        self.form_discovery_table.setAlternatingRowColors(True)
+        self.form_discovery_table.setMaximumHeight(220)
+        box.addWidget(self.form_discovery_table)
+        self.forms_list = QListWidget()
+        self.forms_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.forms_list.itemChanged.connect(self.update_forms_summary)
+        box.addWidget(self.forms_list, 1)
+        row = QHBoxLayout()
+        all_btn = QPushButton("Select all")
+        all_btn.clicked.connect(lambda: self.set_form_checks(True))
+        none_btn = QPushButton("Select none")
+        none_btn.clicked.connect(lambda: self.set_form_checks(False))
+        find_btn = QPushButton("Find relevant fields")
+        find_btn.setObjectName("primaryButton")
+        find_btn.clicked.connect(self.discover_form_fields)
+        preview_btn = QPushButton("Preview selected sheets")
+        preview_btn.clicked.connect(self.refresh_preview)
+        row.addWidget(all_btn)
+        row.addWidget(none_btn)
+        row.addStretch()
+        row.addWidget(find_btn)
+        row.addWidget(preview_btn)
+        box.addLayout(row)
+        return page
+
+
+    def _preview_page(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        heading = QLabel("Preview, export and print")
+        heading.setObjectName("brand")
+        box.addWidget(heading)
+        box.addWidget(QLabel("Preview uses workbook cell values and basic formatting. Excel pagination, shapes and VBA-driven layouts may differ."))
+        self.preview = QTextBrowser()
+        box.addWidget(self.preview, 1)
+        row = QHBoxLayout()
+        refresh = QPushButton("Refresh preview")
+        refresh.clicked.connect(self.refresh_preview)
+        export = QPushButton("Export selected sheets to PDF")
+        export.clicked.connect(self.export_selected_pdf)
+        print_btn = QPushButton("Print selected sheets")
+        print_btn.clicked.connect(self.print_selected_sheets)
+        row.addWidget(refresh)
+        row.addWidget(export)
+        row.addWidget(print_btn)
+        box.addLayout(row)
+        return page
+
