@@ -13,6 +13,7 @@ from aofdesk.services.nbp_table_extraction import (
 )
 from aofdesk.services.workbook_data import (
     read_data_extraction_schema, read_extraction_schema, read_label_catalog,
+    read_master_identity,
 )
 
 
@@ -95,6 +96,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
             "AOF Desk will not use PDF_Extractor as a substitute."
         )
     catalog = read_label_catalog(workbook_path)
+    master_identity = read_master_identity(workbook_path)
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
@@ -110,5 +112,6 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         "fields": fields,
         "schema": schema,
         "candidates": candidates,
+        "master_identity": master_identity,
         "diagnostics": diagnostics,
     }
