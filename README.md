@@ -19,7 +19,9 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and fi
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore, with per-workbook retention (latest 10, maximum 90 days) and age-based cleanup of app-owned working copies after 30 days.
 - New customer reset: creates a fresh isolated copy from the selected original template and clears only Data destination values; it refuses to clear formula cells and never modifies the source.
-- Session identity reconciliation: subsequent PDFs are compared with the first identified customer in the active session; a mismatch blocks saving until a new customer session is started. Stale source-workbook values are not used as identity baselines.
+- Session identity reconciliation: subsequent PDFs are compared with the first reliable identified customer in the active session; a mismatch blocks saving until a new customer session is started. Stale source-workbook values are not used as identity baselines.
+- Sequential batch mode: queue multiple customer PDFs, review and save each customer separately, and create a fresh customer working copy between files.
+- Joint/minor applicant safeguards: applicant-specific Data fields are grouped by role; joint templates require separate primary/joint destinations, and minor templates require both minor and guardian/parent fields. The app blocks saving when the selected schema cannot safely represent those roles.
 - Banking-field validation for CNIC, Pakistani mobile numbers, Pakistan IBAN and dates; OCR candidates with low confidence or weak words require manual operator verification before Update.
 
 - New-output workbook saving with source protection and backup creation. When Microsoft Excel is installed, AOF Desk edits the isolated copy through Excel automation to preserve workbook-native shapes, drawings, VBA and print settings, then recalculates linked form formulas. If Excel automation is unavailable, a clearly warned compatibility save is offered; complex workbook objects may not survive that fallback.
