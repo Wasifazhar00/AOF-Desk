@@ -1523,7 +1523,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "Saving approved changes",
                 f"Applying {len(updates)} approved change(s) to a separate output file. This can take a little while.",
             )
-                native_excel_save = self.native_excel_mode
+            native_excel_save = self.native_excel_mode
             if native_excel_save:
                 try:
                     backup = save_cell_updates_with_excel(
@@ -1544,7 +1544,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                         self.workflow_panel.show_step("Save cancelled", "No approved changes were written. Your source workbook remains unchanged.")
                         return
                     self.workflow_panel.set_busy("Saving workbook", "Writing the approved values to the new compatibility copy.")
-                                native_excel_save = False
+                    native_excel_save = False
                     self.native_excel_mode = False
                     backup = save_cell_updates(
                         source, path, updates,
