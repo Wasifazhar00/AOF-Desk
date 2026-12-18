@@ -1,4 +1,7 @@
 """Composable workflow page builders for the AOF Desk main window."""
+from aofdesk.ui.extraction_actions import (
+    select_pdf_region, load_sheet_corrections, approve_selected_learning,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget,
