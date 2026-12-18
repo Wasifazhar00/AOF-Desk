@@ -1488,6 +1488,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.cancel_operation_button.show()
         if mode in ("workbook_setup", "new_customer"):
             self._background_mode = None
+            if mode == "new_customer":
+                self.batch_pdf_index = getattr(
+                    self, "_pending_new_customer_previous_batch_index", self.batch_pdf_index
+                )
             title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
             self._workflow_failed(
                 title, RuntimeError(detail),
@@ -1601,6 +1605,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.cancel_operation_button.show()
         if mode in ("workbook_setup", "new_customer"):
             self._background_mode = None
+            if mode == "new_customer":
+                self.batch_pdf_index = getattr(
+                    self, "_pending_new_customer_previous_batch_index", self.batch_pdf_index
+                )
             title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
             self.status.setText(title + " cancelled · previous files preserved")
             self.workflow_panel.show_step(
