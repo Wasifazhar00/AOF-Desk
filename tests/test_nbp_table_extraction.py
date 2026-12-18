@@ -299,3 +299,19 @@ def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer
     assert candidates[0]["value"] == ""
     assert candidates[1]["not_found"] is True
     assert candidates[1]["value"] == ""
+
+
+def test_urdu_ocr_disagreement_is_carried_to_the_review_candidate():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{"field": "Account Number", "pdf_label": "Account Number", "target_cell": "E5"}]
+    fields = [{
+        "english_label": "Account Number", "urdu_label": "اکاؤنٹ نمبر",
+        "urdu_disagreement": True, "urdu_alternates": ["اکاؤنٹ نام"],
+        "value": "1234567890", "page": 1, "pairing_confidence": 0.95,
+        "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+        "row_bbox": (1, 1, 10, 10),
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["urdu_disagreement"] is True
+    assert candidate["urdu_alternates"] == ["اکاؤنٹ نام"]
