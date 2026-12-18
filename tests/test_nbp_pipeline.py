@@ -51,3 +51,34 @@ def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     assert account_type["value"] == "Current"
     assert account_type["source"] == "Native PDF text"
     assert account_type["page"] == 1
+
+
+
+def test_pipeline_returns_existing_data_identity_for_pre_save_reconciliation(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from scripts.generate_nbp_fixtures import generate_fixtures
+    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+
+    fixture = generate_fixtures(tmp_path / "pdfs")[2]
+    workbook_path = tmp_path / "master.xlsx"
+    workbook = Workbook()
+    data = workbook.active
+    data.title = "Data"
+    data["E6"] = "OLD-ACCOUNT"
+    data["E7"] = "Previous Customer"
+    data["H8"] = "OLD-CIF"
+    data["E13"] = "11111-1111111-1"
+    for row, label in enumerate(("Account Type", "Account Number", "Email"), start=1):
+        data.cell(row, 4, label).fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
+        data.cell(row, 5).fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
+    workbook.save(workbook_path)
+    workbook.close()
+
+    result = run_nbp_extraction(fixture, workbook_path)
+    assert result["master_identity"] == {
+        "name": "Previous Customer",
+        "account_number": "OLD-ACCOUNT",
+        "cnic": "11111-1111111-1",
+        "cif": "OLD-CIF",
+    }
