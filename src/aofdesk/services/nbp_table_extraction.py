@@ -120,10 +120,12 @@ def _inline_rows_from_page(page: fitz.Page, page_dict: dict, existing_rows: list
             if not text or text in existing:
                 continue
             is_inline = INLINE_PATTERN.match(text) is not None
-            is_section = re.match(r"^[A-Z0-9 /&-]{3,}\\s*\\([^)]*\\)\\s*$", text) is not None
+            is_section = re.match(r"^[A-Z0-9 /&-]{3,}\s*\([^)]*\)\s*$", text) is not None
             if not (is_inline or is_section):
                 continue
-            bbox = _union(tuple(float(value) for value in line.get("bbox", ())))
+            bbox = tuple(float(value) for value in line.get("bbox", ()))
+            if len(bbox) != 4:
+                bbox = None
             if bbox:
                 discovered.append([(text, bbox)])
                 existing.add(text)
