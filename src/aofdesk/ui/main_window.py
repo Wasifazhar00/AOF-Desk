@@ -1956,7 +1956,6 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "The value was deliberately left blank. Verify the correct PDF region and enter the value manually before updating."
                 )
                 return
-                return
             target_cell = candidate.get("target_cell")
             if not target_cell:
                 QMessageBox.warning(self, "Missing target",
