@@ -46,6 +46,8 @@ class ExtractedField:
     english_confidence: float = 1.0
     value_confidence: float = 1.0
     urdu_confidence: float | None = None
+    urdu_disagreement: bool = False
+    urdu_alternates: list[str] | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -169,8 +171,13 @@ def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = 
         return "", 0.0
     result = ocr_reader(page_number - 1, bbox, hint)
     if isinstance(result, dict):
-        return str(result.get("text", "")).strip(), float(result.get("confidence") or 0)
-    return str(result or "").strip(), 0.0
+        return (
+            str(result.get("text", "")).strip(),
+            float(result.get("confidence") or 0),
+            bool(result.get("disagreement", False)),
+            list(result.get("alternates") or []),
+        )
+    return str(result or "").strip(), 0.0, False, []
 
 
 def _parts_from_text(text: str):
@@ -204,13 +211,20 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             return []
         parts = split_cell_scripts(page, _bbox) if _bbox else CellParts()
         ocr_conf = 0.0
+        urdu_disagreement = False
+        urdu_alternates = []
         source_urdu = "text" if urdu else "none"
         if parts.urdu_bbox and ocr_reader:
-            urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox, parts.urdu)
+            urdu, ocr_conf, urdu_disagreement, urdu_alternates = _ocr_label(
+                ocr_reader, page_number, parts.urdu_bbox, parts.urdu
+            )
             source_urdu = "ocr" if urdu else "none"
-        return [ExtractedField(english, urdu, value, "text",
-                               source_urdu, "text",
-                               page_number, row_bbox, 0.98, urdu_confidence=ocr_conf if source_urdu == "ocr" else None).to_dict()]
+        return [ExtractedField(
+            english, urdu, value, "text", source_urdu, "text",
+            page_number, row_bbox, 0.98,
+            urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
+            urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
+        ).to_dict()]
     if len(cells) == 2:
         pairs = [(0, 1)]
     elif len(cells) == 3:
@@ -236,14 +250,20 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             continue
         urdu = parts.urdu or "".join(c for c in label_text if is_urdu_char(c)).strip()
         ocr_conf = 0.0
+        urdu_disagreement = False
+        urdu_alternates = []
         source_urdu = "text" if urdu else "none"
         if parts.urdu_bbox and ocr_reader:
-            urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox)
+            urdu, ocr_conf, urdu_disagreement, urdu_alternates = _ocr_label(
+                ocr_reader, page_number, parts.urdu_bbox
+            )
             source_urdu = "ocr" if urdu else "none"
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), "text",
-            source_urdu, "text", page_number, row_bbox,
-            0.95, urdu_confidence=ocr_conf if source_urdu == "ocr" else None).to_dict())
+            source_urdu, "text", page_number, row_bbox, 0.95,
+            urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
+            urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
+        ).to_dict())
     return output
 
 
@@ -508,6 +528,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "english_confidence": english_confidence,
             "value_confidence": value_confidence,
             "urdu_confidence": selected.get("urdu_confidence"),
+            "urdu_disagreement": bool(selected.get("urdu_disagreement", False)),
+            "urdu_alternates": selected.get("urdu_alternates") or [],
             "source_english": selected.get("source_english", "text"),
             "source_urdu": selected.get("source_urdu", "none"),
             "source_value": selected.get("source_value", "text"),
