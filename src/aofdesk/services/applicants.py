@@ -10,7 +10,7 @@ def applicant_role_for_field(field: str, minor_context: bool = False) -> str:
         return "Guardian / Parent"
     if "minor" in label or "child applicant" in label:
         return "Minor Applicant"
-    if minor_context and any(token in label for token in ("account holder", "customer name", "name as per cnic", "applicant name", "cnic number", "applicant 1")):
+    if minor_context and any(token in label for token in ("account holder", "customer name", "name as per cnic", "applicant name", "cnic number", "applicant 1", "father", "mother")):
         return "Minor Applicant"
     if "joint applicant" in label:
         return "Joint Applicant 2"
