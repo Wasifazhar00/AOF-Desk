@@ -101,7 +101,12 @@ def test_known_nbp_mandate_hint_is_corrected_to_account_operation_mode(tmp_path)
     data = wb.active
     data.title = "Data"
     data["D1"] = "Mandate of Account"
+    data["D2"] = "Account Number"
     data["G1"] = "Contact No. (Other)"
+    data["G2"] = "City / State"
+    from openpyxl.styles import PatternFill
+    for cell in ("D1", "D2", "G1", "G2", "E1", "E2", "H1", "H2"):
+        data[cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     ext = wb.create_sheet("PDF_Extractor")
     ext.cell(7, 3, "Mandate of Account")
     ext.cell(7, 6, "E1")
