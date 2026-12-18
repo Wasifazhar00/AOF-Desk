@@ -74,11 +74,14 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
 
 def confidence_requires_review(source: str, confidence) -> bool:
     """Only OCR-derived candidates with a numeric score can be confidence-gated."""
-    if confidence is None:
+    source_text = str(source or "").casefold()
+    is_ocr = "ocr" in source_text or "tesseract" in source_text
+    if not is_ocr:
         return False
+    if confidence is None:
+        return True
     try:
         score = float(confidence)
     except (TypeError, ValueError):
-        return False
-    source_text = str(source or "").casefold()
-    return ("ocr" in source_text or "tesseract" in source_text) and score < LOW_CONFIDENCE_THRESHOLD
+        return True
+    return score < LOW_CONFIDENCE_THRESHOLD
