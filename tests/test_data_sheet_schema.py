@@ -93,3 +93,29 @@ def test_repeated_data_label_uses_second_pdf_occurrence(tmp_path):
     assert schema[0]["pdf_label"] == "City"
     assert schema[0]["occurrence"] == 1
     assert schema[1]["occurrence"] == 1
+
+
+def test_known_nbp_mandate_hint_is_corrected_to_account_operation_mode(tmp_path):
+    path = tmp_path / "nbp-hints.xlsx"
+    wb = Workbook()
+    data = wb.active
+    data.title = "Data"
+    data["D1"] = "Mandate of Account"
+    data["G1"] = "Contact No. (Other)"
+    ext = wb.create_sheet("PDF_Extractor")
+    ext.cell(7, 3, "Mandate of Account")
+    ext.cell(7, 6, "E1")
+    ext.cell(7, 7, "Customer Type")
+    ext.cell(8, 3, "Contact No. (Other)")
+    ext.cell(8, 6, "H1")
+    ext.cell(8, 7, "Contact No")
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path, [
+        {"field": "Mandate of Account", "target_cell": "E1", "pdf_label": "Customer Type"},
+        {"field": "Contact No. (Other)", "target_cell": "H1", "pdf_label": "Contact No"},
+    ])
+    by_target = {item["target_cell"]: item for item in schema}
+    assert by_target["E1"]["pdf_label"] == "Account Operation Mode"
+    assert by_target["H1"]["pdf_label"] == "Other Contact No"
