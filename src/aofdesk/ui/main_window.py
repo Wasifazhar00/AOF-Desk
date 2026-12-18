@@ -132,6 +132,8 @@ class MainWindow(QMainWindow):
         self.form_field_discovery = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.batch_pdf_paths = []
+        self.batch_pdf_index = -1
         self.learning = LabelLearningStore()
         self.settings = QSettings("AOFDesk", "AOFDesk")
         self.setStyleSheet(STYLE)
@@ -502,6 +504,20 @@ class MainWindow(QMainWindow):
         reset_row.addWidget(reset_note, 1)
         reset_row.addWidget(self.new_customer_button)
         box.addLayout(reset_row)
+
+        batch_row = QHBoxLayout()
+        self.batch_status = QLabel("Batch mode: no PDFs queued.")
+        self.batch_status.setObjectName("muted")
+        self.batch_status.setWordWrap(True)
+        batch_button = QPushButton("Choose multiple customer PDFs")
+        batch_button.clicked.connect(self.choose_batch_pdfs)
+        self.batch_continue_button = QPushButton("Continue batch")
+        self.batch_continue_button.clicked.connect(self.continue_batch)
+        self.batch_continue_button.setEnabled(False)
+        batch_row.addWidget(self.batch_status, 1)
+        batch_row.addWidget(batch_button)
+        batch_row.addWidget(self.batch_continue_button)
+        box.addLayout(batch_row)
 
         practice_row = QHBoxLayout()
         practice_note = QLabel("No sample files yet? Practice safely with fictional data.")
@@ -1229,21 +1245,22 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
             return False
 
-    def new_customer(self):
+    def new_customer(self, confirm=True, preserve_batch=False):
         """Start a clean customer session from the original workbook template."""
         if not self.workbook_path or not self.workbook_path.is_file():
             QMessageBox.information(self, "Select workbook", "Choose the original Excel template first.")
             return
-        answer = QMessageBox.question(
-            self, "Start a new customer?",
-            "AOF Desk will create a fresh working copy from the original selected workbook and "
-            "clear only the Data destination cells. Formulas, labels, form sheets and the original "
-            "workbook will remain unchanged. Current review values and the PDF selection will be reset. Continue?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return
+        if confirm:
+            answer = QMessageBox.question(
+                self, "Start a new customer?",
+                "AOF Desk will create a fresh working copy from the original selected workbook and "
+                "clear only the Data destination cells. Formulas, labels, form sheets and the original "
+                "workbook will remain unchanged. Current review values and the PDF selection will be reset. Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
         self._workflow_start("Starting new customer", "Creating a clean working copy and clearing only customer value cells.")
         try:
             source = self.workbook_path
@@ -1289,15 +1306,22 @@ class MainWindow(QMainWindow):
             self.pdf_summary.setText("New customer session ready. Choose the new customer's completed PDF.")
             self.pdf_label.setText("No PDF selected")
             self.xlsx_label.setText(source.name + " · fresh customer working copy")
+            if not preserve_batch:
+                self.batch_pdf_paths = []
+                self.batch_pdf_index = -1
+                self.batch_status.setText("Batch mode: no PDFs queued.")
+                self.batch_continue_button.setEnabled(False)
             self.form_discovery_table.setRowCount(0)
             self.form_discovery_summary.setText("Select output forms and scan their Data dependencies when ready.")
             self.status.setText("New customer session · previous customer values cleared from the working copy")
             self._workflow_complete("New customer ready", f"Cleared {len(cells)} Data value cell(s) in a fresh copy. The original workbook and form sheets were not changed.")
             self.nav.setCurrentRow(0)
             self.refresh_backups()
+            return True
         except Exception as exc:
             self._workflow_failed("New customer reset", exc, "Confirm the original workbook is available and close it in Excel if compatibility mode cannot read it. No source workbook values are changed.")
             QMessageBox.critical(self, "New customer reset failed", explain_error(exc, "starting a new customer"))
+            return False
 
     def write_candidates_to_workbook(self, workbook_path):
         if self.native_excel_mode:
@@ -1328,7 +1352,64 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Practice mode error",
                                  explain_error(exc, "starting sample practice"))
 
+    def choose_batch_pdfs(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Select customer PDFs for sequential review", "", "PDF files (*.pdf)"
+        )
+        if not paths:
+            return
+        self.batch_pdf_paths = [Path(path) for path in paths]
+        self.batch_pdf_index = 0
+        self.pdf_path = self.batch_pdf_paths[0]
+        self.pdf_label.setText(f"{self.pdf_path.name} · batch 1 of {len(self.batch_pdf_paths)}")
+        self.batch_status.setText(
+            f"Batch queued: {len(self.batch_pdf_paths)} PDF(s). Each customer is reviewed and saved separately."
+        )
+        self.batch_continue_button.setEnabled(False)
+        if self.workbook_path:
+            self.nav.setCurrentRow(1)
+            self.run_extraction()
+        else:
+            self.workflow_panel.show_step(
+                "Batch PDFs selected",
+                "Choose the original Excel template. AOF Desk will review the first PDF, then ask before moving to each next customer."
+            )
+
+    def continue_batch(self):
+        """Prepare a clean workbook copy before loading the next queued customer PDF."""
+        if not self.batch_pdf_paths:
+            self.batch_status.setText("Batch mode: no PDFs queued.")
+            self.batch_continue_button.setEnabled(False)
+            return
+        next_index = self.batch_pdf_index + 1
+        if next_index >= len(self.batch_pdf_paths):
+            completed = len(self.batch_pdf_paths)
+            self.batch_pdf_paths = []
+            self.batch_pdf_index = -1
+            self.batch_status.setText(f"Batch complete: {completed} customer PDF(s) processed.")
+            self.batch_continue_button.setEnabled(False)
+            QMessageBox.information(self, "Batch complete", f"All {completed} customer PDF(s) have been processed and saved separately.")
+            return
+        if not self.new_customer(confirm=False, preserve_batch=True):
+            return
+        self.batch_pdf_index = next_index
+        self.pdf_path = self.batch_pdf_paths[next_index]
+        self.pdf_label.setText(
+            f"{self.pdf_path.name} · batch {next_index + 1} of {len(self.batch_pdf_paths)}"
+        )
+        self.batch_status.setText(
+            f"Batch progress: {next_index + 1} of {len(self.batch_pdf_paths)}. Review and save this customer separately."
+        )
+        self.batch_continue_button.setEnabled(False)
+        self.nav.setCurrentRow(1)
+        self.run_extraction()
+
     def choose_pdf(self):
+        self.batch_pdf_paths = []
+        self.batch_pdf_index = -1
+        if hasattr(self, "batch_status"):
+            self.batch_status.setText("Batch mode: no PDFs queued.")
+            self.batch_continue_button.setEnabled(False)
         path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
         if not path:
             return
@@ -1667,7 +1748,7 @@ class MainWindow(QMainWindow):
         original = self.workbook_path or source
         path, _ = QFileDialog.getSaveFileName(
             self, "Save reviewed workbook as a new file",
-            str(original.with_name(original.stem + "_reviewed" + suffix)),
+            str(original.with_name(original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer") + "_reviewed" + suffix)),
             "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
@@ -1722,6 +1803,23 @@ class MainWindow(QMainWindow):
                 self, "Saved safely",
                 f"New workbook:\n{path}\n\nSource backup:\n{backup}\n\n{save_note}"
             )
+            if self.batch_pdf_paths:
+                next_index = self.batch_pdf_index + 1
+                if next_index < len(self.batch_pdf_paths):
+                    self.batch_status.setText(
+                        f"Customer {self.batch_pdf_index + 1} saved. {len(self.batch_pdf_paths) - next_index} PDF(s) remain."
+                    )
+                    self.batch_continue_button.setEnabled(True)
+                    answer = QMessageBox.question(
+                        self, "Continue batch?",
+                        "This customer was saved. Start the next customer in a fresh working copy?",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.Yes,
+                    )
+                    if answer == QMessageBox.StandardButton.Yes:
+                        self.continue_batch()
+                else:
+                    self.continue_batch()
         except Exception as exc:
             self._workflow_failed("Save workbook", exc, "Choose a new filename in a folder where you have write permission. Close the destination workbook if it is open in Excel, and keep the original file extension.")
             QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
