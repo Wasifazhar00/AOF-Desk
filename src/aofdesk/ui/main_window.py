@@ -698,9 +698,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status.setText("Approximate PDF export completed")
         QMessageBox.warning(
             self, "Approximate PDF exported",
-            "Saved an approximate PDF for " + str(len(pending["names"])) + " sheet(s):\\n"
+            "Saved an approximate PDF for " + str(len(pending["names"])) + " sheet(s):\n"
             + str(pending["path"])
-            + "\\n\\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
+            + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
             "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
         )
 
@@ -927,7 +927,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             except ExcelAutomationUnavailable as native_error:
                 answer = QMessageBox.question(
                     self, "Excel-native review save unavailable",
-                    str(native_error) + "\\n\\nContinue with compatibility mode? Complex shapes, VBA and drawings may not survive.",
+                    str(native_error) + "\n\nContinue with compatibility mode? Complex shapes, VBA and drawings may not survive.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )
@@ -1127,7 +1127,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if payload.get("mode") == "pdf_export":
             self._hide_background_progress()
             if payload.get("native_error"):
-                    answer = QMessageBox.question(
+                answer = QMessageBox.question(
                     self, "Native Excel export unavailable",
                     "AOF Desk could not use Microsoft Excel's native PDF export.\\n\\n"
                     + payload["native_error"] + "\\n\\n"
@@ -1964,7 +1964,7 @@ def main():
                 None, "AOF Desk package is incomplete",
                 "The offline package failed its asset integrity check. "
                 "Re-extract the official installer/portable package.\n\n"
-                + "\\n".join(asset_errors),
+                + "\n".join(asset_errors),
             )
             return
     window = MainWindow()
