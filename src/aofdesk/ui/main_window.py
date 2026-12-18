@@ -456,6 +456,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         for row in range(self.candidate_table.rowCount()):
+            if row < len(self.candidates) and self.candidates[row].get("review_only"):
+                self._set_row_decision(row, "Keep")
+                continue
             self._set_row_decision(row, decision)
 
     def refresh_approval(self):
@@ -1960,6 +1963,13 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )
                 return
             target_cell = candidate.get("target_cell")
+            if candidate.get("review_only"):
+                QMessageBox.warning(
+                    self, "Detected field has no Data destination",
+                    f"{candidate['field']} was found in the PDF, but the selected workbook has no Data-sheet destination for it. "
+                    "It is shown for reference only and cannot be written until you add a Data field and connect the relevant form cells."
+                )
+                return
             if not target_cell:
                 QMessageBox.warning(self, "Missing target",
                                     f"No Data-sheet target cell is defined for {candidate['field']}.")
