@@ -17,7 +17,7 @@ Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and fi
 - PDF-first customer data extraction: existing values in the Excel Data sheet are treated as potentially stale and are never compared with PDF identifiers or used to block extraction / saving.
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
-- Timestamped workbook backup and restore, with per-workbook retention (latest 10, maximum 90 days) and age-based cleanup of app-owned working copies after 30 days.
+- Timestamped workbook backup and restore, with per-original-template retention (latest 10, maximum 90 days). Transient app working copies are deleted after a successful save or confirmed customer reset; abandoned copies older than 30 days are cleaned up.
 - New customer reset: creates a fresh isolated copy from the selected original template and clears only Data destination values; it refuses to clear formula cells and never modifies the source.
 - Session identity reconciliation: subsequent PDFs are compared with the first reliable identified customer in the active session; a mismatch blocks saving until a new customer session is started. Stale source-workbook values are not used as identity baselines.
 - Sequential batch mode: queue multiple customer PDFs, review and save each customer separately, and create a fresh customer working copy between files.
