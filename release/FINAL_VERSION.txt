@@ -17,3 +17,4 @@ Merged-cell regression fixtures added: verify collapsed colspan rectangles prese
 Validated with actual NBP workbook integration guard and branch header mapping · 2026-12-18
 Current-head validation after workbook identity and branch mapping safeguards · 2026-12-18
 Runtime offline-policy AST guard and final NBP fixes included · 2026-12-18
+Conditional business-field safety and runtime offline policy guard included · 2026-12-18
