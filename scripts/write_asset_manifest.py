@@ -40,12 +40,19 @@ def build_manifest(bundle_root: Path) -> dict:
     return {"schema_version": 1, "algorithm": "sha256", "files": files}
 
 
+def write_manifest(bundle_root: Path) -> Path:
+    """Create a valid UTF-8 JSON manifest after verifying every required asset."""
+    root = bundle_root.resolve()
+    manifest = build_manifest(root)
+    output = root / "asset_manifest.json"
+    output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return output
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle-root", type=Path, required=True,
                         help="PyInstaller _internal directory")
     args = parser.parse_args()
-    manifest = build_manifest(args.bundle_root.resolve())
-    output = args.bundle_root / "asset_manifest.json"
-    output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
-    print(f"Verified manifest created: {output} ({len(manifest['files'])} files)")
+    output = write_manifest(args.bundle_root)
+    print(f"Verified manifest created: {output}")
