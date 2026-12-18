@@ -275,3 +275,29 @@ def test_manual_region_ocr_is_submitted_to_background_worker(qapp, monkeypatch):
     assert payload["result"]["text"] == "Verified value"
     assert len(ocr_calls) == 1
     window.close()
+
+
+
+def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
+    from types import SimpleNamespace
+
+    window = MainWindow()
+    candidates = [
+        {
+            "field": f"Field {index}", "value": f"Value {index}", "page": 1,
+            "source": "Native text", "confidence": 99, "target_sheet": "Data",
+            "target_cell": f"E{index + 1}", "source_label": f"Label {index}",
+        }
+        for index in range(500)
+    ]
+    window._apply_nbp_extraction_result({
+        "pages": [SimpleNamespace(word_count=100)],
+        "schema": candidates, "candidates": candidates, "fields": [],
+        "master_identity": {},
+    })
+
+    assert window.candidate_table.rowCount() == 500
+    assert window.candidate_table.cellWidget(0, 8) is None
+    assert window.candidate_table.cellWidget(499, 8) is None
+    assert window._row_decision(499) == "Keep"
+    window.close()
