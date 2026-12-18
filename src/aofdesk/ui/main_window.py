@@ -1103,19 +1103,22 @@ class MainWindow(MainWindowPages, QMainWindow):
             "Reading PDF text, running offline OCR where required, matching Data fields and preparing review rows.",
         )
         self._show_background_progress()
-        if workbook_path and is_nbp_aof_pdf(pdf_path):
-            def task(progress, cancel_token):
+        legacy_task = make_legacy_extraction_task(
+            pdf_path, workbook_path, form_scope, scopes, learning_store,
+            baseline, native_workbook=bool(self.native_excel_mode),
+        )
+
+        def task(progress, cancel_token):
+            # PDF profile detection also opens/reads the document, so it belongs
+            # in this worker rather than the GUI event handler.
+            if workbook_path and is_nbp_aof_pdf(pdf_path):
                 result = run_nbp_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
                     cancel_token=cancel_token,
                 )
                 return {"mode": "nbp", "result": result}
-        else:
-            task = make_legacy_extraction_task(
-                pdf_path, workbook_path, form_scope, scopes, learning_store,
-                baseline, native_workbook=bool(self.native_excel_mode),
-            )
+            return legacy_task(progress, cancel_token)
         try:
             self.progress_controller.start(task)
         except RuntimeError as exc:
