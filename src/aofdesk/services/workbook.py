@@ -137,7 +137,11 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
         if ws.max_row > 1:
             ws.delete_rows(2, ws.max_row - 1)
         for item in candidates:
-            if item.get("not_found"):
+            if item.get("review_only"):
+                status = "Review only - no Data destination"
+            elif item.get("validation_error"):
+                status = "Rejected - verify field match"
+            elif item.get("not_found"):
                 status = "Not found"
             elif item.get("ambiguous"):
                 status = "Ambiguous - review"
