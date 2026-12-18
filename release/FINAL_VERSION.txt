@@ -14,3 +14,4 @@ NBP P0 final validation request — 18 December 2026
 Final validation request refreshed after the COM save-thread safety fix.
 
 Merged-cell regression fixtures added: verify collapsed colspan rectangles preserve blank values and two independent label/value pairs.
+Validated with actual NBP workbook integration guard and branch header mapping · 2026-12-18
