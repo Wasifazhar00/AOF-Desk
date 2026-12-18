@@ -63,3 +63,25 @@ def test_pdf_fingerprint_is_cached_until_file_metadata_changes(tmp_path, monkeyp
     third = urdu_bbox_ocr._pdf_fingerprint(source)
     assert third != first
     assert len(calls) == 2
+
+
+def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
+    from PIL import Image
+    from aofdesk.services import urdu_bbox_ocr
+
+    outputs = {
+        7: {"text": "اکاؤنٹ نمبر", "confidence": 91.0, "psm": 7},
+        6: {"text": "اکاؤنٹ نام", "confidence": 84.0, "psm": 6},
+    }
+    calls = []
+
+    def fake_run(image, psm):
+        calls.append(psm)
+        return outputs[psm]
+
+    monkeypatch.setattr(urdu_bbox_ocr, "_run_urdu", fake_run)
+    result = urdu_bbox_ocr._run_best_urdu_pass(Image.new("L", (100, 30), 255))
+    assert calls == [7, 6]
+    assert result["text"] == "اکاؤنٹ نمبر"
+    assert result["disagreement"] is True
+    assert result["alternates"] == ["اکاؤنٹ نام"]
