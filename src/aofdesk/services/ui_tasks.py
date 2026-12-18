@@ -405,21 +405,25 @@ def make_approximate_pdf_render_task(html, destination, sheet_count):
         cancel_token.raise_if_cancelled()
         progress("Approximate PDF rendering", 0, 0, None,
                  "Rendering the reconstructed workbook pages…")
+        temporary = output.with_name(output.stem + ".aofdesk-tmp" + output.suffix)
         try:
+            temporary.unlink(missing_ok=True)
             document = QTextDocument()
             document.setHtml(markup)
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-            printer.setOutputFileName(str(output))
+            printer.setOutputFileName(str(temporary))
             print_document = getattr(document, "print_", None) or getattr(document, "print", None)
             if print_document is None:
                 raise RuntimeError("This PySide6 build does not expose QTextDocument's print method.")
             print_document(printer)
-            if not output.is_file() or output.stat().st_size < 100:
+            if not temporary.is_file() or temporary.stat().st_size < 100:
                 raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
+            import os
+            os.replace(temporary, output)
         except Exception:
             try:
-                output.unlink(missing_ok=True)
+                temporary.unlink(missing_ok=True)
             except OSError:
                 pass
             raise
