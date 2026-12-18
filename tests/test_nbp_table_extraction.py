@@ -254,3 +254,22 @@ def test_table_rows_preserves_two_independent_label_value_pairs():
     rows = _table_rows(Page())
     assert [text for text, _ in rows[0]] == ["Name", "Ali", "Mobile", "03001234567"]
     assert [bbox for _, bbox in rows[0]] == rects
+
+
+
+def test_specific_alias_wins_over_a_shared_generic_alias():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
+        {"field": "Branch Code", "pdf_label": "Branch", "target_cell": "H7"},
+    ]
+    fields = [
+        {"english_label": "Branch Name", "value": "CHOWK AZAM", "page": 4,
+         "pairing_confidence": 1.0, "source_value": "text"},
+        {"english_label": "Branch Code", "value": "1894", "page": 4,
+         "pairing_confidence": 1.0, "source_value": "text"},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [item["value"] for item in candidates] == ["CHOWK AZAM", "1894"]
+    assert not any(item["ambiguous"] for item in candidates)
