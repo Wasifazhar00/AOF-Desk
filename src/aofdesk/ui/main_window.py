@@ -1739,50 +1739,52 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.candidate_table.setUpdatesEnabled(False)
         self.candidate_table.setSortingEnabled(False)
         self.candidate_table.verticalHeader().setDefaultSectionSize(32)
-        self.candidate_table.setRowCount(len(self.candidates))
-        for row, item in enumerate(self.candidates):
-            mapping = (
-                "Identity mismatch" if self.identity_reconciliation
-                and self.identity_reconciliation.get("blocked") else
-                "Not applicable" if item.get("not_applicable") else
-                "Not found" if item.get("not_found") else
-                "Ambiguous label" if item.get("ambiguous") else
-                "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
-            )
-            target_display = (
-                item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
-                if item.get("target_cell") else ""
-            )
-            source_label = item.get("source_label", "")
-            urdu_label = item.get("source_urdu_label", "")
-            if urdu_label:
-                source_label = f"{source_label} · {urdu_label}"
-            if item.get("urdu_disagreement"):
-                alternatives = " / ".join(item.get("urdu_alternates") or [])
-                source_label = f"{source_label} · OCR alternate: {alternatives}"
-            confidence_parts = []
-            if item.get("english_confidence") is not None:
-                confidence_parts.append(f"Text {item['english_confidence'] * 100:.0f}%")
-            if item.get("pairing_confidence") is not None:
-                confidence_parts.append(f"Pair {item['pairing_confidence'] * 100:.0f}%")
-            if item.get("urdu_confidence") is not None:
-                confidence_parts.append(f"Urdu {item['urdu_confidence']:.0f}%")
-            confidence_display = " · ".join(confidence_parts) or "Not scored"
-            values = [
-                item["field"], item["value"], str(item["page"]), item["source"],
-                confidence_display, target_display, mapping, source_label,
-            ]
-            for col, value in enumerate(values):
-                table_item = QTableWidgetItem(str(value))
-                if col not in (1, 7):
-                    table_item.setFlags(
-                        table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
-                    )
-                self.candidate_table.setItem(row, col, table_item)
-            self._install_decision_buttons(row, "Keep")
-        self._loading_candidates = False
-        self.candidate_table.setUpdatesEnabled(True)
-        self.candidate_table.viewport().update()
+        try:
+            self.candidate_table.setRowCount(len(self.candidates))
+            for row, item in enumerate(self.candidates):
+                mapping = (
+                    "Identity mismatch" if self.identity_reconciliation
+                    and self.identity_reconciliation.get("blocked") else
+                    "Not applicable" if item.get("not_applicable") else
+                    "Not found" if item.get("not_found") else
+                    "Ambiguous label" if item.get("ambiguous") else
+                    "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
+                )
+                target_display = (
+                    item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
+                    if item.get("target_cell") else ""
+                )
+                source_label = item.get("source_label", "")
+                urdu_label = item.get("source_urdu_label", "")
+                if urdu_label:
+                    source_label = f"{source_label} · {urdu_label}"
+                if item.get("urdu_disagreement"):
+                    alternatives = " / ".join(item.get("urdu_alternates") or [])
+                    source_label = f"{source_label} · OCR alternate: {alternatives}"
+                confidence_parts = []
+                if item.get("english_confidence") is not None:
+                    confidence_parts.append(f"Text {item['english_confidence'] * 100:.0f}%")
+                if item.get("pairing_confidence") is not None:
+                    confidence_parts.append(f"Pair {item['pairing_confidence'] * 100:.0f}%")
+                if item.get("urdu_confidence") is not None:
+                    confidence_parts.append(f"Urdu {item['urdu_confidence']:.0f}%")
+                confidence_display = " · ".join(confidence_parts) or "Not scored"
+                values = [
+                    item["field"], item["value"], str(item["page"]), item["source"],
+                    confidence_display, target_display, mapping, source_label,
+                ]
+                for col, value in enumerate(values):
+                    table_item = QTableWidgetItem(str(value))
+                    if col not in (1, 7):
+                        table_item.setFlags(
+                            table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
+                        )
+                    self.candidate_table.setItem(row, col, table_item)
+                self._install_decision_buttons(row, "Keep")
+        finally:
+            self._loading_candidates = False
+            self.candidate_table.setUpdatesEnabled(True)
+            self.candidate_table.viewport().update()
         total_words = sum(page.word_count for page in self.pages)
         found = sum(1 for item in self.candidates if not item.get("not_found"))
         summary = (
