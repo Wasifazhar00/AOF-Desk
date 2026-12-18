@@ -92,3 +92,14 @@ installation test have passed.
 - Verify backup retention is per source workbook, keeps at most 10 backups and removes files older than 90 days.
 - Verify cleanup removes only AOF Desk working copies older than 30 days from the dedicated LOCALAPPDATA working folder; it never deletes source workbooks or user-created output workbooks.
 - Verify Excel COM startup/open failures offer compatibility mode and do not leave temporary files behind.
+
+
+## Batch and applicant acceptance checks
+- Select multiple PDFs; confirm the queue begins with the first selected PDF and each customer is reviewed individually.
+- Save the first customer; confirm the next PDF is not processed until the operator confirms Continue batch.
+- Confirm each batch customer starts from a fresh working copy of the original workbook and receives a distinct suggested output filename.
+- Cancel the single-PDF picker while a batch is queued; confirm the queue remains intact.
+- Joint-account templates must have separate Data destinations for a primary applicant and at least one joint applicant; incomplete schema blocks saving.
+- Minor-account templates must have separate minor identity fields and guardian/parent fields; incomplete schema blocks saving.
+- Repeated applicant labels must remain ambiguous unless the operator has supplied target-specific mapping; never assign applicant 1 data to applicant 2 by appearance order.
+- Test the actual bank's joint and minor PDFs before enabling those templates for production; field roles are inferred from explicit Data labels and must be reviewed.
