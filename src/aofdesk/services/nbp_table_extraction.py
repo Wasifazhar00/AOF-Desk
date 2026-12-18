@@ -42,6 +42,9 @@ class ExtractedField:
     page: int
     row_bbox: tuple[float, float, float, float]
     pairing_confidence: float
+    english_confidence: float = 1.0
+    value_confidence: float = 1.0
+    urdu_confidence: float | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
