@@ -38,6 +38,30 @@ def re_backup_name(name: str) -> bool:
     return bool(re.fullmatch(r".+_\d{8}-\d{6}-\d{6}\.(?:xlsx|xlsm)", name, re.IGNORECASE))
 
 
+def cleanup_working_copies(directory: str | Path, older_than_days: int = 30,
+                           keep: str | Path | None = None) -> list[Path]:
+    """Delete only stale AOF Desk working copies from its dedicated private folder."""
+    folder = Path(directory)
+    if not folder.exists():
+        return []
+    protected = Path(keep).resolve() if keep else None
+    cutoff = datetime.now().timestamp() - max(1, int(older_than_days)) * 86400
+    removed = []
+    for item in folder.iterdir():
+        if (not item.is_file() or item.suffix.casefold() not in {".xlsx", ".xlsm"}
+                or "_AOF-Desk_Working_" not in item.name):
+            continue
+        if protected and item.resolve() == protected:
+            continue
+        try:
+            if item.stat().st_mtime < cutoff:
+                item.unlink()
+                removed.append(item)
+        except OSError:
+            continue
+    return removed
+
+
 def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Path:
     src = Path(source).expanduser().resolve()
     if not src.is_file():
