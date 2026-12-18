@@ -35,3 +35,31 @@ def test_raw_line_fallback_recovers_short_labels_when_psm6_and_7_are_empty(monke
     assert calls == [7, 6, 13]
     assert result["text"] == "اکاؤنٹ نمبر"
     assert result["psm"] == 13
+
+
+
+def test_pdf_fingerprint_is_cached_until_file_metadata_changes(tmp_path, monkeypatch):
+    import hashlib
+
+    from aofdesk.services import urdu_bbox_ocr
+
+    source = tmp_path / "sample.pdf"
+    source.write_bytes(b"pdf bytes")
+    urdu_bbox_ocr._FINGERPRINT_CACHE.clear()
+    original = hashlib.sha256
+    calls = []
+
+    def counted_sha256(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(urdu_bbox_ocr.hashlib, "sha256", counted_sha256)
+    first = urdu_bbox_ocr._pdf_fingerprint(source)
+    second = urdu_bbox_ocr._pdf_fingerprint(source)
+    assert first == second
+    assert len(calls) == 1
+
+    source.write_bytes(b"updated pdf bytes")
+    third = urdu_bbox_ocr._pdf_fingerprint(source)
+    assert third != first
+    assert len(calls) == 2
