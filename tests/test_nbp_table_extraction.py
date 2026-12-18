@@ -398,3 +398,37 @@ def test_distinct_occurrence_rules_allow_repeated_generic_labels():
         "PRIMARY PERSON", "EMERGENCY PERSON"
     ]
     assert not any(item["ambiguous"] for item in candidates)
+
+
+def test_mandate_uses_account_operation_mode_not_customer_type():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{
+        "field": "Mandate of Account", "pdf_label": "Account Operation Mode",
+        "target_cell": "H22",
+    }]
+    fields = [
+        {"english_label": "Customer Type", "value": "Individual", "page": 1,
+         "pairing_confidence": 1.0},
+        {"english_label": "Account Operation Mode", "value": "Single", "page": 2,
+         "pairing_confidence": 1.0},
+    ]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["value"] == "Single"
+    assert candidate["source_label"] == "Account Operation Mode"
+
+
+def test_alternate_contact_does_not_accept_next_of_kin_contact_no():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{
+        "field": "Contact No. (Other)", "pdf_label": "Contact No",
+        "target_cell": "H14",
+    }]
+    fields = [{
+        "english_label": "Contact No", "value": "03001234567", "page": 2,
+        "pairing_confidence": 1.0,
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["value"] == ""
+    assert "alternate-contact" in candidate["validation_error"]
