@@ -4,6 +4,7 @@ import types
 from aofdesk.services.excel_workbook import (
     prepare_working_copy_with_excel,
     write_extraction_candidates_with_excel,
+    ExcelAutomationUnavailable,
 )
 
 
@@ -148,3 +149,22 @@ def test_native_review_sheet_write_preserves_operator_corrections(tmp_path, monk
     assert review_sheet.data_range.cleared
     assert workbook.saved and workbook.closed
     assert excel.quit
+
+
+def test_native_excel_com_open_failure_is_classified_for_compatibility_fallback(tmp_path, monkeypatch):
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"source")
+
+    class BrokenExcel:
+        Workbooks = types.SimpleNamespace(
+            Open=lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("COM automation failed"))
+        )
+
+        def Quit(self):
+            pass
+
+    install_fake_excel(monkeypatch, BrokenExcel())
+
+    import pytest
+    with pytest.raises(ExcelAutomationUnavailable, match="compatibility mode"):
+        prepare_working_copy_with_excel(source, tmp_path / "working")
