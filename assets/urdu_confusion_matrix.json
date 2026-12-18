@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "language": "urd",
+  "status": "seeded_rules_not_learned",
+  "normalization": {
+    "remove_tatweel": true,
+    "normalize_unicode": "NFKC",
+    "preserve_diacritics": false
+  },
+  "confusions": [
+    {
+      "expected": "ب",
+      "alternatives": [
+        "پ",
+        "ت"
+      ],
+      "note": "dot-pattern ambiguity; require context and review"
+    },
+    {
+      "expected": "پ",
+      "alternatives": [
+        "ب",
+        "ت"
+      ],
+      "note": "dot-pattern ambiguity; require context and review"
+    },
+    {
+      "expected": "ت",
+      "alternatives": [
+        "ب",
+        "پ"
+      ],
+      "note": "dot-pattern ambiguity; require context and review"
+    },
+    {
+      "expected": "ج",
+      "alternatives": [
+        "چ",
+        "ح"
+      ],
+      "note": "dot-pattern ambiguity; require context and review"
+    },
+    {
+      "expected": "چ",
+      "alternatives": [
+        "ج",
+        "ح"
+      ],
+      "note": "dot-pattern ambiguity; require context and review"
+    },
+    {
+      "expected": "ح",
+      "alternatives": [
+        "ج",
+        "چ"
+      ],
+      "note": "dot-pattern ambiguity; require context and review"
+    },
+    {
+      "expected": "ن",
+      "alternatives": [
+        "ں"
+      ],
+      "note": "contextual final form"
+    },
+    {
+      "expected": "ں",
+      "alternatives": [
+        "ن"
+      ],
+      "note": "contextual final form"
+    }
+  ],
+  "policy": "Never auto-correct ambiguous OCR characters without operator approval."
+}
