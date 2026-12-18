@@ -62,7 +62,7 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
     """Split a cell using raw character boxes; works when scripts touch without spaces."""
     rect = fitz.Rect(bbox)
     raw = page.get_text("rawdict", clip=rect, sort=True)
-    english_chars, urdu_chars = [], []
+    english_chars, urdu_chars, raw_chars = [], [], []
     english_boxes, urdu_boxes = [], []
     for block in raw.get("blocks", []):
         for line in block.get("lines", []):
@@ -72,6 +72,7 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
                     box = tuple(float(v) for v in char.get("bbox", ()))
                     if not c:
                         continue
+                    raw_chars.append(c)
                     if is_urdu_char(c):
                         urdu_chars.append(c)
                         if len(box) == 4:
@@ -83,6 +84,11 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
     english = unicodedata.normalize("NFKC", "".join(english_chars)).strip()
     urdu = unicodedata.normalize("NFKC", "".join(urdu_chars)).strip()
     value = ""
+    inline = INLINE_PATTERN.match(unicodedata.normalize("NFKC", "".join(raw_chars)).strip())
+    if inline:
+        english = inline.group("eng").strip()
+        value = inline.group("val").strip()
+        urdu = urdu or inline.group("urd").strip()
     return CellParts(english=english, urdu=urdu, value=value,
                      english_bbox=_union(english_boxes), urdu_bbox=_union(urdu_boxes))
 
