@@ -162,6 +162,7 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
                             "field": field, "value": value, "page": page.page_number,
                             "source": source, "confidence": confidence,
                             "needs_review": True, "source_label": match.group(1).strip(), "source_line": line, "form": form,
+                            "low_confidence_words": page.low_confidence_words,
                         })
                     break
     return results
@@ -261,6 +262,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                     "value": value, "page": page.page_number,
                                     "source_label": matched.group(0).strip(" :：-\t"), "source_line": line, "source": source,
                                     "confidence": confidence,
+                                    "low_confidence_words": page.low_confidence_words,
                                 })
                         elif value and key not in seen_ocr:
                             seen_ocr.add(key)
@@ -269,6 +271,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                 "source_label": matched.group(0).strip(" :：-\t"),
                                 "source_line": line, "source": source,
                                 "confidence": confidence,
+                                "low_confidence_words": page.low_confidence_words,
                             })
                         break
 
@@ -315,7 +318,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 "source_line": found.get("source_line", ""),
                 "target_cell": target_cell, "target_sheet": target_sheet,
                 "extractor_row": item.get("extractor_row"),
-                "confidence": found["confidence"], "needs_review": True,
+                "confidence": found["confidence"],
+                "low_confidence_words": found.get("low_confidence_words", 0), "needs_review": True,
                 "ambiguous": (
                     field_key not in ("branchname", "branchcode")
                     and any(
@@ -397,6 +401,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                 "source_line": line,
                                 "source": source + " + learned label",
                                 "confidence": confidence,
+                                "low_confidence_words": page.low_confidence_words,
                             }
                             break
                     if found:
@@ -410,7 +415,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                     "source_label": found["source_label"],
                     "source_line": found.get("source_line", ""), "target_cell": target_cell,
                     "target_sheet": rule.get("target_sheet") or "Data",
-                    "confidence": found["confidence"], "needs_review": True,
+                    "confidence": found["confidence"],
+                    "low_confidence_words": found.get("low_confidence_words", 0), "needs_review": True,
                     "ambiguous": False, "value_type": "Text",
                     "suspicious_value": is_suspicious_value(found["value"]),
                     "requires_english": contains_urdu(found["value"]),
