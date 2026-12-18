@@ -42,7 +42,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
             issues.append("CNIC must contain exactly 13 digits.")
         else:
             normalized = f"{digits[:5]}-{digits[5:12]}-{digits[12]}"
-    elif any(token in label for token in ("mobile", "cell number", "contact number", "phone")) or kind in {"phone", "mobile"}:
+    elif any(token in label for token in ("mobile", "cell number", "cell no", "contact number", "contact no", "phone")) or kind in {"phone", "mobile"}:
         digits = _digits(text)
         if digits.startswith("0092"):
             digits = "0" + digits[4:]
@@ -73,7 +73,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
 
 
 def confidence_requires_review(source: str, confidence, low_confidence_words: int = 0) -> bool:
-    """Only OCR-derived candidates with a numeric score can be confidence-gated."""
+    """Require operator verification for weak, missing, or unscored OCR evidence."""
     source_text = str(source or "").casefold()
     is_ocr = "ocr" in source_text or "tesseract" in source_text
     if not is_ocr:
