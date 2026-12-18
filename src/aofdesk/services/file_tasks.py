@@ -16,7 +16,6 @@ def make_backup_task(source: str | Path):
         cancel_token.raise_if_cancelled()
         progress("Create backup", 0, 0, None, "Preparing a safe workbook backup…")
         target = backup_file(source_path)
-        cancel_token.raise_if_cancelled()
         progress("Create backup", 1, 1, 0, "Backup file created and verified.")
         return {"mode": "backup", "path": str(target)}
 
