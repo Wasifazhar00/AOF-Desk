@@ -78,3 +78,17 @@ installation test have passed.
 - Learning confirmation shows the PDF label, Data field, destination and temporary sample; confirm the sample is not written into the learning JSON.
 - Review the complete operator manual at `docs/USER_GUIDE.md`; confirm it states current limitations and does not claim the planned UI tour/modes already exist.
 - Confirm the built-in HTML preview and approximate PDF fallback are described as non-pixel-perfect; native Excel export is the preferred PDF route.
+
+
+## Customer reset, reconciliation, validation and retention
+- Start New customer and confirm a fresh working copy is created from the original source.
+- Verify only Data destination value cells are cleared; labels, formulas, form sheets and the source workbook remain unchanged.
+- Verify a Data destination containing a formula is refused by reset.
+- Extract a first PDF with identifiers, then select a different customer's PDF without resetting; identity reconciliation must block all saving.
+- Start New customer, process the second PDF, and confirm the new identity baseline is used.
+- Confirm old Data values in the original workbook are not used as the identity baseline.
+- Verify invalid CNIC, mobile, IBAN and date values are blocked; accepted formats normalize without losing leading zeros.
+- Verify low mean OCR confidence, missing OCR confidence, or weak Tesseract words highlight the candidate and block Update until an operator edits and verifies the value.
+- Verify backup retention is per source workbook, keeps at most 10 backups and removes files older than 90 days.
+- Verify cleanup removes only AOF Desk working copies older than 30 days from the dedicated LOCALAPPDATA working folder; it never deletes source workbooks or user-created output workbooks.
+- Verify Excel COM startup/open failures offer compatibility mode and do not leave temporary files behind.
