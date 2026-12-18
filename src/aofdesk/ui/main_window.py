@@ -1186,6 +1186,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             mapping = (
                 "Identity mismatch" if self.identity_reconciliation
                 and self.identity_reconciliation.get("blocked") else
+                "Not applicable" if item.get("not_applicable") else
                 "Not found" if item.get("not_found") else
                 "Ambiguous label" if item.get("ambiguous") else "Review"
             )
@@ -1521,6 +1522,13 @@ class MainWindow(MainWindowPages, QMainWindow):
             decision = self._row_decision(row).casefold()
             if decision == "keep":
                 continue
+            if decision == "update" and candidate.get("not_applicable"):
+                QMessageBox.warning(
+                    self, "Field not applicable",
+                    f"{candidate['field']} is conditional and does not apply to the detected customer type. "
+                    "Keep it unchanged; do not copy employer details into business-only fields."
+                )
+                return
             if decision == "update" and candidate.get("ambiguous"):
                 QMessageBox.warning(
                     self, "Ambiguous label mapping",
