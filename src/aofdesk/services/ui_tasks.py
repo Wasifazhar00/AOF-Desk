@@ -112,7 +112,6 @@ def make_new_customer_task(source, previous_copy=None, *, native=True, working_d
                 clear_customer_values_with_excel(working, cells)
             except Exception as exc:
                 if working:
-                    from .backup import delete_working_copy
                     delete_working_copy(working, folder)
                 return {"mode": "new_customer", "native_error": str(exc),
                         "source": str(source_path), "previous_copy": str(previous or ""),
@@ -406,14 +405,21 @@ def make_approximate_pdf_render_task(html, destination, sheet_count):
         cancel_token.raise_if_cancelled()
         progress("Approximate PDF rendering", 0, 0, None,
                  "Rendering the reconstructed workbook pages…")
-        document = QTextDocument()
-        document.setHtml(markup)
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-        printer.setOutputFileName(str(output))
-        document.print(printer)
-        if not output.is_file() or output.stat().st_size < 100:
-            raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
+        try:
+            document = QTextDocument()
+            document.setHtml(markup)
+            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+            printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+            printer.setOutputFileName(str(output))
+            document.print(printer)
+            if not output.is_file() or output.stat().st_size < 100:
+                raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
+        except Exception:
+            try:
+                output.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
         progress("Approximate PDF rendering", 1, 1, 0,
                  f"Rendered {int(sheet_count)} selected sheet(s).")
         return {"mode": "pdf_export_approx", "path": str(output)}
