@@ -10,8 +10,8 @@ def explain_error(error: Exception, operation: str = "operation") -> str:
     if isinstance(error, PermissionError):
         code = "AOF-FILE-002"
         what = "AOF Desk could not access or save a file."
-        cause = "The workbook may be open in Excel, the folder may be read-only, or Windows may deny access."
-        fix = "Close the workbook in Excel and other programs. Choose a folder where you have write permission."
+        cause = "Windows denied access. This can be caused by folder permissions, security software, a read-only drive, or a genuine file lock."
+        fix = "Check the folder's write permissions and Windows security prompts. If the workbook is open elsewhere, close it; otherwise choose a writable local folder."
         next_step = "Retry the same action. Your original source workbook is not overwritten."
     elif isinstance(error, FileNotFoundError):
         code = "AOF-FILE-001"
@@ -25,7 +25,12 @@ def explain_error(error: Exception, operation: str = "operation") -> str:
         cause = "The file may be damaged, incomplete, password-protected, or have the wrong extension."
         fix = "Open it in Excel, use Save As to create a fresh .xlsx or .xlsm copy, then select that copy."
         next_step = "Keep the original file and its backup until the new copy opens successfully."
-    elif "excel" in message and any(token in message for token in ("com", "automation", "could not prepare", "could not update", "approved changes", "dispatch", "workbook")):
+    elif (
+        "excel" in message and any(token in message for token in (
+            "com", "automation", "could not prepare", "could not update",
+            "approved changes", "dispatch", "workbook",
+        ))
+    ) or "com_error" in type(error).__name__.casefold() or "pywintypes" in type(error).__module__.casefold():
         code = "AOF-EXCEL-001"
         what = "Microsoft Excel automation could not prepare or update the working copy."
         cause = "Excel's Windows automation interface can fail even when the workbook is not open in another application. This is different from a normal file-lock error."
