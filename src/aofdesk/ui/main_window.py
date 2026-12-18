@@ -1259,7 +1259,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.critical(self, "Print preparation error", explain_error(RuntimeError(detail), "preparing the print job"))
             return
         if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
-            mode = self._background_mode
             self._hide_background_progress()
             self._background_mode = None
             self.cancel_operation_button.show()
