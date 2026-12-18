@@ -29,6 +29,7 @@ from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.worker import ProgressController
+from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
@@ -1727,6 +1728,16 @@ class MainWindow(MainWindowPages, QMainWindow):
 def main():
     app = QApplication([])
     app.setApplicationName("AOF Desk")
+    if getattr(sys, "frozen", False):
+        asset_errors = verify_asset_manifest()
+        if asset_errors:
+            QMessageBox.critical(
+                None, "AOF Desk package is incomplete",
+                "The offline package failed its asset integrity check. "
+                "Re-extract the official installer/portable package.\n\n"
+                + "\\n".join(asset_errors),
+            )
+            return
     window = MainWindow()
     window.show()
     ocr_warnings = validate_bundled_ocr_assets()
