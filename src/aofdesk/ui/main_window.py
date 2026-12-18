@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
 )
 
-from aofdesk.services.ocr import validate_bundled_ocr_assets
 from aofdesk.services.field_extract import (
     normalize_candidate_value, is_suspicious_value, contains_urdu,
 )
@@ -28,9 +27,8 @@ from aofdesk.services.ui_tasks import (
     make_workbook_setup_task, make_new_customer_task,
     make_form_discovery_task, make_candidate_write_task,
     make_legacy_extraction_task, make_approximate_pdf_render_task,
-    make_print_render_task,
+    make_print_render_task, make_startup_asset_check_task,
 )
-from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
@@ -786,6 +784,26 @@ class MainWindow(MainWindowPages, QMainWindow):
         if path:
             self.load_workbook_path(path)
 
+    def start_startup_asset_check(self, *, frozen=False):
+        """Run integrity and offline OCR checks without freezing the first window."""
+        self._startup_frozen = bool(frozen)
+        self._workflow_start(
+            "Checking offline resources",
+            "Verifying the application package and bundled English/Urdu OCR resources.",
+        )
+        self._show_background_progress()
+        self._background_mode = "startup_assets"
+        self.cancel_operation_button.hide()
+        try:
+            self.progress_controller.start(
+                make_startup_asset_check_task(frozen=frozen)
+            )
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            QMessageBox.critical(self, "Startup check could not start", str(exc))
+
     def _start_workbook_setup(self, path, *, native=True, backup_path=None):
         self._pending_workbook_source = Path(path).expanduser().resolve()
         self._workflow_start(
@@ -1181,6 +1199,40 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_progress(event.stage, event.message, event.percent)
 
     def _on_background_finished(self, payload):
+        if payload.get("mode") == "startup_assets":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            if payload.get("asset_errors"):
+                QMessageBox.critical(
+                    self, "AOF Desk package is incomplete",
+                    "The offline application package failed its integrity check. "
+                    "Re-extract the official installer/portable package.\n\n"
+                    + "\n".join(payload["asset_errors"]),
+                )
+                self.close()
+                return
+            warnings = payload.get("ocr_warnings", [])
+            if warnings:
+                QMessageBox.warning(
+                    self, "Offline OCR needs attention",
+                    "AOF Desk can still read native PDF text, but one or more OCR assets are unavailable. "
+                    "Scanned Urdu/English pages and manual PDF-region OCR may not work.\n\n"
+                    + "\n".join(warnings)
+                    + "\n\nKeep the complete portable AOF Desk folder together or re-extract the official package.",
+                )
+                self.workflow_panel.attention(
+                    "Offline OCR needs attention",
+                    "Native PDF text extraction is available, but scanned-page OCR may not work until the bundled resources are repaired.",
+                    "Keep the full application folder together or re-extract the official package.",
+                )
+            else:
+                self._workflow_complete(
+                    "AOF Desk ready",
+                    "Package integrity and offline English/Urdu OCR resources passed startup checks.",
+                )
+                self.status.setText("Ready · offline English and Urdu OCR available")
+            return
         if payload.get("mode") == "workbook_setup":
             if payload.get("native_error"):
                 self._hide_background_progress()
@@ -1513,6 +1565,18 @@ class MainWindow(MainWindowPages, QMainWindow):
         mode = getattr(self, "_background_mode", None)
         self._hide_background_progress()
         self.cancel_operation_button.show()
+        if mode == "startup_assets":
+            self._background_mode = None
+            self._workflow_failed(
+                "Startup resource check", RuntimeError(detail),
+                "Re-extract the official portable/installer package. Native PDF text remains available only if the application itself can start safely.",
+            )
+            QMessageBox.critical(
+                self, "AOF Desk startup check failed",
+                "The application could not verify its bundled offline resources. Re-extract the official package.\n\n" + detail,
+            )
+            self.close()
+            return
         if mode in ("workbook_setup", "new_customer"):
             self._background_mode = None
             if mode == "new_customer":
@@ -2184,27 +2248,9 @@ class MainWindow(MainWindowPages, QMainWindow):
 def main():
     app = QApplication([])
     app.setApplicationName("AOF Desk")
-    if getattr(sys, "frozen", False):
-        asset_errors = verify_asset_manifest()
-        if asset_errors:
-            QMessageBox.critical(
-                None, "AOF Desk package is incomplete",
-                "The offline package failed its asset integrity check. "
-                "Re-extract the official installer/portable package.\n\n"
-                + "\n".join(asset_errors),
-            )
-            return
     window = MainWindow()
     window.show()
-    ocr_warnings = validate_bundled_ocr_assets()
-    if ocr_warnings:
-        QMessageBox.warning(
-            window, "Offline OCR needs attention",
-            "AOF Desk can still read native PDF text, but one or more OCR assets are unavailable. "
-            "Scanned Urdu/English pages and manual PDF-region OCR may not work.\n\n"
-            + "\n".join(ocr_warnings)
-            + "\n\nKeep the complete portable AOF Desk folder together or re-extract the official package."
-        )
+    window.start_startup_asset_check(frozen=bool(getattr(sys, "frozen", False)))
     app.exec()
 
 
