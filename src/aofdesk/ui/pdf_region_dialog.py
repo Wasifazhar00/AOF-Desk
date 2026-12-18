@@ -95,6 +95,7 @@ class PDFRegionDialog(QDialog):
         self.page_count = 0
         self._base_pixmap = None
         self._render_worker = None
+        self._render_workers = {}
         self._render_request_id = 0
 
         layout = QVBoxLayout(self)
@@ -175,12 +176,17 @@ class PDFRegionDialog(QDialog):
         worker.signals.error.connect(
             lambda detail, request_id=request_id: self._on_page_render_error(detail, request_id)
         )
-        worker.signals.cancelled.connect(self._on_page_render_cancelled)
+        worker.signals.cancelled.connect(
+            lambda request_id=request_id: self._on_page_render_cancelled(request_id)
+        )
+        self._render_workers[request_id] = worker
         self._render_worker = worker
         QThreadPool.globalInstance().start(worker)
 
     def _on_page_rendered(self, result):
-        if result["request_id"] != self._render_request_id:
+        request_id = result["request_id"]
+        self._render_workers.pop(request_id, None)
+        if request_id != self._render_request_id:
             return
         self._render_worker = None
         self.page_count = result["page_count"]
@@ -205,6 +211,8 @@ class PDFRegionDialog(QDialog):
         )
 
     def _on_page_render_error(self, detail, request_id=None):
+        if request_id is not None:
+            self._render_workers.pop(request_id, None)
         if request_id is not None and request_id != self._render_request_id:
             return
         self._render_worker = None
@@ -212,9 +220,12 @@ class PDFRegionDialog(QDialog):
         self.image_label.clear_page("Could not render this PDF page.")
         self.status_label.setText("PDF preview error: " + message)
 
-    def _on_page_render_cancelled(self):
+    def _on_page_render_cancelled(self, request_id=None):
+        if request_id is not None:
+            self._render_workers.pop(request_id, None)
+            if request_id == self._render_request_id:
+                self._render_worker = None
         # A page change intentionally cancels the previous render request.
-        return
 
     def _apply_zoom(self, value=None):
         if self._base_pixmap is None:
@@ -246,6 +257,6 @@ class PDFRegionDialog(QDialog):
         self.accept()
 
     def done(self, result):
-        if self._render_worker is not None:
-            self._render_worker.cancel_token.cancel()
+        for worker in tuple(self._render_workers.values()):
+            worker.cancel_token.cancel()
         super().done(result)
