@@ -469,3 +469,31 @@ def make_print_render_task(html, printer):
         return {"mode": "print_render"}
 
     return task
+
+
+
+def make_startup_asset_check_task(*, frozen=False):
+    """Verify bundled assets and offline OCR readiness without blocking startup."""
+    check_manifest = bool(frozen)
+
+    def task(progress, cancel_token):
+        from .asset_integrity import verify_asset_manifest
+        from .ocr import validate_bundled_ocr_assets
+
+        cancel_token.raise_if_cancelled()
+        progress("Package integrity", 0, 0, None,
+                 "Checking bundled application files and their integrity…")
+        asset_errors = verify_asset_manifest() if check_manifest else []
+        cancel_token.raise_if_cancelled()
+        progress("Offline OCR resources", 0, 0, None,
+                 "Checking bundled Tesseract and English/Urdu language resources…")
+        ocr_warnings = validate_bundled_ocr_assets()
+        cancel_token.raise_if_cancelled()
+        progress("Startup checks", 1, 1, 0, "Offline resource checks completed.")
+        return {
+            "mode": "startup_assets",
+            "asset_errors": asset_errors,
+            "ocr_warnings": ocr_warnings,
+        }
+
+    return task
