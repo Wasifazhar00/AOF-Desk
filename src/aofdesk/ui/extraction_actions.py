@@ -5,12 +5,11 @@ from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 
 from aofdesk.services.ocr import ocr_pdf_region_data
 from aofdesk.services.field_extract import is_suspicious_value
-from aofdesk.services.workbook import read_extraction_corrections
 from aofdesk.services.error_guidance import explain_error
 
 
 def select_pdf_region(window):
-    """Recover one field by OCRing a manually selected PDF region."""
+    """Select a PDF region on the UI thread, then perform OCR in a worker."""
     if not window.pdf_path:
         QMessageBox.information(window, "Select PDF", "Choose the filled PDF first.")
         return
@@ -19,101 +18,185 @@ def select_pdf_region(window):
         QMessageBox.information(window, "Select a field", "First click the field row that was not detected or needs correction.")
         return
     candidate = window.candidates[row]
-    try:
-        page_hint = candidate.get("page")
-        initial_page = int(page_hint) if str(page_hint or "").strip().isdigit() else 1
-        dialog = PDFRegionDialog(str(window.pdf_path), initial_page, window)
-        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selection:
-            window.workflow_panel.show_step("PDF area selection cancelled", "No field value was changed. Select a review row and try again when ready.")
-            return
-        selection = dialog.selection
-        window._workflow_start("Manual PDF field reading", "Reading the selected value area with bundled offline English/Urdu OCR.")
-        result = ocr_pdf_region_data(window.pdf_path, selection["page_index"], tuple(selection["rect"]))
-        window._workflow_progress("Manual PDF field reading", "Selected region OCR finished. Checking the recognized value.", 80)
-        value = " ".join(str(result.get("text", "")).split()).strip()
-        if not value:
-            window._workflow_failed(
-                "Manual PDF field reading",
-                "No readable text was found in the selected PDF area.",
-                "Select a slightly larger box around the complete value, check page rotation and image clarity, or type the verified English value directly into the review table.",
-            )
-            QMessageBox.warning(window, "No text recognized", "OCR found no readable text. Select a larger, clearer area.")
-            return
-        candidate["value"] = value
-        candidate["page"] = selection["page_index"] + 1
-        candidate["source"] = "Manual region OCR"
-        candidate["confidence"] = result.get("mean_word_confidence")
-        candidate["low_confidence_words"] = result.get("low_confidence_words", 0)
-        candidate["not_found"] = False
-        candidate["suspicious_value"] = is_suspicious_value(value)
-        # The operator selected this exact region for this exact Data target;
-        # this explicit action resolves an otherwise ambiguous repeated label.
-        candidate["ambiguous"] = False
-        candidate["mapping_resolution"] = "Operator-selected PDF region"
-        selection["page_size"] = result.get("page_size", [])
-        candidate["region_anchor"] = selection
-        window.candidate_table.item(row, 1).setText(value)
-        window.candidate_table.item(row, 2).setText(str(candidate["page"]))
-        window.candidate_table.item(row, 3).setText(candidate["source"])
-        window.candidate_table.item(row, 4).setText(str(candidate["confidence"]) + "%" if candidate["confidence"] is not None else "Not scored")
-        window.candidate_table.item(row, 6).setText("Suspicious value" if candidate["suspicious_value"] else "Manual selection")
-        active_copy = window.active_workbook_path()
-        if active_copy and active_copy.is_file():
-            window.write_candidates_to_workbook(active_copy)
-        form_scope = window.current_form_scope().strip()
-        if form_scope in ("", "*"):
-            QMessageBox.information(window, "Value recovered", "The value is ready for review. Choose a specific PDF label profile before saving a reusable location rule.")
-        else:
-            alias = str(candidate.get("source_label") or candidate["field"]).strip()
-            destination = str(candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
-            answer = QMessageBox.question(window, "Remember this field location?",
-                f"Save this verified mapping for future '{form_scope}' PDFs?\n\n"
-                f"PDF label: {alias}\nData field: {candidate['field']}\n"
-                f"Destination: {destination}\nTemporary sample for confirmation: {value}\n\n"
-                "Only the page-relative box and mapping are saved. The sample value, selected image and customer data are not stored.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-            if answer == QMessageBox.StandardButton.Yes:
-                window.learning.teach(candidate.get("source_label") or candidate["field"], candidate["field"],
-                    form=form_scope, target_sheet=candidate.get("target_sheet", "Data"),
-                    target_cell=candidate.get("target_cell", ""),
-                    note="Operator-approved page-relative PDF region", region_anchor=selection)
-                window.status.setText("PDF value recovered · approved region rule saved locally")
-            else:
-                window.status.setText("PDF value recovered · no learning rule saved")
-        window._workflow_complete(
-            "Field value recovered",
-            "The value is ready for review. Compare it with the PDF and choose Update only after verification.",
+    page_hint = candidate.get("page")
+    initial_page = int(page_hint) if str(page_hint or "").strip().isdigit() else 1
+    dialog = PDFRegionDialog(str(window.pdf_path), initial_page, window)
+    if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selection:
+        window.workflow_panel.show_step(
+            "PDF area selection cancelled",
+            "No field value was changed. Select a review row and try again when ready.",
         )
-        QMessageBox.information(window, "Value recovered",
-            f"Recognized value for {candidate['field']}:\n{value}\n\nReview and approve it before writing to the Data sheet.")
-    except Exception as exc:
-        window._workflow_failed(
-            "Manual PDF field reading", exc,
-            "Select the full value area on a readable page. If OCR still fails, enter the verified English value manually and compare it with the source PDF.",
-        )
-        QMessageBox.critical(window, "PDF selection OCR failed",
-            explain_error(exc, "manual PDF region OCR"))
+        return
 
+    selection = dict(dialog.selection)
+    pdf_path = str(window.pdf_path)
+    window._workflow_start(
+        "Manual PDF field reading",
+        "Reading the selected value area with bundled offline English/Urdu OCR.",
+    )
+    window._show_background_progress()
+    window._background_mode = "manual_region_ocr"
+
+    def task(progress, cancel_token):
+        cancel_token.raise_if_cancelled()
+        progress("Manual region OCR", 0, 0, None, "Preparing the selected PDF region…")
+        result = ocr_pdf_region_data(
+            pdf_path, selection["page_index"], tuple(selection["rect"])
+        )
+        cancel_token.raise_if_cancelled()
+        progress("Manual region OCR", 1, 1, 0, "Selected region OCR finished.")
+        return {
+            "mode": "manual_region_ocr",
+            "row": row,
+            "selection": selection,
+            "result": result,
+        }
+
+    try:
+        window.progress_controller.start(task)
+    except RuntimeError as exc:
+        window._hide_background_progress()
+        window._background_mode = None
+        QMessageBox.information(window, "Operation already running", str(exc))
+
+
+def complete_manual_region_ocr(window, payload):
+    """Apply worker OCR results and keep the value pending operator approval."""
+    window._hide_background_progress()
+    window._background_mode = None
+    window.cancel_operation_button.show()
+    row = int(payload["row"])
+    if row < 0 or row >= len(window.candidates):
+        raise IndexError("The selected review row is no longer available.")
+    candidate = window.candidates[row]
+    result = payload["result"]
+    selection = dict(payload["selection"])
+    value = " ".join(str(result.get("text", "")).split()).strip()
+    if not value:
+        window._workflow_failed(
+            "Manual PDF field reading",
+            "No readable text was found in the selected PDF area.",
+            "Select a slightly larger box around the complete value, check page rotation and image clarity, or type the verified English value directly into the review table.",
+        )
+        QMessageBox.warning(
+            window, "No text recognized",
+            "OCR found no readable text. Select a larger, clearer area.",
+        )
+        return
+
+    candidate["value"] = value
+    candidate["page"] = selection["page_index"] + 1
+    candidate["source"] = "Manual region OCR"
+    candidate["confidence"] = result.get("mean_word_confidence")
+    candidate["low_confidence_words"] = result.get("low_confidence_words", 0)
+    candidate["not_found"] = False
+    candidate["suspicious_value"] = is_suspicious_value(value)
+    candidate["ambiguous"] = False
+    candidate["mapping_resolution"] = "Operator-selected PDF region"
+    selection["page_size"] = result.get("page_size", [])
+    candidate["region_anchor"] = selection
+    window.candidate_table.item(row, 1).setText(value)
+    window.candidate_table.item(row, 2).setText(str(candidate["page"]))
+    window.candidate_table.item(row, 3).setText(candidate["source"])
+    window.candidate_table.item(row, 4).setText(
+        str(candidate["confidence"]) + "%"
+        if candidate["confidence"] is not None else "Not scored"
+    )
+    window.candidate_table.item(row, 6).setText(
+        "Suspicious value" if candidate["suspicious_value"] else "Manual selection"
+    )
+    active_copy = window.active_workbook_path()
+
+    form_scope = window.current_form_scope().strip()
+    if form_scope in ("", "*"):
+        QMessageBox.information(
+            window, "Value recovered",
+            "The value is ready for review. Choose a specific PDF label profile before saving a reusable location rule.",
+        )
+    else:
+        alias = str(candidate.get("source_label") or candidate["field"]).strip()
+        destination = str(candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
+        answer = QMessageBox.question(
+            window, "Remember this field location?",
+            f"Save this verified mapping for future '{form_scope}' PDFs?\\n\\n"
+            f"PDF label: {alias}\\nData field: {candidate['field']}\\n"
+            f"Destination: {destination}\\nTemporary sample for confirmation: {value}\\n\\n"
+            "Only the page-relative box and mapping are saved. The sample value, selected image and customer data are not stored.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            window.learning.teach(
+                candidate.get("source_label") or candidate["field"],
+                candidate["field"], form=form_scope,
+                target_sheet=candidate.get("target_sheet", "Data"),
+                target_cell=candidate.get("target_cell", ""),
+                note="Operator-approved page-relative PDF region",
+                region_anchor=selection,
+            )
+            window.status.setText("PDF value recovered · approved region rule saved locally")
+        else:
+            window.status.setText("PDF value recovered · no learning rule saved")
+
+    window._workflow_complete(
+        "Field value recovered",
+        "The value is ready for review. Compare it with the PDF and choose Update only after verification.",
+    )
+    if active_copy and active_copy.is_file():
+        window.write_candidates_to_workbook(active_copy)
+    QMessageBox.information(
+        window, "Value recovered",
+        f"Recognized value for {candidate['field']}:\\n{value}\\n\\n"
+        "Review and approve it before writing to the Data sheet.",
+    )
 
 def load_sheet_corrections(window):
-    """Import operator-verified AOF_Extraction column J values into review."""
+    """Read operator-verified corrections in a worker; apply them after completion."""
     workbook = window.active_workbook_path()
     if not workbook or not workbook.is_file():
         QMessageBox.information(window, "No working workbook", "Select an Excel workbook first.")
         return
-    window._workflow_start("Load verified corrections", "Reading operator-entered corrections from the AOF_Extraction sheet.")
+    if not window.candidates:
+        QMessageBox.information(
+            window, "No extraction review",
+            "Run PDF extraction before loading verified corrections.",
+        )
+        return
+    from aofdesk.services.ui_tasks import make_read_corrections_task
+    window._workflow_start(
+        "Load verified corrections",
+        "Reading operator-entered corrections from AOF_Extraction in the background.",
+    )
+    window._show_background_progress()
+    window._background_mode = "load_corrections"
     try:
-        corrections = read_extraction_corrections(workbook)
-        if not corrections:
-            window._workflow_failed(
-                "No verified corrections found",
-                "The AOF_Extraction sheet contains no verified correction values in column J.",
-                "Open the AOF_Extraction sheet in the working copy, enter a verified English value in column J beside the exact Data destination, save and close Excel, then retry.",
-            )
-            QMessageBox.information(window, "No corrections found",
-                "Enter verified values in column J (Verified Correction) of the AOF_Extraction sheet, save the workbook, then click this button.")
-            return
-        changed = 0
+        window.progress_controller.start(make_read_corrections_task(workbook))
+    except RuntimeError as exc:
+        window._hide_background_progress()
+        window._background_mode = None
+        QMessageBox.information(window, "Operation already running", str(exc))
+
+
+def complete_sheet_corrections(window, payload):
+    """Apply verified correction values to the in-memory review table only."""
+    window._hide_background_progress()
+    window._background_mode = None
+    window.cancel_operation_button.show()
+    corrections = payload.get("corrections", {})
+    if not corrections:
+        window._workflow_failed(
+            "No verified corrections found",
+            "The AOF_Extraction sheet contains no verified correction values in column J.",
+            "Open the AOF_Extraction sheet in the working copy, enter a verified English value in column J beside the exact Data destination, save and close Excel, then retry.",
+        )
+        QMessageBox.information(
+            window, "No corrections found",
+            "Enter verified values in column J (Verified Correction) of the AOF_Extraction sheet, save the workbook, then click this button.",
+        )
+        return
+    changed = 0
+    window.candidate_table.setUpdatesEnabled(False)
+    try:
         for row, candidate in enumerate(window.candidates):
             target = str(candidate.get("target_cell", "")).strip().upper()
             if target and target in corrections:
@@ -123,35 +206,31 @@ def load_sheet_corrections(window):
                 candidate["low_confidence_words"] = 0
                 candidate["not_found"] = False
                 candidate["suspicious_value"] = is_suspicious_value(corrections[target])
-                # The operator entered this value against the exact Data
-                # destination in the correction sheet, resolving label ambiguity.
                 candidate["ambiguous"] = False
                 candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
                 window.candidate_table.item(row, 1).setText(corrections[target])
                 window.candidate_table.item(row, 3).setText(candidate["source"])
                 window.candidate_table.item(row, 6).setText("Verified sheet correction")
                 changed += 1
-        if changed:
-            window._workflow_complete(
-                "Corrections loaded",
-                f"Loaded {changed} verified correction(s). Review every value and choose Update before saving to Data.",
-            )
-        else:
-            window._workflow_failed(
-                "No matching corrections",
-                "No correction destination matched a field in the current extraction review.",
-                "Check that the correction sheet uses the exact Data destination cell and that extraction has been run for the current workbook.",
-            )
-        QMessageBox.information(window, "Corrections loaded",
-            f"Loaded {changed} verified correction(s). Review each value and choose Update before saving to Data.")
-        window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
-    except Exception as exc:
-        window._workflow_failed(
-            "Load verified corrections", exc,
-            "Close the working workbook in Excel and confirm the AOF_Extraction sheet uses the current AOF Desk layout.",
+    finally:
+        window.candidate_table.setUpdatesEnabled(True)
+        window.candidate_table.viewport().update()
+    if changed:
+        window._workflow_complete(
+            "Corrections loaded",
+            f"Loaded {changed} verified correction(s). Review every value and choose Update before saving to Data.",
         )
-        QMessageBox.critical(window, "Could not read corrections",
-            explain_error(exc, "loading verified extraction-sheet corrections"))
+    else:
+        window._workflow_failed(
+            "No matching corrections",
+            "No correction destination matched a field in the current extraction review.",
+            "Check that the correction sheet uses the exact Data destination cell and that extraction has been run for the current workbook.",
+        )
+    QMessageBox.information(
+        window, "Corrections loaded",
+        f"Loaded {changed} verified correction(s). Review each value and choose Update before saving to Data.",
+    )
+    window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
 
 
 def approve_selected_learning(window):

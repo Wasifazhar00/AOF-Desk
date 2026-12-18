@@ -39,3 +39,9 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Include dual-pass Urdu OCR conflict review, related banking validation, fingerprint caching, and strict calibration input checks in the final validation head.
 
 - Avoid opening non-macro XLSX workbooks with keep_vba=True; preserve VBA only for XLSM/XLTM to prevent redundant archive handles and test cleanup warnings.
+
+- Complete the application-wide responsiveness batch: background workbook import/reset, legacy and manual PDF OCR, dependency scans, correction reads, candidate sync, startup asset verification, PDF region previews, PDF rendering and print rendering.
+- Improve large review-table rendering with on-demand decision editors, batched updates, stage-specific ETA and honest indeterminate progress.
+- Verify worker cancellation boundaries, backup integrity and atomic workbook restore.
+- Windows regression on this exact head: 47 focused NBP P0 tests, 210 full tests and Ruff all passed.
+- Trigger final Windows x64 installer and portable package build after merge. Real NBP gold-set accuracy, disconnected-machine validation and PyMuPDF licensing remain separate release gates.

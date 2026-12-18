@@ -91,6 +91,9 @@ def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Pat
         destination = folder / f"{src.stem}_{stamp}-{collision}{src.suffix}"
         collision += 1
     shutil.copy2(src, destination)
+    if destination.stat().st_size != src.stat().st_size:
+        destination.unlink(missing_ok=True)
+        raise OSError("The workbook backup failed its size verification.")
     prune_backups(folder, prefix=f"{src.stem}_")
     return destination
 

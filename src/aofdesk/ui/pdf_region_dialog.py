@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import fitz
-from PySide6.QtCore import Qt, QRect, QPoint
+from PySide6.QtCore import Qt, QRect, QPoint, QThreadPool
 from PySide6.QtGui import QPixmap, QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QScrollArea,
     QSpinBox, QSlider, QVBoxLayout,
 )
+
+from aofdesk.services.worker import Worker
 
 
 class SelectionLabel(QLabel):
@@ -25,8 +27,19 @@ class SelectionLabel(QLabel):
         self._origin = None
         self._selection = None
         self._pixmap_size = pixmap.size()
+        self.setText("")
         self.setPixmap(pixmap)
         self.setFixedSize(pixmap.size())
+        self.update()
+
+    def clear_page(self, message: str):
+        self._origin = None
+        self._selection = None
+        self._pixmap_size = None
+        self.setPixmap(QPixmap())
+        self.setText(message)
+        self.setMinimumSize(520, 240)
+        self.setFixedSize(520, 240)
         self.update()
 
     def mousePressEvent(self, event):
@@ -79,10 +92,11 @@ class PDFRegionDialog(QDialog):
         self.setWindowTitle("Select PDF area for this field")
         self.resize(1050, 820)
         self.pdf_path = str(pdf_path)
-        with fitz.open(self.pdf_path) as document:
-            self.page_count = len(document)
-        if self.page_count < 1:
-            raise ValueError("The selected PDF contains no pages.")
+        self.page_count = 0
+        self._base_pixmap = None
+        self._render_worker = None
+        self._render_workers = {}
+        self._render_request_id = 0
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
@@ -92,8 +106,8 @@ class PDFRegionDialog(QDialog):
         page_row = QHBoxLayout()
         page_row.addWidget(QLabel("PDF page"))
         self.page_spin = QSpinBox()
-        self.page_spin.setRange(1, self.page_count)
-        self.page_spin.setValue(min(max(int(page_number or 1), 1), self.page_count))
+        self.page_spin.setRange(1, 1000000)
+        self.page_spin.setValue(min(max(int(page_number or 1), 1), 1000000))
         page_row.addWidget(self.page_spin)
         page_row.addWidget(QLabel("Zoom"))
         self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
@@ -108,10 +122,14 @@ class PDFRegionDialog(QDialog):
         layout.addLayout(page_row)
 
         self.image_label = SelectionLabel()
+        self.image_label.clear_page("Rendering PDF preview…")
         scroll = QScrollArea()
         scroll.setWidget(self.image_label)
         scroll.setWidgetResizable(False)
         layout.addWidget(scroll, 1)
+        self.status_label = QLabel("Loading PDF page in the background…")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -120,22 +138,94 @@ class PDFRegionDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.selection = None
-        self._base_pixmap = None
         self.page_spin.valueChanged.connect(self._render_page)
         self.zoom_slider.valueChanged.connect(self._apply_zoom)
         self._render_page()
 
-    def _render_page(self):
-        with fitz.open(self.pdf_path) as document:
-            page = document[self.page_spin.value() - 1]
-            pix = page.get_pixmap(matrix=fitz.Matrix(160 / 72, 160 / 72), alpha=False)
-            image = QPixmap()
-            image.loadFromData(pix.tobytes("png"))
+    def _render_page(self, value=None):
+        if self._render_worker is not None:
+            self._render_worker.cancel_token.cancel()
+        self._render_request_id += 1
+        request_id = self._render_request_id
+        requested_index = self.page_spin.value() - 1
+        self._base_pixmap = None
+        self.image_label.clear_page("Rendering PDF preview…")
+        self.status_label.setText("Rendering page preview in the background…")
+        pdf_path = self.pdf_path
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            with fitz.open(pdf_path) as document:
+                count = len(document)
+                if count < 1:
+                    raise ValueError("The selected PDF contains no pages.")
+                index = min(max(requested_index, 0), count - 1)
+                page = document[index]
+                pix = page.get_pixmap(
+                    matrix=fitz.Matrix(160 / 72, 160 / 72), alpha=False
+                )
+                png = pix.tobytes("png")
+            cancel_token.raise_if_cancelled()
+            return {
+                "request_id": request_id, "page_count": count,
+                "page_index": index, "png": png,
+            }
+
+        worker = Worker(task)
+        worker.signals.finished.connect(self._on_page_rendered)
+        worker.signals.error.connect(
+            lambda detail, request_id=request_id: self._on_page_render_error(detail, request_id)
+        )
+        worker.signals.cancelled.connect(
+            lambda request_id=request_id: self._on_page_render_cancelled(request_id)
+        )
+        self._render_workers[request_id] = worker
+        self._render_worker = worker
+        QThreadPool.globalInstance().start(worker)
+
+    def _on_page_rendered(self, result):
+        request_id = result["request_id"]
+        self._render_workers.pop(request_id, None)
+        if request_id != self._render_request_id:
+            return
+        self._render_worker = None
+        self.page_count = result["page_count"]
+        self.page_spin.blockSignals(True)
+        self.page_spin.setRange(1, self.page_count)
+        self.page_spin.setValue(result["page_index"] + 1)
+        self.page_spin.blockSignals(False)
+        image = QPixmap()
+        if not image.loadFromData(result["png"], "PNG"):
+            self._on_page_render_error(
+                "Could not decode the rendered PDF page image.", result["request_id"]
+            )
+            return
         self._base_pixmap = image.scaled(
             1200, 1600, Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
         self._apply_zoom()
+        self.status_label.setText(
+            f"Page {self.page_spin.value()} of {self.page_count} ready. "
+            "Drag around the field value."
+        )
+
+    def _on_page_render_error(self, detail, request_id=None):
+        if request_id is not None:
+            self._render_workers.pop(request_id, None)
+        if request_id is not None and request_id != self._render_request_id:
+            return
+        self._render_worker = None
+        message = str(detail).splitlines()[-1] if detail else "Unknown PDF rendering error."
+        self.image_label.clear_page("Could not render this PDF page.")
+        self.status_label.setText("PDF preview error: " + message)
+
+    def _on_page_render_cancelled(self, request_id=None):
+        if request_id is not None:
+            self._render_workers.pop(request_id, None)
+            if request_id == self._render_request_id:
+                self._render_worker = None
+        # A page change intentionally cancels the previous render request.
 
     def _apply_zoom(self, value=None):
         if self._base_pixmap is None:
@@ -156,7 +246,8 @@ class PDFRegionDialog(QDialog):
             from PySide6.QtWidgets import QMessageBox
             QMessageBox.information(
                 self, "Select a field area",
-                "Drag a rectangle around the text first. The selected area is too small or empty.",
+                "Wait for the page preview to finish, then drag a rectangle around the text. "
+                "The selected area is too small or empty.",
             )
             return
         self.selection = {
@@ -164,3 +255,8 @@ class PDFRegionDialog(QDialog):
             "rect": list(region),
         }
         self.accept()
+
+    def done(self, result):
+        for worker in tuple(self._render_workers.values()):
+            worker.cancel_token.cancel()
+        super().done(result)

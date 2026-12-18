@@ -20,9 +20,10 @@ class ProgressEvent:
     message: str
 
     @property
-    def percent(self) -> int:
+    def percent(self) -> int | None:
+        # Unknown totals are genuinely indeterminate; 0% falsely suggests a stalled task.
         if self.total <= 0:
-            return 0
+            return None
         return max(0, min(100, round(self.current * 100 / self.total)))
 
 
@@ -85,26 +86,27 @@ class Worker(QRunnable):
         self.task = task
         self.cancel_token = cancel_token or CancelToken()
         self.signals = WorkerSignals()
-        self._estimator = ProgressEstimator()
+        self._estimators: dict[str, ProgressEstimator] = {}
 
     @Slot()
     def run(self) -> None:
         def progress(stage: str, current: int, total: int,
                      eta_seconds: float | None = None, message: str = "") -> None:
             eta = eta_seconds
-            if eta is None:
-                eta = self._estimator.update(int(current), int(total))
+            if eta is None and int(total) > 0:
+                estimator = self._estimators.setdefault(str(stage), ProgressEstimator())
+                eta = estimator.update(int(current), int(total))
             self.signals.progress.emit(ProgressEvent(
                 str(stage), int(current), int(total), eta, str(message)
             ))
 
         try:
             self.cancel_token.raise_if_cancelled()
+            # Tasks observe cancellation at safe checkpoints. Once a task has
+            # returned successfully, a late Cancel click must not misreport a
+            # committed file operation as cancelled.
             result = self.task(progress, self.cancel_token)
-            if self.cancel_token.is_cancelled():
-                self.signals.cancelled.emit()
-            else:
-                self.signals.finished.emit(result)
+            self.signals.finished.emit(result)
         except OperationCancelled:
             self.signals.cancelled.emit()
         except Exception:

@@ -196,3 +196,200 @@ def test_cancelled_single_pdf_picker_does_not_discard_batch_queue(qapp, monkeypa
     window.choose_pdf()
     assert len(window.batch_pdf_paths) == 1
     window.close()
+
+
+
+def test_background_progress_stays_indeterminate_when_total_is_unknown(qapp):
+    from aofdesk.services.worker import ProgressEvent
+
+    window = MainWindow()
+    window._show_background_progress()
+    window._on_background_progress(
+        ProgressEvent("OCR setup", 0, 0, None, "Checking OCR resources…")
+    )
+
+    assert window.progress_bar.minimum() == 0
+    assert window.progress_bar.maximum() == 0
+    assert "Working" in window.workflow_panel.percent.text()
+    window.close()
+
+
+
+def test_candidate_decisions_do_not_allocate_three_buttons_per_row(qapp):
+    window = MainWindow()
+    table = window.candidate_table
+    table.setRowCount(1)
+    window._install_decision_buttons(0, "Keep")
+
+    assert table.cellWidget(0, 8) is None
+    assert table.item(0, 8).text() == "Keep"
+    window._set_row_decision(0, "Update")
+    assert window._row_decision(0) == "Update"
+    window._set_row_decision(0, "Clear")
+    assert window._row_decision(0) == "Clear"
+    window.close()
+
+
+
+def test_manual_region_ocr_is_submitted_to_background_worker(qapp, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    import aofdesk.ui.extraction_actions as actions
+
+    window = MainWindow()
+    window.pdf_path = Path("sample.pdf")
+    window.candidates = [{"page": 1}]
+    window.candidate_table.setRowCount(1)
+    window.candidate_table.setCurrentCell(0, 0)
+
+    class RegionDialog:
+        def __init__(self, *args, **kwargs):
+            self.selection = {"page_index": 0, "rect": [1, 2, 30, 40]}
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(actions, "PDFRegionDialog", RegionDialog)
+    ocr_calls = []
+    monkeypatch.setattr(
+        actions, "ocr_pdf_region_data",
+        lambda *args: ocr_calls.append(args) or {
+            "text": "Verified value", "mean_word_confidence": 95,
+            "low_confidence_words": 0, "page_size": [600, 800],
+        },
+    )
+    submitted = []
+    monkeypatch.setattr(window.progress_controller, "start", submitted.append)
+
+    actions.select_pdf_region(window)
+
+    assert len(submitted) == 1
+    assert ocr_calls == []
+    assert window._background_mode == "manual_region_ocr"
+
+    class Token:
+        def raise_if_cancelled(self):
+            return None
+
+    payload = submitted[0](lambda *args: None, Token())
+    assert payload["mode"] == "manual_region_ocr"
+    assert payload["result"]["text"] == "Verified value"
+    assert len(ocr_calls) == 1
+    window.close()
+
+
+
+def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
+    from types import SimpleNamespace
+
+    window = MainWindow()
+    candidates = [
+        {
+            "field": f"Field {index}", "value": f"Value {index}", "page": 1,
+            "source": "Native text", "confidence": 99, "target_sheet": "Data",
+            "target_cell": f"E{index + 1}", "source_label": f"Label {index}",
+        }
+        for index in range(500)
+    ]
+    window._apply_nbp_extraction_result({
+        "pages": [SimpleNamespace(word_count=100)],
+        "schema": candidates, "candidates": candidates, "fields": [],
+        "master_identity": {},
+    })
+
+    assert window.candidate_table.rowCount() == 500
+    assert window.candidate_table.cellWidget(0, 8) is None
+    assert window.candidate_table.cellWidget(499, 8) is None
+    assert window._row_decision(499) == "Keep"
+    window.close()
+
+
+
+def test_workbook_import_is_submitted_to_worker(qapp, tmp_path, monkeypatch):
+    source = tmp_path / "master.xlsx"
+    source.write_bytes(b"placeholder workbook")
+    window = MainWindow()
+    submitted = []
+    monkeypatch.setattr(window.progress_controller, "start", submitted.append)
+
+    assert window.load_workbook_path(source) is True
+    assert len(submitted) == 1
+    assert window._background_mode == "workbook_setup"
+    window.close()
+
+
+def test_form_dependency_scan_is_submitted_to_worker(qapp, tmp_path, monkeypatch):
+    source = tmp_path / "working.xlsx"
+    source.write_bytes(b"placeholder workbook")
+    window = MainWindow()
+    monkeypatch.setattr(window, "active_workbook_path", lambda: source)
+    monkeypatch.setattr(window, "selected_form_names", lambda: ["Account Form"])
+    submitted = []
+    monkeypatch.setattr(window.progress_controller, "start", submitted.append)
+
+    window.discover_form_fields()
+
+    assert len(submitted) == 1
+    assert window._background_mode == "form_discovery"
+    window.close()
+
+
+def test_approximate_pdf_render_task_produces_pdf(qapp, tmp_path):
+    from aofdesk.services.ui_tasks import make_approximate_pdf_render_task
+
+    output = tmp_path / "approximate.pdf"
+    result = make_approximate_pdf_render_task(
+        "<html><body><h1>AOF Desk test</h1><p>Rendered off the UI thread.</p></body></html>",
+        output, 1,
+    )(lambda *args: None, type("Token", (), {"raise_if_cancelled": lambda self: None})())
+
+    assert result["mode"] == "pdf_export_approx"
+    assert output.is_file()
+    assert output.read_bytes().startswith(b"%PDF")
+
+
+
+def test_manual_pdf_region_preview_renders_without_blocking_dialog(qapp, qtbot, tmp_path):
+    import fitz
+    from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
+
+    source = tmp_path / "region-preview.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Customer Name: Example")
+    document.save(source)
+    document.close()
+
+    dialog = PDFRegionDialog(str(source), 1)
+    qtbot.addWidget(dialog)
+    qtbot.waitUntil(
+        lambda: dialog.page_count == 1
+        and dialog.image_label.pixmap() is not None
+        and not dialog.image_label.pixmap().isNull(),
+        timeout=10000,
+    )
+    assert "Page 1 of 1 ready" in dialog.status_label.text()
+    dialog.reject()
+
+
+def test_manual_pdf_region_preview_ignores_stale_page_render(qapp, qtbot, tmp_path):
+    import fitz
+    from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
+
+    source = tmp_path / "multi-page-preview.pdf"
+    document = fitz.open()
+    for index in range(3):
+        page = document.new_page()
+        page.insert_text((72, 72), f"Page {index + 1}")
+    document.save(source)
+    document.close()
+
+    dialog = PDFRegionDialog(str(source), 1)
+    qtbot.addWidget(dialog)
+    dialog.page_spin.setValue(2)
+    qtbot.waitUntil(
+        lambda: dialog.page_count == 3
+        and "Page 2 of 3 ready" in dialog.status_label.text(),
+        timeout=10000,
+    )
+    assert dialog.page_spin.value() == 2
+    dialog.reject()
