@@ -53,7 +53,8 @@ def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
 
 
 def _review_only_candidates(fields: list[dict], configured: list[dict],
-                            catalog: dict[str, list[str]]) -> list[dict]:
+                            catalog: dict[str, list[str]],
+                            data_schema: list[dict] | None = None) -> list[dict]:
     """Expose useful PDF fields that have no Data destination, without making them writable."""
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.nbp_table_extraction import (
@@ -106,6 +107,45 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         if occurrence > len(matches):
             continue
         found = matches[occurrence - 1]
+
+        def source_key(source_field):
+            return (
+                int(source_field.get("page", 0)),
+                normalize_label(source_field.get("english_label", "")),
+                tuple(source_field.get("row_bbox") or ()),
+            )
+
+        # A verify-only rule must not duplicate a field already assigned to a
+        # writable Data destination. A different occurrence (e.g. page-four
+        # copy of Account Number) remains visible as a separate read-only row.
+        already_mapped = False
+        for data_item in data_schema or []:
+            data_labels = [
+                str(data_item.get("field", "")).strip(),
+                str(data_item.get("pdf_label", "")).strip(),
+            ]
+            for label in tuple(data_labels):
+                data_labels.extend(catalog.get(label, []))
+            data_aliases = {
+                normalize_label(label) for label in data_labels
+                if normalize_label(label)
+            }
+            data_matches = [
+                source_field for source_field in fields
+                if normalize_label(source_field.get("english_label", "")) in data_aliases
+            ]
+            data_matches.sort(key=lambda source_field: (
+                int(source_field.get("page", 0)),
+                tuple(source_field.get("row_bbox") or ()),
+            ))
+            data_occurrence = max(1, int(data_item.get("occurrence") or 1))
+            if (data_occurrence <= len(data_matches)
+                    and source_key(data_matches[data_occurrence - 1]) == source_key(found)):
+                already_mapped = True
+                break
+        if already_mapped:
+            continue
+
         label_error = _semantic_label_error(item, found)
         value = str(found.get("value", "") or "")
         value_error = _semantic_value_error(item, value) if value else ""
@@ -231,7 +271,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
-    review_only = _review_only_candidates(fields, configured, catalog)
+    review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
     stage_timings["schema_mapping_seconds"] = round(time.perf_counter() - stage_started, 4)
     diagnostics["candidate_count"] = len(candidates)
