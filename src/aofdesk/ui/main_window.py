@@ -728,11 +728,20 @@ class MainWindow(QMainWindow):
         if getattr(self, "_loading_candidates", False) or item is None:
             return
         row = item.row()
-        if row >= len(self.candidates) or item.column() != 7:
+        if row >= len(self.candidates):
             return
         candidate = self.candidates[row]
-        candidate["source_label"] = item.text().strip()
-        self.status.setText("Mapping edit is pending. Use Approve label learning to save it for future forms.")
+        if item.column() == 7:
+            candidate["source_label"] = item.text().strip()
+            self.status.setText("Mapping edit is pending. Use Approve label learning to save it for future forms.")
+        elif item.column() == 1:
+            candidate["value"] = item.text().strip()
+            candidate["manual_verified"] = True
+            candidate["source"] = "Operator-entered correction"
+            candidate["confidence"] = None
+            self.candidate_table.item(row, 3).setText(candidate["source"])
+            self.candidate_table.item(row, 4).setText("Manually verified")
+            self.candidate_table.item(row, 6).setText("Manual correction · validate before Update")
 
     def _row_decision(self, row):
         holder = self.candidate_table.cellWidget(row, 8)
@@ -1439,6 +1448,18 @@ class MainWindow(QMainWindow):
                 self.workflow_panel.set_busy("Matching PDF fields", "Matching extracted PDF labels against available field rules.")
                 QApplication.processEvents()
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
+            # Compare subsequent PDFs with the first identified customer in this
+            # session. Existing Data values are intentionally not a baseline:
+            # they may be stale values from a previous customer.
+            incoming_identity = candidates_to_identity(self.candidates)
+            identity_keys = ("account_number", "cif", "cnic")
+            if self.customer_identity_baseline:
+                self.identity_reconciliation = compare_identity(
+                    self.customer_identity_baseline, incoming_identity
+                )
+            elif any(incoming_identity.get(key) for key in identity_keys):
+                self.customer_identity_baseline = incoming_identity
+                self.identity_reconciliation = None
             # Re-run operator-approved page-relative region rules for this form.
             active_scope = self.current_form_scope().strip()
             for rule in self.learning.rules:
@@ -1488,13 +1509,16 @@ class MainWindow(QMainWindow):
             self.candidate_table.setRowCount(len(self.candidates))
             total_candidates = max(len(self.candidates), 1)
             for row, item in enumerate(self.candidates):
-                mapping = ("Not found" if item.get("not_found") else
+                mapping = ("Identity mismatch" if self.identity_reconciliation and self.identity_reconciliation.get("blocked") else
+                           "Not found" if item.get("not_found") else
                            "Suspicious value" if item.get("suspicious_value") else
+                           "Low OCR confidence" if confidence_requires_review(item.get("source"), item.get("confidence")) else
                            "Ambiguous label" if item.get("ambiguous") else "Review")
                 target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                                   if item.get("target_cell") else "")
-                confidence = ("Not scored" if item.get("confidence") is None
-                              else str(round(item["confidence"], 1)) + "%")
+                confidence = ("LOW · VERIFY" if confidence_requires_review(item.get("source"), item.get("confidence")) else
+                              "Not scored" if item.get("confidence") is None else
+                              str(round(item["confidence"], 1)) + "%")
                 values = [item["field"], item["value"], str(item["page"]),
                           item["source"], confidence, target_display, mapping,
                           item.get("source_label", "")]
@@ -1503,6 +1527,8 @@ class MainWindow(QMainWindow):
                     if col not in (1, 7):
                         table_item.setFlags(table_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     self.candidate_table.setItem(row, col, table_item)
+                    if col in (1, 4) and confidence_requires_review(item.get("source"), item.get("confidence")):
+                        table_item.setBackground(Qt.GlobalColor.yellow)
                 self._install_decision_buttons(row, "Keep")
                 if row % 5 == 0 or row + 1 == len(self.candidates):
                     percent = 82 + round(16 * (row + 1) / total_candidates)
@@ -1536,6 +1562,8 @@ class MainWindow(QMainWindow):
                     "If the PDF is a scan, check the OCR language pack and page quality. "
                     "You can still use How to use for a step-by-step guide.")
                 self.status.setText("No fields detected · source files unchanged")
+            if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+                summary_text += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get("reason", "Customer identity could not be reconciled.") + " Start New customer before processing another customer."
             self.pdf_summary.setText(summary_text)
             if not self.candidates:
                 self._workflow_failed(
@@ -1567,6 +1595,13 @@ class MainWindow(QMainWindow):
         if not self.workbook_path or not self.candidates:
             QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
             return
+        if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+            QMessageBox.critical(
+                self, "Customer identity mismatch",
+                self.identity_reconciliation.get("reason", "The incoming PDF does not match the active customer session.")
+                + "\n\nNo values can be saved. Use New customer to start from a clean working copy."
+            )
+            return
         updates = []
         for row, candidate in enumerate(self.candidates):
             decision = self._row_decision(row).casefold()
@@ -1589,6 +1624,22 @@ class MainWindow(QMainWindow):
                     self, "No PDF value found",
                     f"{candidate['field']} was not found in the PDF. Keep it unchanged or enter a verified English value before Update.")
                 return
+            if decision == "update" and confidence_requires_review(candidate.get("source"), candidate.get("confidence")) and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Low OCR confidence",
+                    f"{candidate['field']} has low or missing OCR confidence. Verify the value visually in the PDF and type the corrected value into the Candidate value cell before choosing Update."
+                )
+                return
+            if decision == "update":
+                validation = validate_candidate_value(candidate.get("field", ""), corrected_value, candidate.get("value_type"))
+                if not validation["valid"]:
+                    QMessageBox.warning(
+                        self, "Field validation failed",
+                        f"{candidate['field']}: " + " ".join(validation["issues"])
+                        + "\n\nCorrect the value and try Update again."
+                    )
+                    return
+                corrected_value = validation["normalized"]
             if decision == "update" and contains_urdu(corrected_value):
                 QMessageBox.warning(
                     self, "English value required",
