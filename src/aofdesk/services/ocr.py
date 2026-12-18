@@ -122,7 +122,7 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     _, data, selected_language = attempts[0]
     words, scores = [], []
     lines: dict[tuple, list[str]] = {}
-    for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"])):
+    for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"], strict=True)):
         word = str(raw_word).strip()
         try:
             score = float(raw_conf)
@@ -203,7 +203,7 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
     _, data, selected_language = attempts[0]
     words, scores = [], []
     lines: dict[tuple, list[str]] = {}
-    for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"])):
+    for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"], strict=True)):
         word = str(raw_word).strip()
         try:
             score = float(raw_conf)
