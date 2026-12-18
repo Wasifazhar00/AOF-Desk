@@ -25,4 +25,4 @@ The script uses pool-adjacent-violators isotonic regression and has no runtime M
 
 ## Offline verification
 
-The runtime has no code path to retrieve missing assets. A failed startup hash check requires the operator to re-extract a trusted package. The build may retrieve pinned upstream build inputs on the build machine; those are not downloaded by the installed application.
+The runtime has no code path to retrieve missing assets. A static AST regression test scans every application Python module and rejects imports of requests, urllib, httpx, socket, huggingface_hub or pip, as well as torch.hub and runtime pip-install strings. A failed startup hash check requires the operator to re-extract a trusted package. The build may retrieve pinned upstream build inputs on the build machine; those are not downloaded by the installed application.
