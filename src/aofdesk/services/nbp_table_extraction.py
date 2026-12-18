@@ -296,15 +296,21 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
                 if len(candidate_cells) == 2:
                     label_indexes = [0]
-                elif len(candidate_cells) >= 4:
+                elif len(candidate_cells) >= 3:
                     label_indexes = [0, 2]
                 elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
                     label_indexes = [0]
                 else:
-                    label_indexes = []
+                    label_indexes = []  # Pattern D and non-field lines are skipped.
                 for label_index in label_indexes:
-                    label_bbox = candidate_cells[label_index][1]
-                    if label_bbox and split_cell_scripts(page, label_bbox).urdu_bbox:
+                    label_text, label_bbox = candidate_cells[label_index]
+                    if not label_text or not label_bbox:
+                        continue
+                    if re.match(r"^(?:CUSTOMER INFORMATION|ACCOUNT INFORMATION|"
+                                r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
+                                label_text, re.I):
+                        continue
+                    if split_cell_scripts(page, label_bbox).urdu_bbox:
                         ocr_total += 1
             ocr_done = 0
 
