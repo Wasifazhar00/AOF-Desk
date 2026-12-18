@@ -200,7 +200,6 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             page_no = page_index + 1
             # Structured native text is the source of truth; no full-page OCR.
             page_dict = page.get_text("dict")
-            page_text = page.get_text("text", sort=True)
             page_field_start = len(results)
             # This domain profile excludes the known NBP declaration page and
             # known running header/footer strings; page 4 remains eligible.
@@ -210,7 +209,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                 f"Skipped declaration page {page_no}")
                 continue
             rows = _table_rows(page)
-            for row in rows:
+            for row_index, row in enumerate(rows, start=1):
                 if cancel_token and cancel_token.is_cancelled():
                     return results
                 cells = [(text, bbox) for text, bbox in row
@@ -223,6 +222,9 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 if row_bbox[1] < 24 or row_bbox[3] > page.rect.height - 24:
                     continue
                 results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=ocr_reader))
+                if progress_cb:
+                    progress_cb("pairing", row_index, len(rows), None,
+                                f"Pairing row {row_index} of {len(rows)} on page {page_no}")
             page_fields = results[page_field_start:]
             used_urdu_ocr = any(item["source_urdu"] == "ocr" for item in page_fields)
             if diagnostics is not None:
