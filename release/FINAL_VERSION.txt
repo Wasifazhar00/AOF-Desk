@@ -16,3 +16,4 @@ Final validation request refreshed after the COM save-thread safety fix.
 Merged-cell regression fixtures added: verify collapsed colspan rectangles preserve blank values and two independent label/value pairs.
 Validated with actual NBP workbook integration guard and branch header mapping · 2026-12-18
 Current-head validation after workbook identity and branch mapping safeguards · 2026-12-18
+Runtime offline-policy AST guard and final NBP fixes included · 2026-12-18
