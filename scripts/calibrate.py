@@ -49,7 +49,7 @@ def calibrate(input_path: Path, output_path: Path) -> dict:
         },
         "note": "Calibration only changes confidence estimates; operator approval remains required.",
     }
-    output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\\n",
+    output_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n",
                            encoding="utf-8")
     return result
 
