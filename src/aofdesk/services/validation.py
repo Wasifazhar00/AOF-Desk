@@ -50,7 +50,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     if not text:
         return {"valid": False, "issues": ["Value is empty."], "normalized": ""}
 
-    if (("cnic" in label and "issue" not in label and "expiry" not in label)
+    if (("cnic" in label and not any(token in label for token in ("issue", "expiry", "name")))
             or "identity number" in label or "national identity" in label or kind == "cnic"):
         digits = _digits(text)
         if len(digits) != 13:
@@ -90,7 +90,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         else:
             normalized = str(int(digits))
     elif any(token in label for token in (
-        "amount", "balance", "income", "salary", "turnover", "deposit", "withdrawal"
+        "amount", "balance", "monthly income", "annual income", "income amount", "salary", "turnover", "deposit", "withdrawal"
     )) or kind == "amount":
         compact = re.sub(r"(?i)\b(?:PKR|Rs\.?|Rupees?)\b", "", text).replace(",", "").strip()
         if not re.fullmatch(r"\d+(?:\.\d{1,2})?", compact):
