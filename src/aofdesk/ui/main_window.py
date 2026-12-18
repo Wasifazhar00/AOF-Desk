@@ -39,6 +39,7 @@ from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.workflow_panel import WorkflowPanel
 from aofdesk.ui.pages import MainWindowPages
+from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import Qt, QSettings, QTimer
@@ -221,6 +222,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._add_page(self._preview_page())
         self._add_page(self._learning_page())
         self._add_page(self._backup_page())
+        self.candidate_table.setItemDelegateForColumn(8, DecisionDelegate(self.candidate_table))
         self.nav.currentRowChanged.connect(self._on_workflow_step_changed)
         split.addWidget(self.nav)
         split.addWidget(self.stack)
@@ -402,23 +404,13 @@ class MainWindow(MainWindowPages, QMainWindow):
         HelpCenterDialog(self).exec()
 
     def _install_decision_buttons(self, row, selected="Keep"):
-        from PySide6.QtWidgets import QWidget, QHBoxLayout
-        holder = QWidget()
-        layout = QHBoxLayout(holder)
-        layout.setContentsMargins(2, 2, 2, 2)
-        layout.setSpacing(4)
-        buttons = {}
-        for label in ("Keep", "Update", "Clear"):
-            button = QPushButton(label)
-            button.setMinimumWidth(62)
-            button.clicked.connect(lambda checked=False, r=row, value=label: self._set_row_decision(r, value))
-            buttons[label] = button
-            layout.addWidget(button)
-        holder._decision_buttons = buttons
-        self.candidate_table.setCellWidget(row, 8, holder)
-        self._set_row_decision(row, selected)
+        """Store decisions as table data; editors are created only on demand."""
+        item = QTableWidgetItem(selected)
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        self.candidate_table.setItem(row, 8, item)
 
     def current_form_scope(self):
+
         """Return the stored matching scope, not its user-facing display label."""
         value = self.form_scope_combo.currentData()
         return str(value if value is not None else (self.form_scope_combo.currentText() or "*"))
@@ -445,23 +437,19 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.candidate_table.item(row, 6).setText("Manual correction · validate before Update")
 
     def _row_decision(self, row):
-        holder = self.candidate_table.cellWidget(row, 8)
-        return getattr(holder, "_selected_decision", "Keep") if holder else "Keep"
+        item = self.candidate_table.item(row, 8)
+        value = item.text().strip() if item else "Keep"
+        return value if value in ("Keep", "Update", "Clear") else "Keep"
 
     def _set_row_decision(self, row, decision):
-        holder = self.candidate_table.cellWidget(row, 8)
-        if not holder:
-            return
-        holder._selected_decision = decision
-        styles = {
-            "Keep": "background:#e8eef7;border:1px solid #b8c7dc;",
-            "Update": "background:#d9f3e5;border:1px solid #55a879;",
-            "Clear": "background:#fde7e7;border:1px solid #d87979;"
-        }
-        for label, button in getattr(holder, "_decision_buttons", {}).items():
-            button.setCheckable(True)
-            button.setChecked(label == decision)
-            button.setStyleSheet("QPushButton { " + styles[label] + " color:#172033; font-weight:700; }")
+        if decision not in ("Keep", "Update", "Clear"):
+            raise ValueError("Decision must be Keep, Update or Clear.")
+        item = self.candidate_table.item(row, 8)
+        if item is None:
+            item = QTableWidgetItem()
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+            self.candidate_table.setItem(row, 8, item)
+        item.setText(decision)
 
     def set_all_decisions(self, decision):
         if decision == "Clear":
