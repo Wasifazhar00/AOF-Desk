@@ -406,9 +406,16 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         selected = matches[occurrence - 1] if occurrence <= len(matches) else None
         target = str(item.get("target_cell", "")).strip().upper()
         target_sheet = item.get("target_sheet") or "Data"
-        ambiguous = any(
-            len(alias_owners.get(normalize_label(alias), set())) > 1
-            for alias in aliases if normalize_label(alias)
+        # Only the alias that actually matched this PDF field can make this
+        # destination ambiguous. A shared generic alias (e.g. "Branch") must
+        # not poison a more specific extracted label ("Branch Name").
+        selected_label = normalize_label(selected.get("english_label", "")) if selected else ""
+        ambiguous = (
+            len(alias_owners.get(selected_label, set())) > 1
+            if selected_label else any(
+                len(alias_owners.get(normalize_label(alias), set())) > 1
+                for alias in aliases if normalize_label(alias)
+            )
         )
         if selected is None:
             results.append({
