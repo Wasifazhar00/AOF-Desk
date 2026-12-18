@@ -1,6 +1,8 @@
 """Extraction review actions separated from the main desktop window."""
 from PySide6.QtWidgets import QDialog, QMessageBox
 
+from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
+
 from aofdesk.services.ocr import ocr_pdf_region_data
 from aofdesk.services.field_extract import is_suspicious_value
 from aofdesk.services.workbook import read_extraction_corrections
