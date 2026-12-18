@@ -52,3 +52,7 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Skip unnecessary Urdu OCR on readable English text-layer PDFs and avoid duplicate text/word parsing.
 - Show extra detected fields, including Name on Debit Card and Next-of-Kin details, as read-only review rows when the Data sheet has no destination.
 - Final regression on this head: 55 focused NBP tests, 219 total tests and Ruff all passed. Build the final Windows x64 installer and portable package after merge.
+
+
+- Recognize the bilingual NBP label variant "IBAN (IBAN)" and show IBAN separately from Account Number as a read-only review field when the Data sheet has no IBAN destination.
+- Final field detection tests: 55 focused NBP tests, 220 total tests and Ruff all passed.
