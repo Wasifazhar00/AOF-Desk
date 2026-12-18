@@ -31,9 +31,7 @@ from aofdesk.services.practice import create_practice_files
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
-from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 from aofdesk.ui.workflow_panel import WorkflowPanel
-from aofdesk.ui.extraction_actions import select_pdf_region, load_sheet_corrections, approve_selected_learning
 from aofdesk.ui.pages import MainWindowPages
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
@@ -1147,7 +1145,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     actual_size = region_result.get("page_size", [])
                     if expected_size and (len(expected_size) != 2 or len(actual_size) != 2
                         or any(abs(float(a) - float(b)) / max(float(a), 1.0) > 0.03
-                               for a, b in zip(expected_size, actual_size))):
+                               for a, b in zip(expected_size, actual_size, strict=True))):
                         continue
                     region_value = " ".join(str(region_result.get("text", "")).split()).strip()
                     if region_value:
