@@ -1429,7 +1429,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                         completion_detail,
                         "Open each affected field, choose Read selected PDF area, select a larger clear value box, and verify the English result against the PDF. If OCR still fails, type the verified value manually. Do not approve an unreadable or uncertain value.",
                     )
-                            else:
+                else:
                     self._workflow_complete("Extraction ready", completion_detail)
         except Exception as exc:
             self._workflow_failed("PDF extraction", exc, "Confirm the PDF opens normally, select the matching Excel workbook first, keep the bundled OCR folder beside the app, and retry. If only one page fails, use the manual PDF-area reader for that field.")
