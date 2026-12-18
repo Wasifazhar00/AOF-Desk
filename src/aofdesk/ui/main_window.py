@@ -865,9 +865,20 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def write_candidates_to_workbook(self, workbook_path):
         if self.native_excel_mode:
-            write_extraction_candidates_with_excel(workbook_path, self.candidates)
-        else:
-            write_extraction_candidates(workbook_path, self.candidates)
+            try:
+                write_extraction_candidates_with_excel(workbook_path, self.candidates)
+                return
+            except ExcelAutomationUnavailable as native_error:
+                answer = QMessageBox.question(
+                    self, "Excel-native review save unavailable",
+                    str(native_error) + "\\n\\nContinue with compatibility mode? Complex shapes, VBA and drawings may not survive.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    raise
+                self.native_excel_mode = False
+        write_extraction_candidates(workbook_path, self.candidates)
 
     def start_practice_mode(self):
         """Load a synthetic workbook/PDF pair so new users can practise immediately."""
