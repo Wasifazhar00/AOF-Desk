@@ -345,3 +345,49 @@ def test_approximate_pdf_render_task_produces_pdf(qapp, tmp_path):
     assert result["mode"] == "pdf_export_approx"
     assert output.is_file()
     assert output.read_bytes().startswith(b"%PDF")
+
+
+
+def test_manual_pdf_region_preview_renders_without_blocking_dialog(qapp, qtbot, tmp_path):
+    import fitz
+    from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
+
+    source = tmp_path / "region-preview.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Customer Name: Example")
+    document.save(source)
+    document.close()
+
+    dialog = PDFRegionDialog(str(source), 1)
+    qtbot.addWidget(dialog)
+    qtbot.waitUntil(
+        lambda: dialog.page_count == 1 and dialog.image_label.pixmap() is not None,
+        timeout=10000,
+    )
+    assert "Page 1 of 1 ready" in dialog.status_label.text()
+    dialog.reject()
+
+
+def test_manual_pdf_region_preview_ignores_stale_page_render(qapp, qtbot, tmp_path):
+    import fitz
+    from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
+
+    source = tmp_path / "multi-page-preview.pdf"
+    document = fitz.open()
+    for index in range(3):
+        page = document.new_page()
+        page.insert_text((72, 72), f"Page {index + 1}")
+    document.save(source)
+    document.close()
+
+    dialog = PDFRegionDialog(str(source), 1)
+    qtbot.addWidget(dialog)
+    dialog.page_spin.setValue(2)
+    qtbot.waitUntil(
+        lambda: dialog.page_count == 3
+        and "Page 2 of 3 ready" in dialog.status_label.text(),
+        timeout=10000,
+    )
+    assert dialog.page_spin.value() == 2
+    dialog.reject()
