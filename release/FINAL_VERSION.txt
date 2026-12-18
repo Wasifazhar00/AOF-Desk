@@ -37,3 +37,5 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Final validation must run against this exact branch head. Gold-set OCR/pairing accuracy, disconnected-machine smoke test, and PyMuPDF distribution licensing remain explicit release gates.
 
 - Include dual-pass Urdu OCR conflict review, related banking validation, fingerprint caching, and strict calibration input checks in the final validation head.
+
+- Avoid opening non-macro XLSX workbooks with keep_vba=True; preserve VBA only for XLSM/XLTM to prevent redundant archive handles and test cleanup warnings.
