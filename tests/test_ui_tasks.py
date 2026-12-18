@@ -108,7 +108,7 @@ def test_candidate_write_task_updates_only_app_owned_review_sheet(tmp_path):
     workbook = load_workbook(working, data_only=True)
     try:
         assert workbook["Data"]["E1"].value == "Old Customer"
-        assert workbook["AOF_Extraction"]["E2"].value == "Customer Name"
-        assert workbook["AOF_Extraction"]["E6"].value == "New Customer"
+        assert workbook["AOF_Extraction"]["A2"].value == "Customer Name"
+        assert workbook["AOF_Extraction"]["E2"].value == "New Customer"
     finally:
         workbook.close()
