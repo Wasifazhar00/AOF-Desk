@@ -18,7 +18,8 @@ def inspect_workbook(path: str | Path) -> dict:
 
 
 def save_cell_updates(source: str | Path, destination: str | Path,
-                      updates: list[dict], backup_dir: str | Path | None = None) -> Path:
+                      updates: list[dict], backup_dir: str | Path | None = None,
+                      backup_reference: str | Path | None = None) -> Path:
     source, destination = Path(source), Path(destination)
     if source.resolve() == destination.resolve():
         raise ValueError("Output must be a new file; source workbook is read-only.")
@@ -26,7 +27,7 @@ def save_cell_updates(source: str | Path, destination: str | Path,
         raise FileNotFoundError(source)
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Preserve both the source and any existing destination before writing.
-    backup = backup_file(source, backup_dir)
+    backup = backup_file(backup_reference or source, backup_dir)
     if destination.exists():
         backup_file(destination, backup_dir)
     wb = load_workbook(source, keep_vba=source.suffix.lower() == ".xlsm")
