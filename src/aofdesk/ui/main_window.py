@@ -27,7 +27,7 @@ from aofdesk.services.excel_workbook import (ExcelAutomationUnavailable,
                                                 clear_customer_values_with_excel)
 from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.applicants import review_applicant_structure
-from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
+from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.worker import ProgressController
 from aofdesk.services.reviewed_save import make_reviewed_save_task
@@ -1651,6 +1651,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             return
         updates = []
+        approved_values = {}
         for row, candidate in enumerate(self.candidates):
             decision = self._row_decision(row).casefold()
             if decision == "keep":
@@ -1718,8 +1719,18 @@ class MainWindow(MainWindowPages, QMainWindow):
                 return
             corrected_value = normalize_candidate_value(
                 corrected_value, candidate.get("value_type", "Text"))
+            if decision == "update":
+                approved_values[candidate.get("field", "")] = corrected_value
             updates.append({"sheet": candidate.get("target_sheet") or "Data",
                             "cell": target_cell, "decision": decision, "value": corrected_value})
+        related_issues = validate_related_values(approved_values)
+        if related_issues:
+            QMessageBox.warning(
+                self, "Related field validation failed",
+                "\\n".join(related_issues)
+                + "\\n\\nReview the related DOB, age, and CNIC dates before saving."
+            )
+            return
         if not updates:
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
