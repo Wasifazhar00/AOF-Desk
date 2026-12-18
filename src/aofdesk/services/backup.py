@@ -1,28 +1,61 @@
-"""Local backup and recovery helpers. Backups are never written into the source file."""
+"""Local backup and recovery helpers with bounded retention."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import shutil
 
 
+def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90) -> list[Path]:
+    """Remove only AOF Desk-created backup files beyond age/count retention."""
+    folder = Path(directory)
+    if not folder.exists():
+        return []
+    candidates = sorted(
+        (item for item in folder.iterdir()
+         if item.is_file() and item.suffix.casefold() in {".xlsx", ".xlsm"}
+         and re_backup_name(item.name)),
+        key=lambda item: item.stat().st_mtime,
+        reverse=True,
+    )
+    cutoff = datetime.now().timestamp() - max(1, int(max_age_days)) * 86400
+    removed = []
+    for index, item in enumerate(candidates):
+        expired = item.stat().st_mtime < cutoff
+        over_limit = index >= max(1, int(keep))
+        if expired or over_limit:
+            try:
+                item.unlink()
+                removed.append(item)
+            except OSError:
+                continue
+    return removed
+
+
+def re_backup_name(name: str) -> bool:
+    """Match timestamped backups produced by this module, not arbitrary files."""
+    import re
+    return bool(re.fullmatch(r".+_\d{8}-\d{6}-\d{6}\.(?:xlsx|xlsm)", name, re.IGNORECASE))
+
+
 def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Path:
-    src = Path(source)
+    src = Path(source).expanduser().resolve()
     if not src.is_file():
         raise FileNotFoundError(src)
-    folder = Path(backup_dir) if backup_dir else src.parent / "AOF-Desk Backups"
+    folder = Path(backup_dir).expanduser().resolve() if backup_dir else src.parent / "AOF-Desk Backups"
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     destination = folder / f"{src.stem}_{stamp}{src.suffix}"
     shutil.copy2(src, destination)
+    prune_backups(folder)
     return destination
 
 
 def restore_backup(backup: str | Path, destination: str | Path) -> Path:
-    src, dst = Path(backup), Path(destination)
+    src, dst = Path(backup).expanduser().resolve(), Path(destination).expanduser().resolve()
     if not src.is_file():
         raise FileNotFoundError(src)
-    if src.resolve() == dst.resolve():
+    if src == dst:
         raise ValueError("Restore destination must be different from the backup.")
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
@@ -35,5 +68,5 @@ def list_backups(directory: str | Path) -> list[Path]:
     folder = Path(directory)
     if not folder.exists():
         return []
-    return sorted((p for p in folder.iterdir() if p.is_file()),
+    return sorted((p for p in folder.iterdir() if p.is_file() and re_backup_name(p.name)),
                   key=lambda p: p.stat().st_mtime, reverse=True)
