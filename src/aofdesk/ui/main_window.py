@@ -718,7 +718,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             "This direct print option reconstructs the selected sheets and may not preserve "
             "Excel's exact page layout. For the closest match, cancel and use "
             "'Export selected sheets to PDF' with Microsoft Excel's native print engine, "
-            "then print that PDF.\\n\\nContinue with approximate printing?",
+            "then print that PDF.\n\nContinue with approximate printing?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1258,13 +1258,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             QMessageBox.critical(self, "Print preparation error", explain_error(RuntimeError(detail), "preparing the print job"))
             return
-        if getattr(self, "_background_mode", None) == "print_prepare":
-            self._background_mode = None
-            self._pending_print = None
-            self.cancel_operation_button.show()
-            self.status.setText("Print preparation cancelled · workbook unchanged")
-            self.workflow_panel.show_step("Print preparation cancelled", "No workbook data was changed.")
-            return
         if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
             mode = self._background_mode
             self._hide_background_progress()
@@ -1307,6 +1300,13 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_cancelled(self):
         self._hide_background_progress()
+        if getattr(self, "_background_mode", None) == "print_prepare":
+            self._background_mode = None
+            self._pending_print = None
+            self.cancel_operation_button.show()
+            self.status.setText("Print preparation cancelled · workbook unchanged")
+            self.workflow_panel.show_step("Print preparation cancelled", "No workbook data was changed.")
+            return
         if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
             self._background_mode = None
             self._pending_pdf_export = None
@@ -1791,8 +1791,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         if related_issues:
             QMessageBox.warning(
                 self, "Related field validation failed",
-                "\\n".join(related_issues)
-                + "\\n\\nReview the related DOB, age, and CNIC dates before saving."
+                "\n".join(related_issues)
+                + "\n\nReview the related DOB, age, and CNIC dates before saving."
             )
             return
         if not updates:
