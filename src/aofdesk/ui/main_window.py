@@ -25,6 +25,7 @@ from aofdesk.services.excel_workbook import (save_cell_updates_with_excel, Excel
                                                 write_extraction_candidates_with_excel,
                                                 clear_customer_values_with_excel)
 from aofdesk.services.reconcile import compare_identity, candidates_to_identity
+from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.diagnostics import write_redacted_diagnostics
@@ -132,6 +133,7 @@ class MainWindow(QMainWindow):
         self.form_field_discovery = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.applicant_review = {}
         self.batch_pdf_paths = []
         self.batch_pdf_index = -1
         self.learning = LabelLearningStore()
@@ -1584,6 +1586,9 @@ class MainWindow(QMainWindow):
                         candidate["region_anchor"] = anchor
                 except Exception as region_error:
                     self.status.setText("A saved PDF region needs review: " + str(region_error))
+            self.applicant_review = review_applicant_structure(
+                self.candidates, self.current_form_scope()
+            )
             # Mirror extracted evidence into the app-owned sheet in the isolated copy.
             active_copy = self.active_workbook_path()
             if active_copy and active_copy.is_file():
@@ -1598,6 +1603,9 @@ class MainWindow(QMainWindow):
                            "Suspicious value" if item.get("suspicious_value") else
                            "Low OCR confidence" if confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)) else
                            "Ambiguous label" if item.get("ambiguous") else "Review")
+                applicant_role = item.get("applicant_role", "Account-level")
+                if applicant_role != "Account-level":
+                    mapping = f"{applicant_role} · {mapping}"
                 target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                                   if item.get("target_cell") else "")
                 confidence = ("LOW · VERIFY" if confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)) else
@@ -1646,8 +1654,17 @@ class MainWindow(QMainWindow):
                     "If the PDF is a scan, check the OCR language pack and page quality. "
                     "You can still use How to use for a step-by-step guide.")
                 self.status.setText("No fields detected · source files unchanged")
-            if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+            if self.applicant_review.get("blocked"):
+            QMessageBox.critical(
+                self, "Applicant structure incomplete",
+                "Saving is blocked because the selected joint/minor account template does not have "
+                "separate required applicant fields. " + " ".join(self.applicant_review.get("issues", []))
+            )
+            return
+        if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
                 summary_text += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get("reason", "Customer identity could not be reconciled.") + " Start New customer before processing another customer."
+            if self.applicant_review.get("issues"):
+                summary_text += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(self.applicant_review["issues"])
             self.pdf_summary.setText(summary_text)
             if not self.candidates:
                 self._workflow_failed(
