@@ -99,8 +99,11 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 cell.Value = value
             elif decision != "keep":
                 raise ValueError("Unknown review decision: " + decision)
-        workbook.ForceFullCalculation = True
-        excel.CalculateFullRebuild()
+        # No full calculation is needed here: the source values/formulas have
+        # not been edited. Excel will calculate normally when the user opens
+        # the working copy. Avoiding CalculateFullRebuild is a major win for
+        # templates containing many linked/formula-heavy form sheets.
+        report("Saving working copy", 88, "Saving the prepared workbook…")
         workbook.Save()
         workbook.Close(SaveChanges=False)
         workbook = None
@@ -169,7 +172,8 @@ def _create_excel_application():
 
 
 def prepare_working_copy_with_excel(source: str | Path,
-                                    working_dir: str | Path | None = None) -> Path:
+                                    working_dir: str | Path | None = None,
+                                    progress_callback=None) -> Path:
     """Create the isolated copy and app-owned sheets through Excel itself."""
     source_path = Path(source).expanduser().resolve()
     if not source_path.is_file():
@@ -190,12 +194,31 @@ def prepare_working_copy_with_excel(source: str | Path,
     workbook = None
     saved = False
     try:
+        def report(stage, percent, message):
+            if progress_callback:
+                progress_callback(stage, max(0, min(100, int(percent))), message)
+
+        report("Starting Excel", 5, "Starting an isolated Excel session…")
         excel = _create_excel_application()
+        # Opening a workbook must not trigger a full dependency rebuild. This
+        # setup operation only adds the review sheet; no customer values change.
+        # Manual calculation prevents large formula-heavy templates from
+        # recalculating while they are being copied and prepared.
+        try:
+            excel.Calculation = -4135  # xlCalculationManual
+            excel.EnableEvents = False
+            excel.AskToUpdateLinks = False
+        except Exception:
+            pass
+
+        report("Copying workbook", 12, "Copying the original into the protected working area…")
         shutil.copy2(source_path, temporary)
+        report("Opening workbook", 30, "Opening the isolated copy in Excel…")
         workbook = excel.Workbooks.Open(
             str(temporary), UpdateLinks=0, ReadOnly=False,
             IgnoreReadOnlyRecommended=True, AddToMru=False,
         )
+        report("Reading sheets", 62, "Checking worksheet names and required helper sheets…")
         if workbook.ReadOnly:
             raise RuntimeError("Excel opened the isolated workbook copy as read-only.")
         names = {
@@ -244,6 +267,7 @@ def prepare_working_copy_with_excel(source: str | Path,
         workbook = None
         saved = True
         os.replace(temporary, target)
+        report("Finishing import", 100, "Working copy is ready.")
         return target
     except (ValueError, FileNotFoundError):
         raise
