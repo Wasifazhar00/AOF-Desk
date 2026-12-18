@@ -411,6 +411,68 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     return results
 
 
+def _semantic_label_error(item: dict, extracted: dict) -> str:
+    """Reject cross-field matches where a generic/incorrect label is unsafe."""
+    from aofdesk.services.learning import normalize_label
+
+    target = normalize_label(item.get("field", ""))
+    source = normalize_label(extracted.get("english_label", ""))
+    if not target or not source:
+        return "The source label is missing."
+
+    if "iban" in target and "iban" not in source:
+        return "IBAN fields require an explicit IBAN label."
+    if ("cnic" in target or "national identity" in target) and not any(
+        token in target for token in ("name", "issue date", "expiry date", "date")
+    ):
+        if not any(token in source for token in ("cnic", "identity", "national identity")):
+            return "CNIC fields require a CNIC/identity-number label."
+    if "account number" in target or "account no" in target:
+        if "iban" in source:
+            return "An IBAN label cannot populate an account-number field."
+    if "relationship" in target or target == "relation":
+        if not any(token in source for token in ("relationship", "relation", "relative", "next of kin")):
+            return "A contact/person-name label cannot populate a relationship field."
+    if "debit card" in target or "card name" in target or "name on card" in target:
+        if "card" not in source:
+            return "A debit-card name requires a card-specific PDF label."
+    return ""
+
+
+def _semantic_value_error(item: dict, value: str) -> str:
+    """Reject values whose shape contradicts the destination's banking field."""
+    from aofdesk.services.learning import normalize_label
+
+    target = normalize_label(item.get("field", ""))
+    kind = normalize_label(item.get("value_type", ""))
+    text = str(value or "").strip()
+    compact = re.sub(r"[^A-Z0-9]", "", text.upper())
+    digits = re.sub(r"\\D", "", text)
+    is_iban = bool(re.fullmatch(r"PK[A-Z0-9]{22}", compact))
+    is_cnic = bool(re.fullmatch(r"\\d{5}-?\\d{7}-?\\d", text))
+    cnic_target = (
+        ("cnic" in target or "national identity" in target)
+        and not any(token in target for token in ("name", "issue date", "expiry date"))
+    ) or kind == "cnic"
+    iban_target = "iban" in target or kind == "iban"
+    phone_target = any(token in target for token in ("mobile number", "phone number", "contact number", "telephone")) or kind in ("phone", "mobile")
+    name_target = "name" in target and not any(
+        token in target for token in ("business nature", "nature of business")
+    )
+
+    if iban_target and not is_iban:
+        return "The extracted value is not a valid Pakistan IBAN format."
+    if cnic_target and not is_cnic:
+        return "The extracted value is not a 13-digit CNIC."
+    if phone_target and not (10 <= len(digits) <= 13 and len(digits) == len(re.sub(r"\\D", "", text))):
+        return "The extracted value does not look like a phone number."
+    if ("account number" in target or "account no" in target) and is_iban:
+        return "The extracted value is an IBAN, not an account number."
+    if name_target and (is_iban or is_cnic or len(digits) >= 8):
+        return "An identifier/number cannot be accepted as a person's name."
+    return ""
+
+
 def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                              label_catalog: dict | None = None,
                              learning_store=None, form: str = "*") -> list[dict]:
@@ -502,8 +564,20 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         # destination ambiguous. A shared generic alias (e.g. "Branch") must
         # not poison a more specific extracted label ("Branch Name").
         selected_label = normalize_label(selected.get("english_label", "")) if selected else ""
+        selected_owners = [
+            other for other, other_aliases, other_normalized, other_na in prepared
+            if not other_na and selected_label and selected_label in other_normalized
+        ]
+        owner_occurrences = [
+            max(1, int(other.get("occurrence") or 1))
+            for other in selected_owners
+        ]
+        # Repeated generic labels are safe only when the workbook explicitly
+        # assigns different occurrence numbers. Two destinations both asking
+        # for occurrence 1 must never receive the same source field silently.
         ambiguous = (
-            len(alias_owners.get(selected_label, set())) > 1
+            len(selected_owners) > 1
+            and len(set(owner_occurrences)) != len(owner_occurrences)
             if selected_label else any(
                 len(alias_owners.get(normalize_label(alias), set())) > 1
                 for alias in aliases if normalize_label(alias)
@@ -530,6 +604,15 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             })
             continue
         value = str(selected.get("value", "") or "")
+        semantic_error = _semantic_label_error(item, selected)
+        value_error = _semantic_value_error(item, value) if value else ""
+        validation_error = semantic_error or value_error
+        if ambiguous:
+            validation_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
+        # Keep the source evidence for correction, but do not prefill a value
+        # when the label collision or banking-field validation is unsafe.
+        if validation_error:
+            value = ""
         pairing_confidence = float(selected.get("pairing_confidence") or 0)
         english_confidence = float(selected.get("english_confidence", 1.0))
         value_confidence = float(selected.get("value_confidence", 1.0))
@@ -541,7 +624,11 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "field": item.get("field", target),
             "value": value,
             "page": selected.get("page", "—"),
-            "source": "AcroForm" if selected.get("source_value") == "acroform" else "Native PDF text",
+            "source": (
+                "Ambiguous label mapping" if ambiguous else
+                "Rejected field match" if validation_error else
+                "AcroForm" if selected.get("source_value") == "acroform" else "Native PDF text"
+            ),
             "source_label": selected.get("english_label", ""),
             "source_urdu_label": selected.get("urdu_label", ""),
             "source_line": f"{selected.get('english_label', '')}: {value}",
@@ -566,8 +653,9 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "needs_review": True,
             "not_found": False,
             "ambiguous": ambiguous,
+            "validation_error": validation_error,
             "value_type": item.get("value_type", "Text"),
-            "suspicious_value": is_suspicious_value(value),
+            "suspicious_value": is_suspicious_value(str(selected.get("value", "") or "")),
         })
     return results
 
