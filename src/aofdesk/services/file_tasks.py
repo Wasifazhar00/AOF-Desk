@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 
-from .backup import backup_file, restore_backup
+from .backup import backup_file
 
 
 def make_backup_task(source: str | Path):
@@ -27,9 +28,21 @@ def make_restore_task(source: str | Path, destination: str | Path):
 
     def task(progress, cancel_token):
         cancel_token.raise_if_cancelled()
+        source = source_path.expanduser().resolve()
+        destination = destination_path.expanduser().resolve()
+        if not source.is_file():
+            raise FileNotFoundError(source)
+        if source == destination:
+            raise ValueError("Restore destination must be different from the backup.")
         progress("Restore backup", 0, 0, None, "Protecting the current workbook before restore…")
-        restored = restore_backup(source_path, destination_path)
+        if destination.exists():
+            backup_file(destination)
+        # Cancellation is honored at the safe boundary after the current file
+        # has been backed up but before the destination is replaced.
+        cancel_token.raise_if_cancelled()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
         progress("Restore backup", 1, 1, 0, "Backup restored successfully.")
-        return {"mode": "restore", "path": str(restored)}
+        return {"mode": "restore", "path": str(destination)}
 
     return task
