@@ -57,6 +57,11 @@ transcribed, independently checked gold set across representative NBP PDFs.
   workbook that matches the PDF.
 - Branch code and branch name are parsed separately from the printed
   `Branch: code - name` header.
+- Conditional business-only fields are not populated from an ordinary
+  employer-name label for a salaried/government customer. Nature of Business
+  requires its own explicit printed label; employer name is never copied into
+  that field. An inapplicable business-name candidate is marked read-only for
+  this customer and cannot be approved for writing.
 - Every candidate still requires operator review; this patch does not
   automatically approve a field.
 - A real Windows machine with networking disabled must still be used to verify
