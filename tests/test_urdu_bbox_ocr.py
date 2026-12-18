@@ -12,4 +12,4 @@ def test_preprocess_returns_two_times_binarized_image():
     result = _preprocess(image)
     assert result.size == (80, 40)
     assert result.mode == "L"
-    assert set(result.getdata()).issubset({0, 255})
+    assert set(result.tobytes()).issubset({0, 255})
