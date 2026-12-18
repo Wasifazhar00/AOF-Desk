@@ -145,7 +145,7 @@ def _run_best_urdu_pass(image: Image.Image) -> dict:
     )
 
     def normalized(text):
-        return re.sub(r"\\s+", "", unicodedata.normalize("NFKC", str(text or ""))).casefold()
+        return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(text or ""))).casefold()
 
     unique_texts = []
     seen = set()
