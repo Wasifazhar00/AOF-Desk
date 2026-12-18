@@ -1,0 +1,114 @@
+from pathlib import Path
+
+from openpyxl import Workbook, load_workbook
+
+from aofdesk.services.ui_tasks import (
+    make_workbook_setup_task,
+    make_new_customer_task,
+    make_form_discovery_task,
+    make_candidate_write_task,
+)
+
+
+class _Token:
+    def raise_if_cancelled(self):
+        return None
+
+
+def _make_template(path: Path):
+    workbook = Workbook()
+    data = workbook.active
+    data.title = "Data"
+    data["D1"] = "Customer Name"
+    data["E1"] = "Old Customer"
+    data["D2"] = "CNIC Number"
+    data["E2"] = "12345-1234567-1"
+    form = workbook.create_sheet("Account Form")
+    form["A1"] = "=Data!E1"
+    form["A2"] = "='Data'!$E$2"
+    workbook.save(path)
+    workbook.close()
+
+
+def test_workbook_setup_task_creates_backup_and_isolated_copy(tmp_path):
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+
+    result = make_workbook_setup_task(
+        source, native=False, working_dir=tmp_path / "working"
+    )(lambda *args: None, _Token())
+
+    working = Path(result["working_copy"])
+    assert result["mode"] == "workbook_setup"
+    assert result["native"] is False
+    assert working.is_file()
+    assert Path(result["backup"]).is_file()
+    assert "Data" in result["info"]["sheet_names"]
+    assert source.is_file()
+
+
+def test_new_customer_task_clears_only_data_values_in_new_copy(tmp_path):
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+    previous = tmp_path / "working" / "old_AOF-Desk_Working_20261218-000000-000001.xlsx"
+    previous.parent.mkdir()
+    previous.write_bytes(b"old working copy")
+
+    result = make_new_customer_task(
+        source, previous, native=False, working_dir=previous.parent
+    )(lambda *args: None, _Token())
+
+    working = Path(result["working_copy"])
+    workbook = load_workbook(working, data_only=False)
+    try:
+        assert workbook["Data"]["D1"].value == "Customer Name"
+        assert workbook["Data"]["E1"].value is None
+        assert workbook["Data"]["D2"].value == "CNIC Number"
+        assert workbook["Data"]["E2"].value is None
+        assert workbook["Account Form"]["A1"].value == "=Data!E1"
+    finally:
+        workbook.close()
+    assert source.is_file()
+    assert not previous.exists()
+    assert len(result["cells"]) == 2
+
+
+def test_form_discovery_task_scans_formulas_offline(tmp_path):
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+
+    result = make_form_discovery_task(source, ["Account Form"], [])(
+        lambda *args: None, _Token()
+    )
+
+    assert result["mode"] == "form_discovery"
+    assert result["result"]["has_direct_links"] is True
+    assert result["result"]["matched_fields"] == 2
+    assert {item["target_cell"] for item in result["result"]["fields"]} == {"E1", "E2"}
+
+
+def test_candidate_write_task_updates_only_app_owned_review_sheet(tmp_path):
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+    setup = make_workbook_setup_task(
+        source, native=False, working_dir=tmp_path / "working"
+    )(lambda *args: None, _Token())
+    working = Path(setup["working_copy"])
+    candidates = [{
+        "field": "Customer Name", "target_sheet": "Data", "target_cell": "E1",
+        "source_label": "Name", "value": "New Customer", "page": 1,
+        "source": "Native text", "confidence": 99,
+    }]
+
+    result = make_candidate_write_task(working, candidates, native=False)(
+        lambda *args: None, _Token()
+    )
+
+    assert result == {"mode": "candidate_write", "saved": True}
+    workbook = load_workbook(working, data_only=True)
+    try:
+        assert workbook["Data"]["E1"].value == "Old Customer"
+        assert workbook["AOF_Extraction"]["E2"].value == "Customer Name"
+        assert workbook["AOF_Extraction"]["E6"].value == "New Customer"
+    finally:
+        workbook.close()
