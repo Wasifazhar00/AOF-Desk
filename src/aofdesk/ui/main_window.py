@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -9,7 +10,7 @@ from PySide6.QtWidgets import (
 from aofdesk.services.pdf_reader import extract_pdf
 from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, validate_bundled_ocr_assets
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
-from aofdesk.services.workbook import inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections
+from aofdesk.services.workbook import (inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections, clear_customer_values_compat)
 from aofdesk.services.learning import LabelLearningStore, normalize_label
 from aofdesk.services.backup import backup_file, list_backups, restore_backup
 from aofdesk.services.error_guidance import explain_error
@@ -21,7 +22,10 @@ from aofdesk.services.form_field_discovery import find_data_fields_used_by_sheet
 from aofdesk.services.excel_export import export_sheets_to_pdf
 from aofdesk.services.excel_workbook import (save_cell_updates_with_excel, ExcelAutomationUnavailable,
                                                 prepare_working_copy_with_excel,
-                                                write_extraction_candidates_with_excel)
+                                                write_extraction_candidates_with_excel,
+                                                clear_customer_values_with_excel)
+from aofdesk.services.reconcile import compare_identity, candidates_to_identity
+from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
@@ -126,6 +130,8 @@ class MainWindow(QMainWindow):
         self.candidates = []
         self.schema = []
         self.form_field_discovery = None
+        self.customer_identity_baseline = None
+        self.identity_reconciliation = None
         self.learning = LabelLearningStore()
         self.settings = QSettings("AOFDesk", "AOFDesk")
         self.setStyleSheet(STYLE)
@@ -485,6 +491,17 @@ class MainWindow(QMainWindow):
         files_row.addWidget(workbook_card, 1)
         files_row.addWidget(pdf_card, 1)
         box.addLayout(files_row)
+
+        reset_row = QHBoxLayout()
+        self.new_customer_button = QPushButton("New customer · clear previous customer data")
+        self.new_customer_button.setObjectName("quietButton")
+        self.new_customer_button.clicked.connect(self.new_customer)
+        reset_note = QLabel("Start a separate customer session from the original template.")
+        reset_note.setObjectName("muted")
+        reset_note.setWordWrap(True)
+        reset_row.addWidget(reset_note, 1)
+        reset_row.addWidget(self.new_customer_button)
+        box.addLayout(reset_row)
 
         practice_row = QHBoxLayout()
         practice_note = QLabel("No sample files yet? Practice safely with fictional data.")
@@ -1135,10 +1152,11 @@ class MainWindow(QMainWindow):
             self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 25)
             self.workflow_panel.set_busy("Preparing workbook", "Excel is creating the protected working copy. Your original is not being edited.")
             QApplication.processEvents()
+            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
             try:
-                working_copy = prepare_working_copy_with_excel(source_path)
+                working_copy = prepare_working_copy_with_excel(source_path, working_dir=working_dir)
                 self.native_excel_mode = True
-            except ExcelAutomationUnavailable as native_error:
+            except Exception as native_error:
                 answer = QMessageBox.question(
                     self, "Microsoft Excel automation unavailable",
                     str(native_error) + "\n\n"
@@ -1155,13 +1173,15 @@ class MainWindow(QMainWindow):
                     return False
                 self.workflow_panel.set_busy("Preparing workbook", "Creating a compatibility working copy. Complex Excel objects may not be preserved.")
                 QApplication.processEvents()
-                working_copy = prepare_working_copy(source_path)
+                working_copy = prepare_working_copy(source_path, working_dir=working_dir)
                 self.native_excel_mode = False
             self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
             QApplication.processEvents()
             info = inspect_workbook(working_copy)
             self.workbook_path = source_path
             self.output_workbook_path = working_copy
+            self.customer_identity_baseline = None
+            self.identity_reconciliation = None
             self.xlsx_label.setText(source_path.name + "  ·  isolated working copy")
             self.summary.setRowCount(len(info["sheets"]))
             self.forms_list.clear()
@@ -1197,6 +1217,75 @@ class MainWindow(QMainWindow):
             self._workflow_failed("Workbook setup", exc, "Close the workbook in Excel, check that the file is not read-only or locked, confirm you have write access to its folder, then select it again.")
             QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
             return False
+
+    def new_customer(self):
+        """Start a clean customer session from the original workbook template."""
+        if not self.workbook_path or not self.workbook_path.is_file():
+            QMessageBox.information(self, "Select workbook", "Choose the original Excel template first.")
+            return
+        answer = QMessageBox.question(
+            self, "Start a new customer?",
+            "AOF Desk will create a fresh working copy from the original selected workbook and "
+            "clear only the Data destination cells. Formulas, labels, form sheets and the original "
+            "workbook will remain unchanged. Current review values and the PDF selection will be reset. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self._workflow_start("Starting new customer", "Creating a clean working copy and clearing only customer value cells.")
+        try:
+            source = self.workbook_path
+            schema = read_data_extraction_schema(source, read_extraction_schema(source))
+            cells = list(dict.fromkeys(
+                str(item.get("target_cell", "")).strip().upper()
+                for item in schema if item.get("target_cell")
+            ))
+            if not cells:
+                raise ValueError("No Data destination cells were found. The current customer session was not changed.")
+            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
+            if self.native_excel_mode:
+                try:
+                    working = prepare_working_copy_with_excel(source, working_dir=working_dir)
+                    clear_customer_values_with_excel(working, cells)
+                except Exception as native_error:
+                    answer = QMessageBox.question(
+                        self, "Excel-native reset unavailable",
+                        str(native_error) + "\n\nContinue using compatibility mode? Complex workbook objects may not survive.",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if answer != QMessageBox.StandardButton.Yes:
+                        self.workflow_panel.show_step("New customer cancelled", "The previous customer session remains available.")
+                        return
+                    working = prepare_working_copy(source, working_dir=working_dir)
+                    clear_customer_values_compat(working, cells)
+                    self.native_excel_mode = False
+            else:
+                working = prepare_working_copy(source, working_dir=working_dir)
+                clear_customer_values_compat(working, cells)
+            self.output_workbook_path = working
+            self.pdf_path = None
+            self.pages = []
+            self.candidates = []
+            self.schema = schema
+            self.form_field_discovery = None
+            self.customer_identity_baseline = None
+            self.identity_reconciliation = None
+            self.candidate_table.setRowCount(0)
+            self.approval_table.setRowCount(0)
+            self.pdf_summary.setText("New customer session ready. Choose the new customer's completed PDF.")
+            self.pdf_label.setText("No PDF selected")
+            self.xlsx_label.setText(source.name + " · fresh customer working copy")
+            self.form_discovery_table.setRowCount(0)
+            self.form_discovery_summary.setText("Select output forms and scan their Data dependencies when ready.")
+            self.status.setText("New customer session · previous customer values cleared from the working copy")
+            self._workflow_complete("New customer ready", f"Cleared {len(cells)} Data value cell(s) in a fresh copy. The original workbook and form sheets were not changed.")
+            self.nav.setCurrentRow(0)
+            self.refresh_backups()
+        except Exception as exc:
+            self._workflow_failed("New customer reset", exc, "Confirm the original workbook is available and close it in Excel if compatibility mode cannot read it. No source workbook values are changed.")
+            QMessageBox.critical(self, "New customer reset failed", explain_error(exc, "starting a new customer"))
 
     def write_candidates_to_workbook(self, workbook_path):
         if self.native_excel_mode:
