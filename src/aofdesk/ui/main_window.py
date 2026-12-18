@@ -1618,7 +1618,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         def task(progress, cancel_token):
             cancel_token.raise_if_cancelled()
             if native:
-                import pythoncom
+                try:
+                    import pythoncom
+                except ImportError:
+                    return {"mode": "save", "native_error": "pywin32 COM support is unavailable on this computer."}
                 pythoncom.CoInitialize()
                 try:
                     try:
