@@ -107,7 +107,17 @@ def _table_rows(page: fitz.Page):
             normalized = []
             for index, value in enumerate(values):
                 rect = row_cells[index] if index < len(row_cells) else None
-                normalized.append((str(value or "").strip(), tuple(rect) if rect else None))
+                normalized_rect = tuple(round(float(v), 1) for v in rect) if rect else None
+                # PyMuPDF can repeat a merged colspan rectangle for each
+                # logical column. Collapse adjacent duplicates so a wide
+                # value cell is treated as one spatial neighbour.
+                if (normalized and normalized_rect is not None
+                        and normalized[-1][1] == normalized_rect):
+                    previous_text, previous_rect = normalized[-1]
+                    if not previous_text and value:
+                        normalized[-1] = (str(value).strip(), previous_rect)
+                    continue
+                normalized.append((str(value or "").strip(), normalized_rect))
             output.append(normalized)
     return output
 
