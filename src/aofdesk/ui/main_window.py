@@ -1026,27 +1026,23 @@ class MainWindow(MainWindowPages, QMainWindow):
         write_extraction_candidates(workbook_path, self.candidates)
 
     def start_practice_mode(self):
-        """Load a synthetic workbook/PDF pair so new users can practise immediately."""
+        """Load a synthetic workbook/PDF pair; workbook preparation remains asynchronous."""
         try:
             workbook_path, pdf_path = create_practice_files()
-            previous_pdf_path = self.pdf_path
-            self.pdf_path = None
-            if not self.load_workbook_path(workbook_path):
-                self.pdf_path = previous_pdf_path
-                return
             self.pdf_path = pdf_path
             self.pdf_label.setText(pdf_path.name + "  ·  synthetic practice data")
-            self.nav.setCurrentRow(1)
-            self.run_extraction()
-            QMessageBox.information(
-                self, "Practice files ready",
-                "AOF Desk loaded a synthetic sample workbook and PDF. No customer files were used.\n\n"
-                "Try editing a value, using Keep or Update, and saving a new practice workbook. "
-                "The original sample files are only training material."
-            )
+            self._practice_mode_pending = True
+            if not self.load_workbook_path(workbook_path):
+                self._practice_mode_pending = False
+                self.pdf_path = None
+                return
         except Exception as exc:
-            QMessageBox.critical(self, "Practice mode error",
-                                 explain_error(exc, "starting sample practice"))
+            self._practice_mode_pending = False
+            QMessageBox.critical(
+                self, "Practice mode error",
+                explain_error(exc, "starting sample practice"),
+            )
+
 
     def choose_batch_pdfs(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -1067,21 +1063,15 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.batch_pdf_paths = []
                 self.batch_pdf_index = -1
                 self.batch_status.setText("Batch not started. The previous customer session was kept.")
-                return
-            self.pdf_path = self.batch_pdf_paths[0]
-            self.pdf_label.setText(
-                f"{self.pdf_path.name} · batch 1 of {len(self.batch_pdf_paths)}"
-            )
-            self.nav.setCurrentRow(1)
-            self.run_extraction()
         else:
             self.workflow_panel.show_step(
                 "Batch PDFs selected",
                 "Choose the original Excel template. AOF Desk will review the first PDF, then ask before moving to each next customer."
             )
 
+
     def continue_batch(self):
-        """Prepare a clean workbook copy before loading the next queued customer PDF."""
+        """Prepare a clean workbook copy asynchronously before the next queued PDF."""
         if not self.batch_pdf_paths:
             self.batch_status.setText("Batch mode: no PDFs queued.")
             self.batch_continue_button.setEnabled(False)
@@ -1093,21 +1083,16 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.batch_pdf_index = -1
             self.batch_status.setText(f"Batch complete: {completed} customer PDF(s) processed.")
             self.batch_continue_button.setEnabled(False)
-            QMessageBox.information(self, "Batch complete", f"All {completed} customer PDF(s) have been processed and saved separately.")
-            return
-        if not self.new_customer(confirm=False, preserve_batch=True):
+            QMessageBox.information(
+                self, "Batch complete",
+                f"All {completed} customer PDF(s) have been processed and saved separately.",
+            )
             return
         self.batch_pdf_index = next_index
-        self.pdf_path = self.batch_pdf_paths[next_index]
-        self.pdf_label.setText(
-            f"{self.pdf_path.name} · batch {next_index + 1} of {len(self.batch_pdf_paths)}"
-        )
-        self.batch_status.setText(
-            f"Batch progress: {next_index + 1} of {len(self.batch_pdf_paths)}. Review and save this customer separately."
-        )
-        self.batch_continue_button.setEnabled(False)
-        self.nav.setCurrentRow(1)
-        self.run_extraction()
+        if not self.new_customer(confirm=False, preserve_batch=True):
+            self.batch_pdf_index = next_index - 1
+            return
+
 
     def choose_pdf(self):
         path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
