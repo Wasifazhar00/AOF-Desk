@@ -447,9 +447,9 @@ def _semantic_value_error(item: dict, value: str) -> str:
     kind = normalize_label(item.get("value_type", ""))
     text = str(value or "").strip()
     compact = re.sub(r"[^A-Z0-9]", "", text.upper())
-    digits = re.sub(r"\\D", "", text)
+    digits = re.sub(r"\D", "", text)
     is_iban = bool(re.fullmatch(r"PK[A-Z0-9]{22}", compact))
-    is_cnic = bool(re.fullmatch(r"\\d{5}-?\\d{7}-?\\d", text))
+    is_cnic = bool(re.fullmatch(r"\d{5}-?\d{7}-?\d", text))
     cnic_target = (
         ("cnic" in target or "national identity" in target)
         and not any(token in target for token in ("name", "issue date", "expiry date"))
@@ -464,7 +464,7 @@ def _semantic_value_error(item: dict, value: str) -> str:
         return "The extracted value is not a valid Pakistan IBAN format."
     if cnic_target and not is_cnic:
         return "The extracted value is not a 13-digit CNIC."
-    if phone_target and not (10 <= len(digits) <= 13 and len(digits) == len(re.sub(r"\\D", "", text))):
+    if phone_target and not (10 <= len(digits) <= 13):
         return "The extracted value does not look like a phone number."
     if ("account number" in target or "account no" in target) and is_iban:
         return "The extracted value is an IBAN, not an account number."
