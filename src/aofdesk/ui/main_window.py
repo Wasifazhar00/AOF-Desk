@@ -31,6 +31,7 @@ from aofdesk.services.validation import (validate_candidate_value, validate_rela
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.worker import ProgressController
 from aofdesk.services.reviewed_save import make_reviewed_save_task
+from aofdesk.services.file_tasks import make_backup_task, make_restore_task
 from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
@@ -1146,6 +1147,24 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_progress(event.stage, event.message, event.percent)
 
     def _on_background_finished(self, payload):
+        if payload.get("mode") == "backup":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.refresh_backups()
+            self.status.setText("Workbook backup created")
+            self._workflow_complete("Backup created", "A timestamped backup of the working workbook is ready.")
+            QMessageBox.information(self, "Backup created", "Backup saved to:\n" + payload["path"])
+            return
+        if payload.get("mode") == "restore":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.status.setText("Workbook restored from backup")
+            self._workflow_complete("Backup restored", "The selected backup was restored. The previous destination was backed up first.")
+            self.refresh_backups()
+            QMessageBox.information(self, "Restored", "Workbook restored successfully:\n" + payload["path"])
+            return
         if payload.get("mode") == "save":
             self._hide_background_progress()
             result = payload
@@ -1254,6 +1273,18 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) in ("backup", "restore"):
+            mode = self._background_mode
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            title = "Create backup" if mode == "backup" else "Restore backup"
+            self._workflow_failed(
+                title, RuntimeError(detail),
+                "Close the workbook in Excel, confirm the backup and destination are accessible, then retry. The original source workbook is not modified by a backup operation.",
+            )
+            QMessageBox.critical(self, title + " error", explain_error(RuntimeError(detail), title.casefold()))
+            return
         if getattr(self, "_background_mode", None) == "print_prepare":
             self._hide_background_progress()
             self._background_mode = None
@@ -1306,6 +1337,14 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_cancelled(self):
         self._hide_background_progress()
+        if getattr(self, "_background_mode", None) in ("backup", "restore"):
+            mode = self._background_mode
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            title = "Backup" if mode == "backup" else "Restore"
+            self.status.setText(title + " cancelled")
+            self.workflow_panel.show_step(title + " cancelled", "The file operation stopped before its next safe work boundary.")
+            return
         if getattr(self, "_background_mode", None) == "print_prepare":
             self._background_mode = None
             self._pending_print = None
@@ -1993,15 +2032,19 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not self.workbook_path:
             QMessageBox.information(self, "No workbook", "Choose a workbook first.")
             return
-        self._workflow_start("Create backup", "Creating a timestamped backup of the selected working workbook.")
+        source = self.active_workbook_path()
+        if not source or not Path(source).is_file():
+            QMessageBox.warning(self, "No working workbook", "The active working workbook is unavailable. Reopen the workbook and retry.")
+            return
+        self._workflow_start("Create backup", "Creating a timestamped backup in the background. AOF Desk remains responsive.")
+        self._show_background_progress()
+        self._background_mode = "backup"
         try:
-            target = backup_file(self.active_workbook_path())
-            self.refresh_backups()
-            self._workflow_complete("Backup created", "A timestamped workbook backup is ready.")
-            QMessageBox.information(self, "Backup created", str(target))
-        except Exception as exc:
-            self._workflow_failed("Create backup", exc, "Check that the workbook is closed in Excel, the destination drive is connected, and enough free disk space is available.")
-            QMessageBox.critical(self, "Backup error", explain_error(exc, "creating a backup"))
+            self.progress_controller.start(make_backup_task(source))
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            self._background_mode = None
+            QMessageBox.information(self, "Operation already running", str(exc))
 
     def refresh_backups(self):
         if not hasattr(self, "backup_list") or not self.workbook_path:
@@ -2037,21 +2080,19 @@ class MainWindow(MainWindowPages, QMainWindow):
                                       "The current workbook will first be backed up.")
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self._workflow_start("Restore backup", "Checking the selected backup and protecting the current workbook before restore.")
+        destination = getattr(self, "backup_targets", {}).get(selected.text())
+        if destination is None:
+            QMessageBox.warning(self, "Backup target unavailable", "Could not determine which workbook this backup belongs to. Refresh the backup list and try again.")
+            return
+        self._workflow_start("Restore backup", "Protecting the current workbook and restoring the selected backup in the background.")
+        self._show_background_progress()
+        self._background_mode = "restore"
         try:
-            destination = getattr(self, "backup_targets", {}).get(selected.text())
-            if destination is None:
-                raise ValueError("Could not determine which workbook this backup belongs to. Refresh the backup list and try again.")
-            restore_backup(selected.text(), destination)
-            if destination == self.output_workbook_path:
-                self.output_workbook_path = destination
-            self.status.setText("Workbook restored from backup")
-            self._workflow_complete("Backup restored", "The selected backup was restored. The previous destination was backed up first.")
-            QMessageBox.information(self, "Restored", "Workbook restored successfully.")
-            self.refresh_backups()
-        except Exception as exc:
-            self._workflow_failed("Restore backup", exc, "Refresh the backup list, confirm the selected backup belongs to this workbook, and check that the destination file is not open in Excel.")
-            QMessageBox.critical(self, "Restore error", explain_error(exc, "restoring a backup"))
+            self.progress_controller.start(make_restore_task(selected.text(), destination))
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            self._background_mode = None
+            QMessageBox.information(self, "Operation already running", str(exc))
 
 
 def main():
