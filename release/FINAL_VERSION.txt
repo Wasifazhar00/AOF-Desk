@@ -172,3 +172,8 @@ Final regression corrections — 18 December 2026
 - Confirmed batch mode asks before replacing an existing unsaved customer session.
 - Save now backs up the original template into a shared per-template backup folder, then removes the transient working copy only after the separate output workbook is safely saved.
 - Re-run full Windows validation on the exact current branch head, including 128+ tests, expanded Ruff bugbear checks, offline OCR, installer and portable packaging.
+
+
+Expanded lint corrections — 18 December 2026
+- All 128 tests passed in the previous Windows run. The remaining failure was the newly enabled Ruff bugbear lint: two OCR confidence-array zip calls and one image-size comparison now declare strict length matching; moved extraction callback imports into the page-builder module that uses them; removed stale imports from main_window.py.
+- Re-run full Windows validation including Ruff E4/E7/E9/F/B, bilingual OCR smoke, installer and portable package on this exact branch head.
