@@ -315,3 +315,86 @@ def test_urdu_ocr_disagreement_is_carried_to_the_review_candidate():
     candidate = map_nbp_fields_to_schema(fields, schema)[0]
     assert candidate["urdu_disagreement"] is True
     assert candidate["urdu_alternates"] == ["اکاؤنٹ نام"]
+
+
+def test_shared_generic_name_label_is_not_copied_to_multiple_destinations():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Customer Name", "pdf_label": "Name", "target_cell": "E7"},
+        {"field": "Debit Card Name", "pdf_label": "Name", "target_cell": "E22"},
+    ]
+    fields = [{
+        "english_label": "Name", "value": "ALI KHAN", "page": 1,
+        "pairing_confidence": 1.0, "source_value": "text",
+    }]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert all(item["ambiguous"] for item in candidates)
+    assert all(item["value"] == "" for item in candidates)
+    assert all("occurrence" in item["validation_error"] for item in candidates)
+
+
+def test_account_number_and_iban_are_kept_in_their_own_fields():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Account Number", "pdf_label": "Account Number", "target_cell": "E6"},
+        {"field": "IBAN", "pdf_label": "IBAN", "target_cell": "E7"},
+    ]
+    fields = [
+        {"english_label": "Account Number", "value": "4520105044", "page": 1,
+         "pairing_confidence": 1.0, "source_value": "text"},
+        {"english_label": "IBAN", "value": "PK83NBPA1894004520105044", "page": 2,
+         "pairing_confidence": 1.0, "source_value": "text"},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [item["value"] for item in candidates] == [
+        "4520105044", "PK83NBPA1894004520105044"
+    ]
+    assert not any(item.get("validation_error") for item in candidates)
+
+
+def test_cnic_relationship_and_debit_card_fields_reject_wrong_labels_and_values():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "CNIC", "pdf_label": "Name", "target_cell": "E13"},
+        {"field": "Relationship", "pdf_label": "Contact Name", "target_cell": "E20"},
+        {"field": "Debit Card Name", "pdf_label": "Name", "target_cell": "E22"},
+    ]
+    fields = [
+        {"english_label": "Name", "value": "ALI KHAN", "page": 1,
+         "pairing_confidence": 1.0},
+        {"english_label": "Contact Name", "value": "ALI KHAN", "page": 1,
+         "pairing_confidence": 1.0},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    by_target = {item["target_cell"]: item for item in candidates}
+    assert by_target["E13"]["value"] == ""
+    assert "CNIC" in by_target["E13"]["validation_error"]
+    assert by_target["E20"]["value"] == ""
+    assert "relationship" in by_target["E20"]["validation_error"]
+    assert by_target["E22"]["value"] == ""
+    assert "card-specific" in by_target["E22"]["validation_error"]
+
+
+def test_distinct_occurrence_rules_allow_repeated_generic_labels():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Primary Contact Name", "pdf_label": "Name",
+         "target_cell": "E20", "occurrence": 1},
+        {"field": "Emergency Contact Name", "pdf_label": "Name",
+         "target_cell": "E21", "occurrence": 2},
+    ]
+    fields = [
+        {"english_label": "Name", "value": "PRIMARY PERSON", "page": 1,
+         "pairing_confidence": 1.0},
+        {"english_label": "Name", "value": "EMERGENCY PERSON", "page": 2,
+         "pairing_confidence": 1.0},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [item["value"] for item in candidates] == [
+        "PRIMARY PERSON", "EMERGENCY PERSON"
+    ]
+    assert not any(item["ambiguous"] for item in candidates)
