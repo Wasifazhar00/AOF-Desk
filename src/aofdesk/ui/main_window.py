@@ -1102,6 +1102,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                 item.get("source"), item.get("confidence"),
                 item.get("low_confidence_words", 0),
             )
+            and not item.get("ambiguous")
+            and not item.get("not_found")
+            and item.get("confidence") is not None
+            and item.get("confidence", 0) >= item.get("confidence_threshold", 90)
         ]
         incoming_identity = candidates_to_identity(identity_candidates)
         if self.customer_identity_baseline:
@@ -1131,10 +1135,17 @@ class MainWindow(MainWindowPages, QMainWindow):
             urdu_label = item.get("source_urdu_label", "")
             if urdu_label:
                 source_label = f"{source_label} · {urdu_label}"
+            confidence_parts = []
+            if item.get("english_confidence") is not None:
+                confidence_parts.append(f"Text {item['english_confidence'] * 100:.0f}%")
+            if item.get("pairing_confidence") is not None:
+                confidence_parts.append(f"Pair {item['pairing_confidence'] * 100:.0f}%")
+            if item.get("urdu_confidence") is not None:
+                confidence_parts.append(f"Urdu {item['urdu_confidence']:.0f}%")
+            confidence_display = " · ".join(confidence_parts) or "Not scored"
             values = [
                 item["field"], item["value"], str(item["page"]), item["source"],
-                "100%" if item.get("confidence") is not None else "Not scored",
-                target_display, mapping, source_label,
+                confidence_display, target_display, mapping, source_label,
             ]
             for col, value in enumerate(values):
                 table_item = QTableWidgetItem(str(value))
@@ -1469,6 +1480,15 @@ class MainWindow(MainWindowPages, QMainWindow):
                 QMessageBox.warning(
                     self, "Low OCR confidence",
                     f"{candidate['field']} has low or missing OCR confidence. Verify the value visually in the PDF and type the corrected value into the Candidate value cell before choosing Update."
+                )
+                return
+            if (decision == "update" and candidate.get("confidence") is not None
+                    and candidate.get("confidence", 0) < candidate.get("confidence_threshold", 90)
+                    and not candidate.get("manual_verified")):
+                QMessageBox.warning(
+                    self, "Field pairing needs verification",
+                    f"{candidate['field']} is below its required pairing-confidence threshold. "
+                    "Check the highlighted PDF row and type the verified value before choosing Update."
                 )
                 return
             if decision == "update":
