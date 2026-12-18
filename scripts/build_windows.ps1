@@ -18,10 +18,13 @@ python -m ruff check --select E4,E7,E9,F,B src tests
 if ($LASTEXITCODE -ne 0) { throw "Ruff lint checks failed. Windows packaging has been stopped." }
 
 # Bundle only the OCR runtime and the two language models used by this app.
-choco install tesseract --yes --no-progress
+$TesseractPackageVersion = "5.5.3.20260724"
+choco install tesseract --version=$TesseractPackageVersion --yes --no-progress --allow-downgrade
 if ($LASTEXITCODE -ne 0) { throw "Tesseract installation failed." }
 $Tess = "C:\Program Files\Tesseract-OCR"
 if (!(Test-Path "$Tess\tesseract.exe")) { throw "Tesseract installation not found." }
+$TesseractVersion = (& "$Tess\tesseract.exe" --version 2>&1 | Select-Object -First 1)
+if ($TesseractVersion -notmatch "5\.5\.3") { throw "Unexpected Tesseract version: $TesseractVersion (expected 5.5.3)." }
 
 # Let PyInstaller's PySide6/PyMuPDF hooks collect only imported modules and required Qt plugins.
 # Broad --collect-all flags copied unused Qt modules, PDF helpers, and package data into the portable bundle.
@@ -67,6 +70,7 @@ $PyInstallerArgs = @(
     "--exclude-module", "IPython",
     "--exclude-module", "pytest",
     "--exclude-module", "ruff",
+    "--add-data", "assets;assets",
     "--hidden-import", "win32com.client",
     "src/aofdesk/__main__.py"
 )
@@ -91,6 +95,10 @@ if ($LASTEXITCODE -ne 0 -or ($LanguageCheckText -notmatch "(?i)\beng\b") -or ($L
 python scripts/smoke_test_ocr.py
 if ($LASTEXITCODE -ne 0) { throw "Bundled Tesseract failed its real PDF OCR smoke test." }
 
+# Generate the manifest after every offline payload file has been copied.
+python scripts/write_asset_manifest.py --bundle-root "dist\AOF-Desk\_internal"
+if ($LASTEXITCODE -ne 0) { throw "Offline asset hash manifest generation failed." }
+
 choco install innosetup --yes --no-progress
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
 $Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -111,6 +119,7 @@ $SizeReport = @(
     "Portable folder MiB: $([math]::Round($PortableBytes / 1MB, 2))",
     "Installer bytes: $InstallerBytes",
     "Installer MiB: $([math]::Round($InstallerBytes / 1MB, 2))",
+    "Tesseract package version: $TesseractPackageVersion",
     "Tesseract traineddata commit: $TessdataCommit",
     "OCR languages: eng, urd"
 )

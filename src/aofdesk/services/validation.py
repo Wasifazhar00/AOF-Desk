@@ -25,6 +25,20 @@ def _parse_date(value: str) -> date | None:
     return None
 
 
+def _iban_mod97(value: str) -> int:
+    rearranged = value[4:] + value[:4]
+    remainder = 0
+    for char in rearranged:
+        expanded = str(ord(char) - 55) if char.isalpha() else char
+        for digit in expanded:
+            remainder = (remainder * 10 + int(digit)) % 97
+    return remainder
+
+
+def _field_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(value or "").casefold()).strip("_")
+
+
 def validate_candidate_value(field: str, value, value_type: str | None = None) -> dict:
     """Validate common Pakistan banking fields without silently rewriting values."""
     text = str(value or "").strip()
@@ -36,13 +50,31 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     if not text:
         return {"valid": False, "issues": ["Value is empty."], "normalized": ""}
 
-    if "cnic" in label or "identity number" in label or "national identity" in label or kind == "cnic":
+    if (("cnic" in label and not any(token in label for token in ("issue", "expiry", "name")))
+            or "identity number" in label or "identity no" in label
+            or "national identity" in label or kind == "cnic"):
         digits = _digits(text)
         if len(digits) != 13:
             issues.append("CNIC must contain exactly 13 digits.")
         else:
             normalized = f"{digits[:5]}-{digits[5:12]}-{digits[12]}"
-    elif any(token in label for token in ("mobile", "cell number", "cell no", "contact number", "contact no", "phone")) or kind in {"phone", "mobile"}:
+    elif "account number" in label or "account no" in label or kind == "account_number":
+        digits = _digits(text)
+        if len(digits) != 10:
+            issues.append("NBP account number must contain exactly 10 digits.")
+        else:
+            normalized = digits
+    elif "iban" in label or kind == "iban":
+        compact = re.sub(r"\s+", "", text).upper()
+        if not re.fullmatch(r"PK[A-Z0-9]{22}", compact):
+            issues.append("Pakistan IBAN must start with PK and contain 24 characters.")
+        elif _iban_mod97(compact) != 1:
+            issues.append("IBAN checksum is invalid (mod-97 check failed).")
+        else:
+            normalized = compact
+    elif any(token in label for token in (
+        "mobile", "cell number", "cell no", "contact number", "contact no", "phone"
+    )) or kind in {"phone", "mobile"}:
         digits = _digits(text)
         if digits.startswith("0092"):
             digits = "0" + digits[4:]
@@ -52,24 +84,78 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
             issues.append("Pakistani mobile number must be 11 digits and start with 03 (or use +92).")
         else:
             normalized = digits
-    elif "iban" in label:
-        compact = re.sub(r"\s+", "", text).upper()
-        if not re.fullmatch(r"PK\d{22}", compact):
-            issues.append("Pakistan IBAN must start with PK and contain 24 characters.")
+    elif "age" in label or kind == "age":
+        digits = _digits(text)
+        if not digits or len(digits) > 3 or not 1 <= int(digits) <= 120:
+            issues.append("Age must be a whole number between 1 and 120.")
+        else:
+            normalized = str(int(digits))
+    elif any(token in label for token in (
+        "amount", "balance", "monthly income", "annual income", "income amount", "salary", "turnover", "deposit", "withdrawal"
+    )) or kind == "amount":
+        compact = re.sub(r"(?i)^(?:PKR|Rs\.?|Rupees?)\s*", "", text)
+        compact = re.sub(r"(?i)\s*(?:PKR|Rs\.?|Rupees?)$", "", compact)
+        compact = compact.replace(",", "").strip()
+        if not re.fullmatch(r"\d+(?:\.\d{1,2})?", compact):
+            issues.append("Amount must be a non-negative number with up to two decimal places.")
         else:
             normalized = compact
+    elif any(token in label for token in (
+        "name", "title of account", "account title", "father", "mother", "husband", "spouse", "guardian",
+        "nominee", "employer", "beneficiary", "next of kin"
+    )) or kind == "name":
+        alphanumeric = [char for char in text if char.isalnum()]
+        letters = sum(char.isalpha() for char in alphanumeric)
+        digits = sum(char.isdigit() for char in alphanumeric)
+        if letters < 2 or (letters + digits and digits / (letters + digits) > 0.25):
+            issues.append("Name must contain readable letters and must not be mostly digits.")
     elif "date" in label or kind in {"date", "dob"}:
         parsed = _parse_date(text)
         if parsed is None:
             issues.append("Enter a valid date (for example DD/MM/YYYY).")
-        elif parsed > date.today():
-            issues.append("Date cannot be in the future.")
         elif "expiry" in label and parsed < date.today():
             issues.append("Expiry date is in the past; verify it against the document.")
+        elif "expiry" not in label and parsed > date.today():
+            issues.append("Date cannot be in the future.")
         else:
             normalized = parsed.strftime("%d/%m/%Y")
 
     return {"valid": not issues, "issues": issues, "normalized": normalized}
+
+
+def validate_related_values(values: dict[str, str], today: date | None = None) -> list[str]:
+    """Check cross-field date relationships when the related values are approved together."""
+    current = today or date.today()
+    normalized = {_field_key(key): str(value or "").strip() for key, value in values.items()}
+    issues = []
+    dob_value = next((value for key, value in normalized.items()
+                      if key in {"date_of_birth", "dob"} or key.endswith("_date_of_birth")), "")
+    age_value = next((value for key, value in normalized.items() if key == "age"), "")
+    issue_value = next((value for key, value in normalized.items()
+                        if "cnic_issue_date" in key or "identity_issue_date" in key), "")
+    expiry_value = next((value for key, value in normalized.items()
+                         if "cnic_expiry_date" in key or "identity_expiry_date" in key), "")
+
+    dob = _parse_date(dob_value) if dob_value else None
+    issue_date = _parse_date(issue_value) if issue_value else None
+    expiry_date = _parse_date(expiry_value) if expiry_value else None
+
+    if dob and age_value:
+        digits = _digits(age_value)
+        if digits:
+            age = int(digits)
+            expected_age = current.year - dob.year - (
+                (current.month, current.day) < (dob.month, dob.day)
+            )
+            if abs(age - expected_age) > 1:
+                issues.append(
+                    f"Age ({age}) does not agree with date of birth (approximately {expected_age})."
+                )
+    if dob and issue_date and issue_date < dob:
+        issues.append("CNIC issue date cannot be earlier than date of birth.")
+    if issue_date and expiry_date and expiry_date <= issue_date:
+        issues.append("CNIC expiry date must be later than its issue date.")
+    return issues
 
 
 def confidence_requires_review(source: str, confidence, low_confidence_words: int = 0) -> bool:

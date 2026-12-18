@@ -1,0 +1,317 @@
+import fitz
+
+from aofdesk.services.nbp_table_extraction import (
+    INLINE_PATTERN, extract_acroform_fields, is_urdu_char, split_cell_scripts,
+)
+
+
+def test_urdu_unicode_ranges_are_recognized():
+    assert is_urdu_char("ا")
+    assert is_urdu_char("ﮐ")
+    assert not is_urdu_char("A")
+
+
+def test_pattern_c_regex_and_section_pattern_d():
+    match = INLINE_PATTERN.match("Account Type: Current(اکاؤنٹ کی قسم)")
+    assert match
+    assert match.group("eng") == "Account Type"
+    assert match.group("val") == "Current"
+    assert match.group("urd") == "اکاؤنٹ کی قسم"
+    assert not INLINE_PATTERN.match("SPECIMEN SIGNATURE CARD(دستخط)")
+
+
+def test_split_cell_uses_character_script_not_spaces():
+    class ScriptPage:
+        def get_text(self, mode, **kwargs):
+            assert mode == "rawdict"
+            text = "AccountNumberاکاؤنٹ نمبر"
+            chars = [
+                {"c": char, "bbox": (30 + index * 4, 27, 34 + index * 4, 44)}
+                for index, char in enumerate(text)
+            ]
+            return {"blocks": [{"lines": [{"spans": [{"chars": chars}]}]}]}
+
+    parts = split_cell_scripts(ScriptPage(), (20, 20, 260, 55))
+    assert "AccountNumber" in parts.english
+    assert "اکاؤنٹ" in parts.urdu
+    assert parts.urdu_bbox is not None
+
+
+def test_acroform_reader_returns_empty_for_pdf_without_widgets(tmp_path):
+    path = tmp_path / "plain.pdf"
+    doc = fitz.open()
+    doc.new_page()
+    doc.save(path)
+    doc.close()
+    assert extract_acroform_fields(str(path)) == []
+
+
+
+class FakeTablePage:
+    def get_text(self, mode, **kwargs):
+        if mode != "rawdict":
+            return ""
+        text = "Account Numberاکاؤنٹ نمبر"
+        chars = []
+        for index, char in enumerate(text):
+            chars.append({"c": char, "bbox": (10 + index, 10, 11 + index, 20)})
+        return {"blocks": [{"lines": [{"spans": [{"chars": chars}]}]}]}
+
+
+def test_pattern_a_keeps_empty_value_and_page_provenance():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+    fields = pair_table_row(
+        FakeTablePage(), 4,
+        [("Account Numberاکاؤنٹ نمبر", (0, 0, 100, 20)), ("", (100, 0, 300, 20))],
+        (0, 0, 300, 20),
+    )
+    assert len(fields) == 1
+    assert fields[0]["english_label"] == "Account Number"
+    assert fields[0]["value"] == ""
+    assert fields[0]["page"] == 4
+    assert fields[0]["source_english"] == "text"
+    assert fields[0]["row_bbox"] == (0, 0, 300, 20)
+
+
+def test_pattern_b_pairs_both_label_value_pairs():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+    fields = pair_table_row(
+        FakeTablePage(), 2,
+        [
+            ("Name نام", (0, 0, 80, 20)), ("Alice", (80, 0, 150, 20)),
+            ("Mobile موبائل نمبر", (150, 0, 230, 20)), ("03001234567", (230, 0, 320, 20)),
+        ],
+        (0, 0, 320, 20),
+    )
+    assert [field["value"] for field in fields] == ["Alice", "03001234567"]
+    assert [field["page"] for field in fields] == [2, 2]
+
+
+def test_pattern_c_emits_inline_value_and_pattern_d_is_skipped():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+    page = FakeTablePage()
+    field = pair_table_row(
+        page, 1, [("Account Type: Current(اکاؤنٹ کی قسم)", (0, 0, 300, 20))],
+        (0, 0, 300, 20),
+    )
+    section = pair_table_row(
+        page, 4, [("SPECIMEN SIGNATURE CARD(دستخط)", (0, 0, 300, 20))],
+        (0, 0, 300, 20),
+    )
+    assert field[0]["english_label"] == "Account Type"
+    assert field[0]["value"] == "Current"
+    assert field[0]["urdu_label"] == "اکاؤنٹ کی قسم"
+    assert section == []
+
+
+
+def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Title of Account", "pdf_label": "Title of Account",
+         "target_cell": "E4", "occurrence": 1},
+        {"field": "Account Number", "pdf_label": "Account Number",
+         "target_cell": "E5", "occurrence": 1},
+        {"field": "Email", "pdf_label": "Email", "target_cell": "E6"},
+    ]
+    fields = [
+        {"english_label": "Title of Account", "urdu_label": "اکاؤنٹ ٹائٹل",
+         "value": "Ali Khan", "page": 1, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 1, 10, 10)},
+        {"english_label": "Account Number", "urdu_label": "اکاؤنٹ نمبر",
+         "value": "1234567890", "page": 1, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 20, 10, 30)},
+        {"english_label": "Email", "urdu_label": "ای میل",
+         "value": "", "page": 2, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 40, 10, 50)},
+        {"english_label": "Title of Account", "urdu_label": "اکاؤنٹ ٹائٹل",
+         "value": "Ali Khan", "page": 4, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 60, 10, 70)},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [candidate["page"] for candidate in candidates] == [1, 1, 2]
+    assert candidates[2]["value"] == ""
+    assert candidates[2]["not_found"] is False
+    assert [item["page"] for item in candidates[0]["source_occurrences"]] == [1, 4]
+    assert candidates[0]["source_urdu"] == "ocr"
+
+
+def test_pairing_confidence_is_independent_from_urdu_ocr_score():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    page = FakeTablePage()
+    fields = pair_table_row(
+        page, 1,
+        [("Account Numberاکاؤنٹ نمبر", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
+        (0, 0, 200, 20),
+        ocr_reader=lambda *_: {"text": "اکاؤنٹ نمبر", "confidence": 32},
+    )
+    assert fields[0]["pairing_confidence"] == 0.95
+    assert fields[0]["urdu_confidence"] == 32
+
+
+def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
+    from scripts.generate_nbp_fixtures import generate_fixtures
+    from aofdesk.services.nbp_table_extraction import split_cell_scripts
+
+    fixture = generate_fixtures(tmp_path)[2]
+    with fitz.open(fixture) as document:
+        page = document[0]
+        blocks = page.get_text("dict")["blocks"]
+        line = next(
+            line for block in blocks for line in block.get("lines", [])
+            if "Account Type:" in "".join(span.get("text", "") for span in line.get("spans", []))
+        )
+        parts = split_cell_scripts(page, line["bbox"])
+    assert parts.english == "Account Type"
+    assert parts.value == "Current"
+
+
+def test_three_column_row_keeps_unpaired_final_label_as_blank():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    fields = pair_table_row(
+        None, 2,
+        [("Designation", None), ("AIRMAN", None), ("No. of years in Employment", None)],
+        (1, 1, 20, 20),
+    )
+    assert len(fields) == 2
+    assert fields[0]["value"] == "AIRMAN"
+    assert fields[1]["english_label"] == "No. of years in Employment"
+    assert fields[1]["value"] == ""
+    assert fields[1]["page"] == 2
+
+
+def test_garbled_urdu_font_run_isolated_even_without_arabic_unicode():
+    from aofdesk.services.nbp_table_extraction import split_cell_scripts
+
+    class FontRunPage:
+        def get_text(self, mode, **kwargs):
+            assert mode == "rawdict"
+            def chars(text, x):
+                return [
+                    {"c": char, "bbox": (x + index * 4, 20, x + index * 4 + 4, 34)}
+                    for index, char in enumerate(text)
+                ]
+            return {"blocks": [{"lines": [{"spans": [
+                {"font": "Helvetica", "chars": chars("Account Number", 10)},
+                {"font": "Arial", "chars": chars("έΑϣϧ", 90)},
+            ]}]}]}
+
+    parts = split_cell_scripts(FontRunPage(), (0, 0, 220, 40))
+    assert parts.english == "Account Number"
+    assert parts.urdu == "έΑϣϧ"
+    assert parts.urdu_bbox is not None
+
+
+def test_table_rows_collapses_repeated_colspan_geometry_without_losing_blank_value():
+    from types import SimpleNamespace
+    from aofdesk.services.nbp_table_extraction import _table_rows
+
+    label = (10.0, 10.0, 100.0, 30.0)
+    wide_value = (100.0, 10.0, 300.0, 30.0)
+
+    class Table:
+        rows = [SimpleNamespace(cells=[label, wide_value, wide_value, wide_value])]
+
+        def extract(self):
+            return [["Account Number", "", "", ""]]
+
+    class Page:
+        def find_tables(self):
+            return SimpleNamespace(tables=[Table()])
+
+    rows = _table_rows(Page())
+    assert rows == [[("Account Number", label), ("", wide_value)]]
+
+
+def test_table_rows_preserves_two_independent_label_value_pairs():
+    from types import SimpleNamespace
+    from aofdesk.services.nbp_table_extraction import _table_rows
+
+    rects = [
+        (0.0, 0.0, 50.0, 20.0),
+        (50.0, 0.0, 100.0, 20.0),
+        (100.0, 0.0, 150.0, 20.0),
+        (150.0, 0.0, 200.0, 20.0),
+    ]
+
+    class Table:
+        rows = [SimpleNamespace(cells=rects)]
+
+        def extract(self):
+            return [["Name", "Ali", "Mobile", "03001234567"]]
+
+    class Page:
+        def find_tables(self):
+            return SimpleNamespace(tables=[Table()])
+
+    rows = _table_rows(Page())
+    assert [text for text, _ in rows[0]] == ["Name", "Ali", "Mobile", "03001234567"]
+    assert [bbox for _, bbox in rows[0]] == rects
+
+
+
+def test_specific_alias_wins_over_a_shared_generic_alias():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
+        {"field": "Branch Code", "pdf_label": "Branch", "target_cell": "H7"},
+    ]
+    fields = [
+        {"english_label": "Branch Name", "value": "CHOWK AZAM", "page": 4,
+         "pairing_confidence": 1.0, "source_value": "text"},
+        {"english_label": "Branch Code", "value": "1894", "page": 4,
+         "pairing_confidence": 1.0, "source_value": "text"},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [item["value"] for item in candidates] == ["CHOWK AZAM", "1894"]
+    assert not any(item["ambiguous"] for item in candidates)
+
+
+
+def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    fields = [
+        {"english_label": "Occupation", "value": "Defence Forces Employee", "page": 1,
+         "pairing_confidence": 0.95},
+        {"english_label": "Consumer Segment",
+         "value": "Consumer-SALARIED PERSON - GOVERNMENT", "page": 1,
+         "pairing_confidence": 0.95},
+        {"english_label": "Employer Name", "value": "PAK AIR FORCE", "page": 1,
+         "pairing_confidence": 0.95},
+    ]
+    schema = [
+        {"field": "Name of Customer's Business", "pdf_label": "Employer Name",
+         "target_cell": "E8", "value_type": "BusinessName"},
+        {"field": "Nature of Customer's Business", "pdf_label": "Employer Name",
+         "target_cell": "E11", "value_type": "BusinessNature"},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert candidates[0]["not_applicable"] is True
+    assert candidates[0]["value"] == ""
+    assert candidates[1]["not_found"] is True
+    assert candidates[1]["value"] == ""
+
+
+def test_urdu_ocr_disagreement_is_carried_to_the_review_candidate():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{"field": "Account Number", "pdf_label": "Account Number", "target_cell": "E5"}]
+    fields = [{
+        "english_label": "Account Number", "urdu_label": "اکاؤنٹ نمبر",
+        "urdu_disagreement": True, "urdu_alternates": ["اکاؤنٹ نام"],
+        "value": "1234567890", "page": 1, "pairing_confidence": 0.95,
+        "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+        "row_bbox": (1, 1, 10, 10),
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["urdu_disagreement"] is True
+    assert candidate["urdu_alternates"] == ["اکاؤنٹ نام"]

@@ -1,16 +1,17 @@
 from pathlib import Path
 import os
+import sys
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidgetItem, QMessageBox, QStackedWidget,
-    QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame
+    QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
 from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, validate_bundled_ocr_assets
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
-from aofdesk.services.workbook import (inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, clear_customer_values_compat)
+from aofdesk.services.workbook import (inspect_workbook, prepare_working_copy, write_extraction_candidates, clear_customer_values_compat)
 from aofdesk.services.learning import LabelLearningStore, normalize_label
 from aofdesk.services.backup import backup_file, list_backups, restore_backup, cleanup_working_copies, delete_working_copy
 from aofdesk.services.error_guidance import explain_error
@@ -19,15 +20,19 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.form_field_discovery import find_data_fields_used_by_sheets
-from aofdesk.services.excel_export import export_sheets_to_pdf
-from aofdesk.services.excel_workbook import (save_cell_updates_with_excel, ExcelAutomationUnavailable,
+from aofdesk.services.pdf_export_task import make_native_pdf_export_task
+from aofdesk.services.excel_workbook import (ExcelAutomationUnavailable,
                                                 prepare_working_copy_with_excel,
                                                 write_extraction_candidates_with_excel,
                                                 clear_customer_values_with_excel)
 from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.applicants import review_applicant_structure
-from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
+from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
 from aofdesk.services.practice import create_practice_files
+from aofdesk.services.worker import ProgressController
+from aofdesk.services.reviewed_save import make_reviewed_save_task
+from aofdesk.services.asset_integrity import verify_asset_manifest
+from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
@@ -118,6 +123,11 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
 class MainWindow(MainWindowPages, QMainWindow):
     def __init__(self):
         super().__init__()
+        self.progress_controller = ProgressController(self)
+        self.progress_controller.progress_changed.connect(self._on_background_progress)
+        self.progress_controller.operation_finished.connect(self._on_background_finished)
+        self.progress_controller.operation_failed.connect(self._on_background_failed)
+        self.progress_controller.operation_cancelled.connect(self._on_background_cancelled)
         self.setWindowTitle("AOF Desk")
         self.resize(1360, 900)
         # Keep the window usable on smaller laptop displays; page content
@@ -170,6 +180,17 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status = QLabel("Ready · Windows 11")
         self.status.setObjectName("muted")
         header.addWidget(self.status)
+        self.progress_stage = QLabel("")
+        self.progress_stage.setMinimumWidth(125)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setFixedWidth(150)
+        self.progress_eta = QLabel("")
+        self.cancel_operation_button = QPushButton("Cancel")
+        self.cancel_operation_button.clicked.connect(self.progress_controller.cancel)
+        for widget in (self.progress_stage, self.progress_bar, self.progress_eta, self.cancel_operation_button):
+            widget.hide()
+            header.addWidget(widget)
         layout.addLayout(header)
 
         self.workflow_panel = WorkflowPanel()
@@ -313,19 +334,15 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _workflow_start(self, title, detail):
         self.workflow_panel.set_busy(title, detail)
-        QApplication.processEvents()
 
     def _workflow_progress(self, title, detail, value):
         self.workflow_panel.update_progress(title, detail, value)
-        QApplication.processEvents()
 
     def _workflow_complete(self, title, detail):
         self.workflow_panel.complete(title, detail)
-        QApplication.processEvents()
 
     def _workflow_failed(self, title, exc, solution):
         self.workflow_panel.failed(title, explain_error(exc, title), solution)
-        QApplication.processEvents()
 
     def set_ui_mode(self, mode):
         """Beginner mode keeps the core workflow visible; advanced tools remain available."""
@@ -584,13 +601,26 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
         self.nav.setCurrentRow(4)
-        self._workflow_start("Preview forms", "Rendering a preview of the selected output sheets.")
+        self._background_mode = "preview"
+        self._workflow_start("Preview forms", "Rendering the selected workbook sheets in the background.")
+        self.workflow_panel.set_busy(
+            "Preview forms", f"Preparing preview for {len(names)} selected sheet(s)."
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            html = workbook_sheets_html(source, names)
+            cancel_token.raise_if_cancelled()
+            progress("Workbook preview", 1, 1, 0, "Preview markup is ready.")
+            return {"mode": "preview", "html": html, "count": len(names)}
+
         try:
-            self.preview.setHtml(workbook_sheets_html(source, names))
-            self._workflow_complete("Preview ready", f"Previewed {len(names)} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.")
-        except Exception as exc:
-            self._workflow_failed("Preview forms", exc, "Confirm the workbook is saved and at least one output sheet is selected. If Excel has the file locked, close it and refresh the preview.")
-            QMessageBox.critical(self, "Preview error", explain_error(exc, "PDF preview"))
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
 
     def export_selected_pdf(self):
         source = self.active_workbook_path()
@@ -605,53 +635,74 @@ class MainWindow(MainWindowPages, QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export selected forms", str(default), "PDF files (*.pdf)")
         if not path:
             return
-        self._workflow_start("PDF export", "Preparing the selected form sheets for PDF export. Native Excel layout is preferred.")
+        self._pending_pdf_export = {"source": source, "names": names, "path": Path(path)}
+        self._start_native_pdf_export()
+
+    def _start_native_pdf_export(self):
+        pending = self._pending_pdf_export
+        self._background_mode = "pdf_export"
+        self._workflow_start("PDF export", "Microsoft Excel is rendering the selected sheets in a background worker.")
+        self.workflow_panel.set_busy(
+            "PDF export", "Using Microsoft Excel's native print engine. The window remains responsive."
+        )
+        self._show_background_progress()
+        task = make_native_pdf_export_task(
+            pending["source"], pending["names"], pending["path"]
+        )
         try:
-            self.workflow_panel.set_busy("PDF export", "Microsoft Excel is rendering the selected sheets with their native print settings.")
-            QApplication.processEvents()
-            try:
-                export_sheets_to_pdf(source, names, path)
-                self._workflow_complete("PDF exported", "Selected sheets were exported using Microsoft Excel native print settings.")
-                self.status.setText("Selected sheets exported using Microsoft Excel print engine")
-                QMessageBox.information(
-                    self, "PDF exported",
-                    "Saved " + str(len(names)) + " sheet(s) using Microsoft Excel's native print engine:\n"
-                    + path + "\n\nOriginal worksheet print areas, page setup and pagination were used."
-                )
-                return
-            except Exception as native_error:
-                answer = QMessageBox.question(
-                    self, "Native Excel export unavailable",
-                    "AOF Desk could not use Microsoft Excel's native PDF export.\n\n"
-                    + str(native_error) + "\n\n"
-                    "Do you want to create an APPROXIMATE PDF instead? It may not preserve "
-                    "complex objects, exact pagination or pixel-perfect layout.",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if answer != QMessageBox.StandardButton.Yes:
-                    self.status.setText("PDF export cancelled · reviewed Excel workbook remains safe")
-                    self.workflow_panel.show_step("PDF export cancelled", "No PDF was created. Your reviewed Excel workbook is still safe.")
-                    return
-            self.workflow_panel.set_busy("Approximate PDF export", "Reconstructing selected sheets. The final layout must be checked against Excel.")
-            QApplication.processEvents()
-            document = QTextDocument()
-            document.setHtml(workbook_sheets_html(source, names))
-            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-            printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-            printer.setOutputFileName(path)
-            document.print(printer)
-            self._workflow_complete("Approximate PDF exported", "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.")
-            self.status.setText("Approximate PDF export completed")
-            QMessageBox.warning(
-                self, "Approximate PDF exported",
-                "Saved an approximate PDF for " + str(len(names)) + " sheet(s):\n" + path
-                + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
-                "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
-            )
-        except Exception as exc:
-            self._workflow_failed("PDF export", exc, "Confirm the workbook opens in Excel, close any PDF with the same output name, and retry. If native Excel export is unavailable, review the explicit approximate-export warning before continuing.")
-            QMessageBox.critical(self, "PDF export error", explain_error(exc, "PDF export"))
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _start_approximate_pdf_export(self):
+        pending = self._pending_pdf_export
+        self._background_mode = "pdf_export_approx"
+        self._workflow_start("Approximate PDF export", "Preparing the selected workbook sheets in a background worker.")
+        self.workflow_panel.set_busy(
+            "Approximate PDF export", "Reconstructing workbook content. The final layout must be checked against Excel."
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            html = workbook_sheets_html(pending["source"], pending["names"])
+            cancel_token.raise_if_cancelled()
+            progress("Approximate PDF", 1, 1, 0, "PDF content is ready for rendering.")
+            return {"mode": "pdf_export_approx", "html": html}
+
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _render_approximate_pdf_export(self, html):
+        pending = self._pending_pdf_export
+        document = QTextDocument()
+        document.setHtml(html)
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(pending["path"]))
+        document.print(printer)
+        if not pending["path"].is_file() or pending["path"].stat().st_size < 100:
+            raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
+        self._pending_pdf_export = None
+        self._background_mode = None
+        self._workflow_complete(
+            "Approximate PDF exported",
+            "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.",
+        )
+        self.status.setText("Approximate PDF export completed")
+        QMessageBox.warning(
+            self, "Approximate PDF exported",
+            "Saved an approximate PDF for " + str(len(pending["names"])) + " sheet(s):\n"
+            + str(pending["path"])
+            + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
+            "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
+        )
 
     def print_selected_sheets(self):
         source = self.active_workbook_path()
@@ -673,19 +724,61 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        self._pending_print = {"source": source, "names": names}
+        self._background_mode = "print_prepare"
+        self._workflow_start("Prepare print job", "Preparing selected sheets in a background worker.")
+        self.workflow_panel.set_busy(
+            "Prepare print job", "Reading workbook cells before opening the Windows print dialog."
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            html = workbook_sheets_html(source, names)
+            cancel_token.raise_if_cancelled()
+            progress("Print preparation", 1, 1, 0, "Print content is ready.")
+            return {"mode": "print_prepare", "html": html}
+
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._pending_print = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _finish_print_preparation(self, html):
+        self._pending_print = None
+        self._background_mode = None
         try:
             document = QTextDocument()
-            document.setHtml(workbook_sheets_html(source, names))
+            document.setHtml(html)
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
-                self._workflow_start("Print selected sheets", "Sending the selected sheets to the Windows print system.")
+                self._workflow_start(
+                    "Print selected sheets",
+                    "Sending the selected sheets to the Windows print system.",
+                )
                 document.print(printer)
-                self._workflow_complete("Print job sent", "The approximate print job was sent. Check the printed layout against the Excel workbook.")
+                self._workflow_complete(
+                    "Print job sent",
+                    "The approximate print job was sent. Check the printed layout against the Excel workbook.",
+                )
                 self.status.setText("Approximate print job sent")
+            else:
+                self.workflow_panel.show_step(
+                    "Print cancelled", "The print dialog was closed. No workbook data was changed."
+                )
+                self.status.setText("Print cancelled")
         except Exception as exc:
-            self._workflow_failed("Print selected sheets", exc, "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.")
+            self._workflow_failed(
+                "Print selected sheets", exc,
+                "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.",
+            )
             QMessageBox.critical(self, "Print error", explain_error(exc, "printing"))
+        finally:
+            self.cancel_operation_button.show()
 
     def _placeholder(self, heading, detail):
         page = QWidget()
@@ -714,7 +807,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             backup = backup_file(source_path)
             self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 25)
             self.workflow_panel.set_busy("Preparing workbook", "Excel is creating the protected working copy. Your original is not being edited.")
-            QApplication.processEvents()
             working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
             try:
                 working_copy = prepare_working_copy_with_excel(source_path, working_dir=working_dir)
@@ -735,12 +827,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self.workflow_panel.show_step("Import cancelled", "No working copy was created. Your original workbook remains unchanged.")
                     return False
                 self.workflow_panel.set_busy("Preparing workbook", "Creating a compatibility working copy. Complex Excel objects may not be preserved.")
-                QApplication.processEvents()
                 working_copy = prepare_working_copy(source_path, working_dir=working_dir)
                 self.native_excel_mode = False
             cleanup_working_copies(working_dir, keep=working_copy)
             self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
-            QApplication.processEvents()
             info = inspect_workbook(working_copy)
             self.workbook_path = source_path
             self.output_workbook_path = working_copy
@@ -879,7 +969,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             except ExcelAutomationUnavailable as native_error:
                 answer = QMessageBox.question(
                     self, "Excel-native review save unavailable",
-                    str(native_error) + "\\n\\nContinue with compatibility mode? Complex shapes, VBA and drawings may not survive.",
+                    str(native_error) + "\n\nContinue with compatibility mode? Complex shapes, VBA and drawings may not survive.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )
@@ -1000,6 +1090,371 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not self.pdf_path:
             QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
             return
+        pdf_path = str(self.pdf_path)
+        workbook_path = self.active_workbook_path()
+        form_scope = self.current_form_scope().strip()
+        learning_store = self.learning
+        self._workflow_start(
+            "PDF extraction",
+            "Checking the digital NBP text/table layout. Urdu recognition is restricted to label crops.",
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            if not workbook_path or not is_nbp_aof_pdf(pdf_path):
+                return {"mode": "legacy"}
+            result = run_nbp_extraction(
+                pdf_path, workbook_path, form_scope=form_scope,
+                learning_store=learning_store, progress_cb=progress,
+                cancel_token=cancel_token,
+            )
+            return {"mode": "nbp", "result": result}
+
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _show_background_progress(self):
+        for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
+                       self.cancel_operation_button):
+            widget.show()
+        self.progress_bar.setValue(0)
+        self.progress_stage.setText("Starting")
+        self.progress_eta.setText("")
+
+    def _hide_background_progress(self):
+        for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
+                       self.cancel_operation_button):
+            widget.hide()
+
+    def _on_background_progress(self, event):
+        self.progress_stage.setText(event.stage)
+        self.progress_bar.setValue(event.percent)
+        self.progress_eta.setText(
+            f"~{round(event.eta_seconds)}s remaining"
+            if event.eta_seconds is not None and event.total > event.current else ""
+        )
+        self._workflow_progress(event.stage, event.message, event.percent)
+
+    def _on_background_finished(self, payload):
+        if payload.get("mode") == "save":
+            self._hide_background_progress()
+            result = payload
+            if result.get("native_error"):
+                answer = QMessageBox.question(
+                    self, "Excel-native workbook editing unavailable",
+                    result["native_error"] + "\n\n"
+                    "Compatibility saving uses a Python workbook library. It preserves cell values, "
+                    "formulas and common formatting, but may not preserve every Excel drawing, shape, "
+                    "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self.native_excel_mode = False
+                    self._start_reviewed_save(native=False)
+                else:
+                    self._pending_save = None
+                    self._background_mode = None
+                    self.workflow_panel.show_step(
+                        "Save cancelled",
+                        "No approved changes were written. Your source workbook and working copy remain unchanged.",
+                    )
+                    self.cancel_operation_button.show()
+                return
+            self._finish_reviewed_save(result)
+            return
+        if payload.get("mode") == "print_prepare":
+            self._hide_background_progress()
+            self._finish_print_preparation(payload["html"])
+            return
+        if payload.get("mode") == "pdf_export":
+            self._hide_background_progress()
+            if payload.get("native_error"):
+                answer = QMessageBox.question(
+                    self, "Native Excel export unavailable",
+                    "AOF Desk could not use Microsoft Excel's native PDF export.\n\n"
+                    + payload["native_error"] + "\n\n"
+                    "Do you want to create an APPROXIMATE PDF instead? It may not preserve "
+                    "complex objects, exact pagination or pixel-perfect layout.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self._start_approximate_pdf_export()
+                else:
+                    self._pending_pdf_export = None
+                    self._background_mode = None
+                    self.status.setText("PDF export cancelled · reviewed Excel workbook remains safe")
+                    self.workflow_panel.show_step(
+                        "PDF export cancelled", "No PDF was created. Your reviewed Excel workbook is still safe."
+                    )
+                    self.cancel_operation_button.show()
+                return
+            pending = self._pending_pdf_export
+            self._pending_pdf_export = None
+            self._background_mode = None
+            self._workflow_complete(
+                "PDF exported", "Selected sheets were exported using Microsoft Excel native print settings."
+            )
+            self.status.setText("Selected sheets exported using Microsoft Excel print engine")
+            self.cancel_operation_button.show()
+            QMessageBox.information(
+                self, "PDF exported",
+                "Saved " + str(len(pending["names"])) + " sheet(s) using Microsoft Excel's native print engine:\n"
+                + str(pending["path"]) + "\n\nOriginal worksheet print areas, page setup and pagination were used."
+            )
+            return
+        if payload.get("mode") == "pdf_export_approx":
+            self._hide_background_progress()
+            try:
+                self._render_approximate_pdf_export(payload["html"])
+            except Exception as exc:
+                self._background_mode = None
+                self._pending_pdf_export = None
+                self.cancel_operation_button.show()
+                self._workflow_failed(
+                    "Approximate PDF export", exc,
+                    "Check the destination folder and close any PDF using the same filename, then retry.",
+                )
+                QMessageBox.critical(self, "PDF export error", explain_error(exc, "rendering the approximate PDF"))
+            return
+        if payload.get("mode") == "preview":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.preview.setHtml(payload["html"])
+            self._workflow_complete(
+                "Preview ready",
+                f"Previewed {payload['count']} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.",
+            )
+            self.cancel_operation_button.show()
+            return
+        if payload.get("mode") == "legacy":
+            self._hide_background_progress()
+            self._run_extraction_legacy()
+            return
+        result = payload.get("result", {})
+        if result.get("cancelled"):
+            self._on_background_cancelled()
+            return
+        self._apply_nbp_extraction_result(result)
+        self.progress_bar.setValue(100)
+        self.progress_stage.setText("Complete ✓")
+        self.progress_eta.setText("")
+        self.cancel_operation_button.hide()
+        QTimer.singleShot(1500, self._hide_background_progress)
+
+    def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) == "print_prepare":
+            self._hide_background_progress()
+            self._background_mode = None
+            self._pending_print = None
+            self.cancel_operation_button.show()
+            self._workflow_failed(
+                "Prepare print job", RuntimeError(detail),
+                "Confirm the workbook is saved, the selected sheets still exist, and the workbook is not locked.",
+            )
+            QMessageBox.critical(self, "Print preparation error", explain_error(RuntimeError(detail), "preparing the print job"))
+            return
+        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self._pending_pdf_export = None
+            self._workflow_failed(
+                "PDF export", RuntimeError(detail),
+                "Check that the workbook and output folder are accessible, and close any PDF using the same filename before retrying.",
+            )
+            QMessageBox.critical(self, "PDF export error", explain_error(RuntimeError(detail), "exporting selected sheets"))
+            return
+        if getattr(self, "_background_mode", None) == "preview":
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            self._background_mode = None
+            self._workflow_failed(
+                "Preview forms", RuntimeError(detail),
+                "Confirm the workbook is saved, the selected sheets still exist, and Excel is not locking the file.",
+            )
+            QMessageBox.critical(self, "Preview error", explain_error(RuntimeError(detail), "rendering the workbook preview"))
+            return
+        if getattr(self, "_background_mode", None) == "save":
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            self._background_mode = None
+            self._workflow_failed(
+                "Save workbook", RuntimeError(detail),
+                "The output was not committed. Your original workbook and app working copy are retained. Check that the destination is writable and retry.",
+            )
+            QMessageBox.critical(self, "Save error", explain_error(RuntimeError(detail), "saving the reviewed workbook"))
+            return
+        self._hide_background_progress()
+        self._workflow_failed(
+            "PDF extraction", RuntimeError(detail),
+            "Check the PDF, the Data sheet field layout, and the bundled Urdu OCR assets. "
+            "No customer values are written until you approve them.",
+        )
+        QMessageBox.critical(self, "Extraction error", detail)
+
+    def _on_background_cancelled(self):
+        self._hide_background_progress()
+        if getattr(self, "_background_mode", None) == "print_prepare":
+            self._background_mode = None
+            self._pending_print = None
+            self.cancel_operation_button.show()
+            self.status.setText("Print preparation cancelled · workbook unchanged")
+            self.workflow_panel.show_step("Print preparation cancelled", "No workbook data was changed.")
+            return
+        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
+            self._background_mode = None
+            self._pending_pdf_export = None
+            self.cancel_operation_button.show()
+            self.status.setText("PDF export cancelled · workbook unchanged")
+            self.workflow_panel.show_step("PDF export cancelled", "No workbook data was changed.")
+            return
+        if getattr(self, "_background_mode", None) == "preview":
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.status.setText("Preview cancelled")
+            self.workflow_panel.show_step("Preview cancelled", "No workbook data was changed.")
+            return
+        if getattr(self, "_background_mode", None) == "save":
+            self._background_mode = None
+            self._pending_save = None
+            self.cancel_operation_button.show()
+            self.status.setText("Save cancelled before writing · source workbook unchanged")
+            self.workflow_panel.show_step(
+                "Save cancelled",
+                "The save did not start. Your source workbook and working copy remain unchanged.",
+            )
+            return
+        self.status.setText("Extraction cancelled · no customer values were approved")
+        self.workflow_panel.show_step(
+            "Extraction cancelled",
+            "The background operation stopped at its next safe work boundary.",
+        )
+
+    def _apply_nbp_extraction_result(self, result):
+        self.pages = result["pages"]
+        self.schema = result["schema"]
+        self.candidates = result["candidates"]
+        identity_candidates = [
+            item for item in self.candidates
+            if not confidence_requires_review(
+                item.get("source"), item.get("confidence"),
+                item.get("low_confidence_words", 0),
+            )
+            and not item.get("ambiguous")
+            and not item.get("not_found")
+            and item.get("confidence") is not None
+            # Identity comparison is a safety gate, not an approval to write.
+            # Include high-quality native-text identifiers even when their
+            # stricter save threshold (e.g. account/CNIC 98%) requires review.
+            and item.get("confidence", 0) >= 90
+        ]
+        incoming_identity = candidates_to_identity(identity_candidates)
+        master_identity = result.get("master_identity") or {}
+        strong_keys = ("account_number", "cif", "cnic")
+        if self.customer_identity_baseline:
+            self.identity_reconciliation = compare_identity(
+                self.customer_identity_baseline, incoming_identity
+            )
+        elif any(master_identity.get(key) for key in strong_keys):
+            # A workbook selected with an already-populated Data sheet may
+            # contain another customer's record. Reconcile before permitting
+            # Update; New customer creates a cleared working copy and removes
+            # this baseline intentionally.
+            self.identity_reconciliation = compare_identity(
+                master_identity, incoming_identity
+            )
+            if not self.identity_reconciliation.get("blocked"):
+                self.customer_identity_baseline = incoming_identity
+        elif any(incoming_identity.get(key) for key in strong_keys):
+            self.customer_identity_baseline = incoming_identity
+            self.identity_reconciliation = None
+        self.applicant_review = review_applicant_structure(
+            self.candidates, self.current_form_scope()
+        )
+        # Put missing/weak and conflicting OCR candidates at the top of the review queue.
+        self.candidates.sort(
+            key=lambda item: (
+                not bool(item.get("urdu_disagreement")),
+                item.get("confidence") is not None,
+                float(item.get("confidence") or 0),
+            )
+        )
+        self._loading_candidates = True
+        self.candidate_table.setRowCount(len(self.candidates))
+        for row, item in enumerate(self.candidates):
+            mapping = (
+                "Identity mismatch" if self.identity_reconciliation
+                and self.identity_reconciliation.get("blocked") else
+                "Not applicable" if item.get("not_applicable") else
+                "Not found" if item.get("not_found") else
+                "Ambiguous label" if item.get("ambiguous") else
+                "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
+            )
+            target_display = (
+                item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
+                if item.get("target_cell") else ""
+            )
+            source_label = item.get("source_label", "")
+            urdu_label = item.get("source_urdu_label", "")
+            if urdu_label:
+                source_label = f"{source_label} · {urdu_label}"
+            if item.get("urdu_disagreement"):
+                alternatives = " / ".join(item.get("urdu_alternates") or [])
+                source_label = f"{source_label} · OCR alternate: {alternatives}"
+            confidence_parts = []
+            if item.get("english_confidence") is not None:
+                confidence_parts.append(f"Text {item['english_confidence'] * 100:.0f}%")
+            if item.get("pairing_confidence") is not None:
+                confidence_parts.append(f"Pair {item['pairing_confidence'] * 100:.0f}%")
+            if item.get("urdu_confidence") is not None:
+                confidence_parts.append(f"Urdu {item['urdu_confidence']:.0f}%")
+            confidence_display = " · ".join(confidence_parts) or "Not scored"
+            values = [
+                item["field"], item["value"], str(item["page"]), item["source"],
+                confidence_display, target_display, mapping, source_label,
+            ]
+            for col, value in enumerate(values):
+                table_item = QTableWidgetItem(str(value))
+                if col not in (1, 7):
+                    table_item.setFlags(
+                        table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
+                    )
+                self.candidate_table.setItem(row, col, table_item)
+            self._install_decision_buttons(row, "Keep")
+        self._loading_candidates = False
+        total_words = sum(page.word_count for page in self.pages)
+        found = sum(1 for item in self.candidates if not item.get("not_found"))
+        summary = (
+            f"{len(self.pages)} pages · {total_words} native text words · "
+            f"{len(result['fields'])} paired NBP fields · {found} matched / "
+            f"{len(self.schema)} Data fields searched. "
+            "English labels and values came from the PDF text layer; Urdu OCR was limited "
+            "to detected label crops. Review every value before approval."
+        )
+        if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+            summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get(
+                "reason", "Customer identity could not be reconciled."
+            )
+        if self.applicant_review.get("issues"):
+            summary += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(
+                self.applicant_review["issues"]
+            )
+        self.pdf_summary.setText(summary)
+        self.status.setText("NBP extraction complete · review values before updating Data")
+        self._workflow_complete(
+            "NBP extraction ready",
+            f"Prepared {len(self.candidates)} Data review rows from native text and Urdu label crops.",
+        )
+
+    def _run_extraction_legacy(self):
+        if not self.pdf_path:
+            QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
+            return
         self._workflow_start("PDF extraction", "Reading PDF text and checking pages that need local English/Urdu OCR.")
         try:
             pages = extract_pdf(self.pdf_path)
@@ -1020,8 +1475,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "Offline OCR",
                     f"Processing 0 of {len(pending_ocr)} scanned pages. Progress will update as each page finishes.",
                 )
-                QApplication.processEvents()
-
+        
             def report_ocr_progress(done, total, page_index, succeeded):
                 percent = 20 + round(50 * done / max(total, 1))
                 state = "read" if succeeded else "needs manual review"
@@ -1088,17 +1542,14 @@ class MainWindow(MainWindowPages, QMainWindow):
                         "AOF Desk could not identify the required fields in the Excel Data sheet. No customer values were written.",
                         "Open the Data sheet in the working copy. Put each English field label immediately beside its destination value cell in the supported D/E, G/H, or J/K blocks. Save the workbook, then re-run extraction. Do not use PDF_Extractor as a replacement for the Data field list.",
                     )
-                    QApplication.processEvents()
                     return
                 catalog = read_label_catalog(active_workbook)
                 self.workflow_panel.set_busy("Matching PDF fields", f"Comparing PDF text with {len(schema)} authoritative Data fields.")
-                QApplication.processEvents()
                 self.candidates = extract_from_workbook_schema(
                     pages, schema, catalog, self.learning, self.current_form_scope())
             else:
                 self.schema = []
                 self.workflow_panel.set_busy("Matching PDF fields", "Matching extracted PDF labels against available field rules.")
-                QApplication.processEvents()
                 self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
             # Compare subsequent PDFs with the first identified customer in this
             # session. Existing Data values are intentionally not a baseline:
@@ -1249,7 +1700,6 @@ class MainWindow(MainWindowPages, QMainWindow):
                         completion_detail,
                         "Open each affected field, choose Read selected PDF area, select a larger clear value box, and verify the English result against the PDF. If OCR still fails, type the verified value manually. Do not approve an unreadable or uncertain value.",
                     )
-                    QApplication.processEvents()
                 else:
                     self._workflow_complete("Extraction ready", completion_detail)
         except Exception as exc:
@@ -1276,10 +1726,18 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             return
         updates = []
+        approved_values = {}
         for row, candidate in enumerate(self.candidates):
             decision = self._row_decision(row).casefold()
             if decision == "keep":
                 continue
+            if decision == "update" and candidate.get("not_applicable"):
+                QMessageBox.warning(
+                    self, "Field not applicable",
+                    f"{candidate['field']} is conditional and does not apply to the detected customer type. "
+                    "Keep it unchanged; do not copy employer details into business-only fields."
+                )
+                return
             if decision == "update" and candidate.get("ambiguous"):
                 QMessageBox.warning(
                     self, "Ambiguous label mapping",
@@ -1297,10 +1755,26 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self, "No PDF value found",
                     f"{candidate['field']} was not found in the PDF. Keep it unchanged or enter a verified English value before Update.")
                 return
+            if decision == "update" and candidate.get("urdu_disagreement") and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Urdu OCR disagreement",
+                    f"{candidate['field']} has different Urdu label readings across OCR layout passes. "
+                    "Compare the displayed alternatives with the PDF and edit/retype the candidate value to mark it manually verified before Update."
+                )
+                return
             if decision == "update" and confidence_requires_review(candidate.get("source"), candidate.get("confidence"), candidate.get("low_confidence_words", 0)) and not candidate.get("manual_verified"):
                 QMessageBox.warning(
                     self, "Low OCR confidence",
                     f"{candidate['field']} has low or missing OCR confidence. Verify the value visually in the PDF and type the corrected value into the Candidate value cell before choosing Update."
+                )
+                return
+            if (decision == "update" and candidate.get("confidence") is not None
+                    and candidate.get("confidence", 0) < candidate.get("confidence_threshold", 90)
+                    and not candidate.get("manual_verified")):
+                QMessageBox.warning(
+                    self, "Field pairing needs verification",
+                    f"{candidate['field']} is below its required pairing-confidence threshold. "
+                    "Check the highlighted PDF row and type the verified value before choosing Update."
                 )
                 return
             if decision == "update":
@@ -1327,23 +1801,33 @@ class MainWindow(MainWindowPages, QMainWindow):
                 return
             corrected_value = normalize_candidate_value(
                 corrected_value, candidate.get("value_type", "Text"))
+            if decision == "update":
+                approved_values[candidate.get("field", "")] = corrected_value
             updates.append({"sheet": candidate.get("target_sheet") or "Data",
                             "cell": target_cell, "decision": decision, "value": corrected_value})
+        related_issues = validate_related_values(approved_values)
+        if related_issues:
+            QMessageBox.warning(
+                self, "Related field validation failed",
+                "\n".join(related_issues)
+                + "\n\nReview the related DOB, age, and CNIC dates before saving."
+            )
+            return
         if not updates:
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
         source = self.active_workbook_path()
-        working_copy_before_save = source
-        backup_dir = self.workbook_path.parent / "AOF-Desk Backups"
-        suffix = source.suffix.lower()
+        if not source or not source.is_file():
+            QMessageBox.warning(self, "Workbook unavailable", "The active working workbook cannot be found. No changes were saved.")
+            return
         original = self.workbook_path or source
+        suffix = source.suffix.lower()
         path, _ = QFileDialog.getSaveFileName(
             self, "Save reviewed workbook as a new file",
             str(original.with_name(original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer") + "_reviewed" + suffix)),
             "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
-        self._workflow_start("Saving approved changes", "Validating the output path and writing only the approved Update/Clear decisions to a new workbook.")
         try:
             selected_output = Path(path).resolve()
             protected_paths = {source.resolve()}
@@ -1353,79 +1837,82 @@ class MainWindow(MainWindowPages, QMainWindow):
                 raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
             if selected_output.suffix.casefold() != suffix:
                 raise ValueError("Keep the same workbook file type as the source (" + suffix + ").")
-            self.workflow_panel.set_busy(
-                "Saving approved changes",
-                f"Applying {len(updates)} approved change(s) to a separate output file. This can take a little while.",
-            )
-            QApplication.processEvents()
-            native_excel_save = self.native_excel_mode
-            if native_excel_save:
-                try:
-                    backup = save_cell_updates_with_excel(
-                        source, path, updates,
-                        backup_dir=backup_dir, backup_reference=self.workbook_path,
-                    )
-                except ExcelAutomationUnavailable as native_error:
-                    answer = QMessageBox.question(
-                        self, "Excel-native workbook editing unavailable",
-                        str(native_error) + "\n\n"
-                        "Compatibility saving uses a Python workbook library. It preserves cell values, "
-                        "formulas and common formatting, but may not preserve every Excel drawing, shape, "
-                        "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.No,
-                    )
-                    if answer != QMessageBox.StandardButton.Yes:
-                        self.workflow_panel.show_step("Save cancelled", "No approved changes were written. Your source workbook remains unchanged.")
-                        return
-                    self.workflow_panel.set_busy("Saving workbook", "Writing the approved values to the new compatibility copy.")
-                    QApplication.processEvents()
-                    native_excel_save = False
-                    self.native_excel_mode = False
-                    backup = save_cell_updates(
-                        source, path, updates,
-                        backup_dir=backup_dir, backup_reference=self.workbook_path,
-                    )
-            else:
-                backup = save_cell_updates(
-                    source, path, updates,
-                    backup_dir=backup_dir, backup_reference=self.workbook_path,
-                )
-            self.output_workbook_path = Path(path)
-            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
-            delete_working_copy(working_copy_before_save, working_dir)
-            self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
-            self.status.setText("Reviewed output workbook saved · preview now uses this copy")
-            save_note = (
-                "Microsoft Excel edited the copied workbook directly; original workbook objects and VBA were preserved."
-                if native_excel_save else
-                "Compatibility save was used because Microsoft Excel automation was unavailable. Complex drawings or objects may not be preserved; inspect the workbook carefully before using it."
-            )
-            QMessageBox.information(
-                self, "Saved safely",
-                f"New workbook:\n{path}\n\nSource backup:\n{backup}\n\n{save_note}"
-            )
-            if self.batch_pdf_paths:
-                next_index = self.batch_pdf_index + 1
-                if next_index < len(self.batch_pdf_paths):
-                    self.batch_status.setText(
-                        f"Customer {self.batch_pdf_index + 1} saved. {len(self.batch_pdf_paths) - next_index} PDF(s) remain."
-                    )
-                    self.batch_continue_button.setEnabled(True)
-                    answer = QMessageBox.question(
-                        self, "Continue batch?",
-                        "This customer was saved. Start the next customer in a fresh working copy?",
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.Yes,
-                    )
-                    if answer == QMessageBox.StandardButton.Yes:
-                        self.continue_batch()
-                else:
-                    self.continue_batch()
         except Exception as exc:
-            self._workflow_failed("Save workbook", exc, "Choose a new filename in a folder where you have write permission. Close the destination workbook if it is open in Excel, and keep the original file extension.")
-            QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
+            QMessageBox.warning(self, "Invalid output path", str(exc))
+            return
+        self._pending_save = {
+            "source": str(source),
+            "output": str(selected_output),
+            "updates": updates,
+            "backup_dir": str(self.workbook_path.parent / "AOF-Desk Backups"),
+            "backup_reference": str(self.workbook_path),
+            "working_copy": str(source),
+            "native": bool(self.native_excel_mode),
+        }
+        self._start_reviewed_save(native=self._pending_save["native"])
 
+    def _start_reviewed_save(self, *, native):
+        pending = self._pending_save
+        self._background_mode = "save"
+        self._workflow_start(
+            "Saving approved changes",
+            "Writing only the approved Update/Clear decisions to a new workbook in the background. The original workbook remains protected.",
+        )
+        self.workflow_panel.set_busy(
+            "Saving approved changes",
+            f"Applying {len(pending['updates'])} approved change(s). You can continue using the window.",
+        )
+        self._show_background_progress()
+        self.cancel_operation_button.hide()  # An in-flight Excel COM save is not safely interruptible.
+        task = make_reviewed_save_task(pending, native=native)
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            self._background_mode = None
+            self._pending_save = None
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _finish_reviewed_save(self, payload):
+        pending = self._pending_save
+        output = Path(pending["output"])
+        backup = payload["backup"]
+        self.output_workbook_path = output
+        working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
+        delete_working_copy(Path(pending["working_copy"]), working_dir)
+        self._pending_save = None
+        self._background_mode = None
+        self._hide_background_progress()
+        self.cancel_operation_button.show()
+        self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
+        self.status.setText("Reviewed output workbook saved · preview now uses this copy")
+        save_note = (
+            "Microsoft Excel edited the copied workbook directly; original workbook objects and VBA were preserved."
+            if payload["native"] else
+            "Compatibility save was used because Microsoft Excel automation was unavailable. Complex drawings or objects may not be preserved; inspect the workbook carefully before using it."
+        )
+        QMessageBox.information(
+            self, "Saved safely",
+            f"New workbook:\n{output}\n\nSource backup:\n{backup}\n\n{save_note}"
+        )
+        if self.batch_pdf_paths:
+            next_index = self.batch_pdf_index + 1
+            if next_index < len(self.batch_pdf_paths):
+                self.batch_status.setText(
+                    f"Customer {self.batch_pdf_index + 1} saved. {len(self.batch_pdf_paths) - next_index} PDF(s) remain."
+                )
+                self.batch_continue_button.setEnabled(True)
+                answer = QMessageBox.question(
+                    self, "Continue batch?",
+                    "This customer was saved. Start the next customer in a fresh working copy?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.Yes,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self.continue_batch()
+            else:
+                self.continue_batch()
 
     def refresh_rules_list(self):
         if not hasattr(self, "rules_list"):
@@ -1563,6 +2050,16 @@ class MainWindow(MainWindowPages, QMainWindow):
 def main():
     app = QApplication([])
     app.setApplicationName("AOF Desk")
+    if getattr(sys, "frozen", False):
+        asset_errors = verify_asset_manifest()
+        if asset_errors:
+            QMessageBox.critical(
+                None, "AOF Desk package is incomplete",
+                "The offline package failed its asset integrity check. "
+                "Re-extract the official installer/portable package.\n\n"
+                + "\n".join(asset_errors),
+            )
+            return
     window = MainWindow()
     window.show()
     ocr_warnings = validate_bundled_ocr_assets()
