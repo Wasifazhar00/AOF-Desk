@@ -12,6 +12,8 @@ def test_cnic_formats_and_rejects_wrong_length():
     assert result["valid"]
     assert result["normalized"] == "35202-1234567-1"
     assert not validate_candidate_value("CNIC", "12345-123-1")["valid"]
+    assert validate_candidate_value("Identity No", "3520212345671")["valid"]
+    assert validate_candidate_value("Title of Account", "Wasif Azhar")["valid"]
 
 
 def test_pakistani_mobile_normalization():
