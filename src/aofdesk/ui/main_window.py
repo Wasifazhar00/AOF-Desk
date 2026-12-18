@@ -12,7 +12,7 @@ from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, valida
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import (inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, clear_customer_values_compat)
 from aofdesk.services.learning import LabelLearningStore, normalize_label
-from aofdesk.services.backup import backup_file, list_backups, restore_backup, cleanup_working_copies
+from aofdesk.services.backup import backup_file, list_backups, restore_backup, cleanup_working_copies, delete_working_copy
 from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
                                              read_urdu_character_map, normalize_urdu_text,
@@ -810,6 +810,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_start("Starting new customer", "Creating a clean working copy and clearing only customer value cells.")
         try:
             source = self.workbook_path
+            previous_copy = self.active_workbook_path()
             schema = read_data_extraction_schema(source, read_extraction_schema(source))
             cells = list(dict.fromkeys(
                 str(item.get("target_cell", "")).strip().upper()
@@ -839,6 +840,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                 working = prepare_working_copy(source, working_dir=working_dir)
                 clear_customer_values_compat(working, cells)
             cleanup_working_copies(working_dir, keep=working)
+            if previous_copy and Path(previous_copy).resolve() != working.resolve():
+                delete_working_copy(previous_copy, working_dir)
             self.output_workbook_path = working
             self.pdf_path = None
             self.pages = []
@@ -1329,6 +1332,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
         source = self.active_workbook_path()
+        working_copy_before_save = source
+        backup_dir = self.workbook_path.parent / "AOF-Desk Backups"
         suffix = source.suffix.lower()
         original = self.workbook_path or source
         path, _ = QFileDialog.getSaveFileName(
@@ -1355,7 +1360,10 @@ class MainWindow(MainWindowPages, QMainWindow):
             native_excel_save = self.native_excel_mode
             if native_excel_save:
                 try:
-                    backup = save_cell_updates_with_excel(source, path, updates)
+                    backup = save_cell_updates_with_excel(
+                        source, path, updates,
+                        backup_dir=backup_dir, backup_reference=self.workbook_path,
+                    )
                 except ExcelAutomationUnavailable as native_error:
                     answer = QMessageBox.question(
                         self, "Excel-native workbook editing unavailable",
@@ -1373,10 +1381,18 @@ class MainWindow(MainWindowPages, QMainWindow):
                     QApplication.processEvents()
                     native_excel_save = False
                     self.native_excel_mode = False
-                    backup = save_cell_updates(source, path, updates)
+                    backup = save_cell_updates(
+                        source, path, updates,
+                        backup_dir=backup_dir, backup_reference=self.workbook_path,
+                    )
             else:
-                backup = save_cell_updates(source, path, updates)
+                backup = save_cell_updates(
+                    source, path, updates,
+                    backup_dir=backup_dir, backup_reference=self.workbook_path,
+                )
             self.output_workbook_path = Path(path)
+            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
+            delete_working_copy(working_copy_before_save, working_dir)
             self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
             self.status.setText("Reviewed output workbook saved · preview now uses this copy")
             save_note = (
