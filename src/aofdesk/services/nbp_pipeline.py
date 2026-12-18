@@ -26,6 +26,32 @@ def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
         return bool(re.search(r"\bNBP\b|National Bank of Pakistan", first_page, re.I))
 
 
+def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
+    """Split the printed Branch: code/name header into its two Data destinations."""
+    match = re.search(
+        r"(?im)^\\s*Branch\\s*:\\s*(?P<code>\\d{2,8})\\s*[-–—]\\s*(?P<name>[^\\r\\n]+?)\\s*(?=\\s{2,}|$)",
+        page_text or "",
+    )
+    if not match:
+        return []
+    common = {
+        "urdu_label": "",
+        "source_english": "text",
+        "source_urdu": "none",
+        "source_value": "text",
+        "page": page_number,
+        "row_bbox": None,
+        "pairing_confidence": 1.0,
+        "english_confidence": 1.0,
+        "value_confidence": 1.0,
+        "urdu_confidence": None,
+    }
+    return [
+        {**common, "english_label": "Branch Code", "value": match.group("code").strip()},
+        {**common, "english_label": "Branch Name", "value": match.group("name").strip()},
+    ]
+
+
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None) -> dict:
@@ -54,6 +80,8 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
         diagnostics=diagnostics,
     )
+    for extracted_page in pages:
+        fields.extend(_branch_header_fields(extracted_page.text, extracted_page.page_number))
     stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
         time.perf_counter() - stage_started, 4
     )
