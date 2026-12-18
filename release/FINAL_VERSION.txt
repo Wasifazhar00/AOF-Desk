@@ -45,3 +45,10 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Verify worker cancellation boundaries, backup integrity and atomic workbook restore.
 - Windows regression on this exact head: 47 focused NBP P0 tests, 210 full tests and Ruff all passed.
 - Trigger final Windows x64 installer and portable package build after merge. Real NBP gold-set accuracy, disconnected-machine validation and PyMuPDF licensing remain separate release gates.
+
+
+- Correct the NBP Mandate of Account mapping to Account Operation Mode; prevent alternate-contact fields from consuming Next-of-Kin Contact No.
+- Add strict label/value safeguards for Account Number, IBAN, CNIC, relationship, debit-card name and phone fields. Unsafe matches remain blank pending operator verification.
+- Skip unnecessary Urdu OCR on readable English text-layer PDFs and avoid duplicate text/word parsing.
+- Show extra detected fields, including Name on Debit Card and Next-of-Kin details, as read-only review rows when the Data sheet has no destination.
+- Final regression on this head: 55 focused NBP tests, 219 total tests and Ruff all passed. Build the final Windows x64 installer and portable package after merge.
