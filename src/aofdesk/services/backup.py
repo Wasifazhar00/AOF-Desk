@@ -6,7 +6,8 @@ from pathlib import Path
 import shutil
 
 
-def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90) -> list[Path]:
+def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90,
+                  prefix: str | None = None) -> list[Path]:
     """Remove only AOF Desk-created backup files beyond age/count retention."""
     folder = Path(directory)
     if not folder.exists():
@@ -14,7 +15,8 @@ def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90)
     candidates = sorted(
         (item for item in folder.iterdir()
          if item.is_file() and item.suffix.casefold() in {".xlsx", ".xlsm"}
-         and re_backup_name(item.name)),
+         and re_backup_name(item.name)
+         and (prefix is None or item.name.startswith(prefix))),
         key=lambda item: item.stat().st_mtime,
         reverse=True,
     )
@@ -71,7 +73,7 @@ def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Pat
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     destination = folder / f"{src.stem}_{stamp}{src.suffix}"
     shutil.copy2(src, destination)
-    prune_backups(folder)
+    prune_backups(folder, prefix=f"{src.stem}_")
     return destination
 
 
