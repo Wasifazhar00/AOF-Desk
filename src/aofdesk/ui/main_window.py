@@ -739,6 +739,7 @@ class MainWindow(QMainWindow):
             candidate["manual_verified"] = True
             candidate["source"] = "Operator-entered correction"
             candidate["confidence"] = None
+            candidate["low_confidence_words"] = 0
             self.candidate_table.item(row, 3).setText(candidate["source"])
             self.candidate_table.item(row, 4).setText("Manually verified")
             self.candidate_table.item(row, 6).setText("Manual correction · validate before Update")
@@ -1514,11 +1515,11 @@ class MainWindow(QMainWindow):
                 mapping = ("Identity mismatch" if self.identity_reconciliation and self.identity_reconciliation.get("blocked") else
                            "Not found" if item.get("not_found") else
                            "Suspicious value" if item.get("suspicious_value") else
-                           "Low OCR confidence" if confidence_requires_review(item.get("source"), item.get("confidence")) else
+                           "Low OCR confidence" if confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)) else
                            "Ambiguous label" if item.get("ambiguous") else "Review")
                 target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                                   if item.get("target_cell") else "")
-                confidence = ("LOW · VERIFY" if confidence_requires_review(item.get("source"), item.get("confidence")) else
+                confidence = ("LOW · VERIFY" if confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)) else
                               "Not scored" if item.get("confidence") is None else
                               str(round(item["confidence"], 1)) + "%")
                 values = [item["field"], item["value"], str(item["page"]),
@@ -1529,7 +1530,7 @@ class MainWindow(QMainWindow):
                     if col not in (1, 7):
                         table_item.setFlags(table_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                     self.candidate_table.setItem(row, col, table_item)
-                    if col in (1, 4) and confidence_requires_review(item.get("source"), item.get("confidence")):
+                    if col in (1, 4) and confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)):
                         table_item.setBackground(Qt.GlobalColor.yellow)
                 self._install_decision_buttons(row, "Keep")
                 if row % 5 == 0 or row + 1 == len(self.candidates):
@@ -1626,7 +1627,7 @@ class MainWindow(QMainWindow):
                     self, "No PDF value found",
                     f"{candidate['field']} was not found in the PDF. Keep it unchanged or enter a verified English value before Update.")
                 return
-            if decision == "update" and confidence_requires_review(candidate.get("source"), candidate.get("confidence")) and not candidate.get("manual_verified"):
+            if decision == "update" and confidence_requires_review(candidate.get("source"), candidate.get("confidence"), candidate.get("low_confidence_words", 0)) and not candidate.get("manual_verified"):
                 QMessageBox.warning(
                     self, "Low OCR confidence",
                     f"{candidate['field']} has low or missing OCR confidence. Verify the value visually in the PDF and type the corrected value into the Candidate value cell before choosing Update."
@@ -1910,6 +1911,7 @@ def _select_pdf_region(window):
         candidate["page"] = selection["page_index"] + 1
         candidate["source"] = "Manual region OCR"
         candidate["confidence"] = result.get("mean_word_confidence")
+        candidate["low_confidence_words"] = result.get("low_confidence_words", 0)
         candidate["not_found"] = False
         candidate["suspicious_value"] = is_suspicious_value(value)
         # The operator selected this exact region for this exact Data target;
@@ -1985,6 +1987,8 @@ def _load_sheet_corrections(window):
             if target and target in corrections:
                 candidate["value"] = corrections[target]
                 candidate["source"] = "Verified AOF_Extraction correction"
+                candidate["manual_verified"] = True
+                candidate["low_confidence_words"] = 0
                 candidate["not_found"] = False
                 candidate["suspicious_value"] = is_suspicious_value(corrections[target])
                 # The operator entered this value against the exact Data
