@@ -314,14 +314,14 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                         ocr_total += 1
             ocr_done = 0
 
-            def page_ocr_reader(page_index, bbox, hint=""):
+            def page_ocr_reader(page_index, bbox, hint="", _ocr_total=ocr_total, _page_no=page_no):
                 nonlocal ocr_done
                 result = ocr_reader(page_index, bbox, hint)
                 ocr_done += 1
                 if progress_cb:
                     progress_cb(
-                        "Urdu OCR", ocr_done, ocr_total, None,
-                        f"Urdu OCR: label {ocr_done} of {ocr_total} on page {page_no}",
+                        "Urdu OCR", ocr_done, _ocr_total, None,
+                        f"Urdu OCR: label {ocr_done} of {_ocr_total} on page {_page_no}",
                     )
                 return result
 
