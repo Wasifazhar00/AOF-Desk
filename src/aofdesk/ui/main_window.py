@@ -601,13 +601,26 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
         self.nav.setCurrentRow(4)
-        self._workflow_start("Preview forms", "Rendering a preview of the selected output sheets.")
+        self._background_mode = "preview"
+        self._workflow_start("Preview forms", "Rendering the selected workbook sheets in the background.")
+        self.workflow_panel.set_busy(
+            "Preview forms", f"Preparing preview for {len(names)} selected sheet(s)."
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            html = workbook_sheets_html(source, names)
+            cancel_token.raise_if_cancelled()
+            progress("Workbook preview", 1, 1, 0, "Preview markup is ready.")
+            return {"mode": "preview", "html": html, "count": len(names)}
+
         try:
-            self.preview.setHtml(workbook_sheets_html(source, names))
-            self._workflow_complete("Preview ready", f"Previewed {len(names)} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.")
-        except Exception as exc:
-            self._workflow_failed("Preview forms", exc, "Confirm the workbook is saved and at least one output sheet is selected. If Excel has the file locked, close it and refresh the preview.")
-            QMessageBox.critical(self, "Preview error", explain_error(exc, "PDF preview"))
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
 
     def export_selected_pdf(self):
         source = self.active_workbook_path()
@@ -1088,6 +1101,16 @@ class MainWindow(MainWindowPages, QMainWindow):
                 return
             self._finish_reviewed_save(result)
             return
+        if payload.get("mode") == "preview":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.preview.setHtml(payload["html"])
+            self._workflow_complete(
+                "Preview ready",
+                f"Previewed {payload['count']} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.",
+            )
+            self.cancel_operation_button.show()
+            return
         if payload.get("mode") == "legacy":
             self._hide_background_progress()
             self._run_extraction_legacy()
@@ -1104,6 +1127,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) == "preview":
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            self._background_mode = None
+            self._workflow_failed(
+                "Preview forms", RuntimeError(detail),
+                "Confirm the workbook is saved, the selected sheets still exist, and Excel is not locking the file.",
+            )
+            QMessageBox.critical(self, "Preview error", explain_error(RuntimeError(detail), "rendering the workbook preview"))
+            return
         if getattr(self, "_background_mode", None) == "save":
             self._hide_background_progress()
             self.cancel_operation_button.show()
@@ -1124,6 +1157,12 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_cancelled(self):
         self._hide_background_progress()
+        if getattr(self, "_background_mode", None) == "preview":
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.status.setText("Preview cancelled")
+            self.workflow_panel.show_step("Preview cancelled", "No workbook data was changed.")
+            return
         if getattr(self, "_background_mode", None) == "save":
             self._background_mode = None
             self._pending_save = None
