@@ -260,6 +260,34 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 continue
             rows = _table_rows(page)
             rows.extend(_inline_rows_from_page(page, page_dict, rows))
+            ocr_total = 0
+            for candidate_row in rows:
+                candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
+                if len(candidate_cells) == 2:
+                    label_indexes = [0]
+                elif len(candidate_cells) >= 4:
+                    label_indexes = [0, 2]
+                elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
+                    label_indexes = [0]
+                else:
+                    label_indexes = []
+                for label_index in label_indexes:
+                    label_bbox = candidate_cells[label_index][1]
+                    if label_bbox and split_cell_scripts(page, label_bbox).urdu_bbox:
+                        ocr_total += 1
+            ocr_done = 0
+
+            def page_ocr_reader(page_index, bbox, hint=""):
+                nonlocal ocr_done
+                result = ocr_reader(page_index, bbox, hint)
+                ocr_done += 1
+                if progress_cb:
+                    progress_cb(
+                        "Urdu OCR", ocr_done, ocr_total, None,
+                        f"Urdu OCR: label {ocr_done} of {ocr_total} on page {page_no}",
+                    )
+                return result
+
             for row_index, row in enumerate(rows, start=1):
                 if cancel_token and cancel_token.is_cancelled():
                     return results
@@ -272,7 +300,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     continue
                 if row_bbox[1] < 24 or row_bbox[3] > page.rect.height - 24:
                     continue
-                results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=ocr_reader))
+                results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=page_ocr_reader))
                 if progress_cb:
                     progress_cb("pairing", row_index, len(rows), None,
                                 f"Pairing row {row_index} of {len(rows)} on page {page_no}")
