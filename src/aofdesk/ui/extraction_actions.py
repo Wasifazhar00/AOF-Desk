@@ -195,21 +195,26 @@ def complete_sheet_corrections(window, payload):
         )
         return
     changed = 0
-    for row, candidate in enumerate(window.candidates):
-        target = str(candidate.get("target_cell", "")).strip().upper()
-        if target and target in corrections:
-            candidate["value"] = corrections[target]
-            candidate["source"] = "Verified AOF_Extraction correction"
-            candidate["manual_verified"] = True
-            candidate["low_confidence_words"] = 0
-            candidate["not_found"] = False
-            candidate["suspicious_value"] = is_suspicious_value(corrections[target])
-            candidate["ambiguous"] = False
-            candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
-            window.candidate_table.item(row, 1).setText(corrections[target])
-            window.candidate_table.item(row, 3).setText(candidate["source"])
-            window.candidate_table.item(row, 6).setText("Verified sheet correction")
-            changed += 1
+    window.candidate_table.setUpdatesEnabled(False)
+    try:
+        for row, candidate in enumerate(window.candidates):
+            target = str(candidate.get("target_cell", "")).strip().upper()
+            if target and target in corrections:
+                candidate["value"] = corrections[target]
+                candidate["source"] = "Verified AOF_Extraction correction"
+                candidate["manual_verified"] = True
+                candidate["low_confidence_words"] = 0
+                candidate["not_found"] = False
+                candidate["suspicious_value"] = is_suspicious_value(corrections[target])
+                candidate["ambiguous"] = False
+                candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
+                window.candidate_table.item(row, 1).setText(corrections[target])
+                window.candidate_table.item(row, 3).setText(candidate["source"])
+                window.candidate_table.item(row, 6).setText("Verified sheet correction")
+                changed += 1
+    finally:
+        window.candidate_table.setUpdatesEnabled(True)
+        window.candidate_table.viewport().update()
     if changed:
         window._workflow_complete(
             "Corrections loaded",
