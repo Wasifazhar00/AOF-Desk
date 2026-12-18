@@ -362,7 +362,9 @@ def test_manual_pdf_region_preview_renders_without_blocking_dialog(qapp, qtbot, 
     dialog = PDFRegionDialog(str(source), 1)
     qtbot.addWidget(dialog)
     qtbot.waitUntil(
-        lambda: dialog.page_count == 1 and dialog.image_label.pixmap() is not None,
+        lambda: dialog.page_count == 1
+        and dialog.image_label.pixmap() is not None
+        and not dialog.image_label.pixmap().isNull(),
         timeout=10000,
     )
     assert "Page 1 of 1 ready" in dialog.status_label.text()
