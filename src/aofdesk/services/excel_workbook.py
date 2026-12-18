@@ -332,7 +332,11 @@ def write_extraction_candidates_with_excel(path: str | Path,
 
         rows = []
         for item in candidates:
-            if item.get("not_found"):
+            if item.get("review_only"):
+                status = "Review only - no Data destination"
+            elif item.get("validation_error"):
+                status = "Rejected - verify field match"
+            elif item.get("not_found"):
                 status = "Not found"
             elif item.get("ambiguous"):
                 status = "Ambiguous - review"

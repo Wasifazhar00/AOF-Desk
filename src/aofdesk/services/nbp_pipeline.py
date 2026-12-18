@@ -52,10 +52,151 @@ def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
     ]
 
 
+def _review_only_candidates(fields: list[dict], configured: list[dict],
+                            catalog: dict[str, list[str]],
+                            data_schema: list[dict] | None = None) -> list[dict]:
+    """Expose useful PDF fields that have no Data destination, without making them writable."""
+    from aofdesk.services.learning import normalize_label
+    from aofdesk.services.nbp_table_extraction import (
+        _semantic_label_error, _semantic_value_error,
+    )
+
+    review_schema = [
+        item for item in configured
+        if "verify only" in str(item.get("target_cell", "")).casefold()
+    ]
+    # These fields are present in the NBP PDF and Labels sheet, but the
+    # supplied Data master sheet has no destination cells for them.
+    review_schema.extend([
+        {"field": "Name on Debit Card", "pdf_label": "Name on Debit Card",
+         "occurrence": 1, "value_type": "Text"},
+        {"field": "Next of Kin CNIC", "pdf_label": "Next of Kin CNIC",
+         "occurrence": 1, "value_type": "CNIC"},
+        {"field": "Relationship (Next of Kin)", "pdf_label": "Relationship",
+         "occurrence": 2, "value_type": "Text"},
+        {"field": "Next of Kin Contact No", "pdf_label": "Contact No",
+         "occurrence": 1, "value_type": "Phone"},
+        {"field": "Debit Card Preference", "pdf_label": "Debit Card Preference",
+         "occurrence": 1, "value_type": "Text"},
+        {"field": "Cheque Book Required", "pdf_label": "Cheque Book Required",
+         "occurrence": 1, "value_type": "Text"},
+    ])
+
+    output = []
+    seen_fields = set()
+    for item in review_schema:
+        field_name = str(item.get("field", "")).strip()
+        field_key = normalize_label(field_name)
+        if not field_key or field_key in seen_fields:
+            continue
+        seen_fields.add(field_key)
+        labels = [str(item.get("field", "")).strip(),
+                  str(item.get("pdf_label", "")).strip()]
+        for label in tuple(labels):
+            labels.extend(catalog.get(label, []))
+        aliases = {normalize_label(label) for label in labels if normalize_label(label)}
+        matches = [
+            field for field in fields
+            if normalize_label(field.get("english_label", "")) in aliases
+        ]
+        matches.sort(key=lambda found: (
+            int(found.get("page", 0)),
+            tuple(found.get("row_bbox") or ()),
+        ))
+        occurrence = max(1, int(item.get("occurrence") or 1))
+        if occurrence > len(matches):
+            continue
+        found = matches[occurrence - 1]
+
+        def source_key(source_field):
+            return (
+                int(source_field.get("page", 0)),
+                normalize_label(source_field.get("english_label", "")),
+                tuple(source_field.get("row_bbox") or ()),
+            )
+
+        # A verify-only rule must not duplicate a field already assigned to a
+        # writable Data destination. A different occurrence (e.g. page-four
+        # copy of Account Number) remains visible as a separate read-only row.
+        already_mapped = False
+        for data_item in data_schema or []:
+            data_labels = [
+                str(data_item.get("field", "")).strip(),
+                str(data_item.get("pdf_label", "")).strip(),
+            ]
+            for label in tuple(data_labels):
+                data_labels.extend(catalog.get(label, []))
+            data_aliases = {
+                normalize_label(label) for label in data_labels
+                if normalize_label(label)
+            }
+            data_matches = [
+                source_field for source_field in fields
+                if normalize_label(source_field.get("english_label", "")) in data_aliases
+            ]
+            data_matches.sort(key=lambda source_field: (
+                int(source_field.get("page", 0)),
+                tuple(source_field.get("row_bbox") or ()),
+            ))
+            data_occurrence = max(1, int(data_item.get("occurrence") or 1))
+            if (data_occurrence <= len(data_matches)
+                    and source_key(data_matches[data_occurrence - 1]) == source_key(found)):
+                already_mapped = True
+                break
+        if already_mapped:
+            continue
+
+        label_error = _semantic_label_error(item, found)
+        value = str(found.get("value", "") or "")
+        value_error = _semantic_value_error(item, value) if value else ""
+        validation_error = label_error or value_error
+        if validation_error:
+            value = ""
+        pairing = float(found.get("pairing_confidence") or 0)
+        english = float(found.get("english_confidence", 1.0))
+        value_score = float(found.get("value_confidence", 1.0))
+        output.append({
+            "field": field_name,
+            "value": value,
+            "page": found.get("page", "—"),
+            "source": "Review-only PDF field",
+            "source_label": found.get("english_label", ""),
+            "source_urdu_label": found.get("urdu_label", ""),
+            "source_line": f"{found.get('english_label', '')}: {value}",
+            "target_cell": "",
+            "target_sheet": "",
+            "confidence": round(min(pairing, english, value_score) * 100, 1),
+            "confidence_threshold": 90.0,
+            "pairing_confidence": pairing,
+            "english_confidence": english,
+            "value_confidence": value_score,
+            "urdu_confidence": found.get("urdu_confidence"),
+            "urdu_disagreement": bool(found.get("urdu_disagreement", False)),
+            "urdu_alternates": found.get("urdu_alternates") or [],
+            "source_english": found.get("source_english", "text"),
+            "source_urdu": found.get("source_urdu", "none"),
+            "source_value": found.get("source_value", "text"),
+            "source_bbox": found.get("row_bbox"),
+            "source_occurrences": [
+                {"page": match.get("page"), "value": match.get("value", "")}
+                for match in matches
+            ],
+            "needs_review": True,
+            "not_found": False,
+            "not_applicable": False,
+            "ambiguous": False,
+            "review_only": True,
+            "validation_error": validation_error,
+            "value_type": item.get("value_type", "Text"),
+            "suspicious_value": False,
+        })
+    return output
+
+
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None) -> dict:
-    """Read exact English PDF text, OCR only Urdu label crops, and map to Data."""
+    """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
     stage_timings = {}
@@ -67,7 +208,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
             if cancel_token and cancel_token.is_cancelled():
                 return {"cancelled": True}
             text = page.get_text("text", sort=True) or ""
-            word_count = len(page.get_text("words"))
+            # The text layer has already been extracted; avoid asking MuPDF
+            # to parse the same page a second time just to count words.
+            word_count = len(text.split())
             pages.append(ExtractedPage(index + 1, text, False, word_count))
             if progress_cb:
                 progress_cb("text layer", index + 1, total_pages, None,
@@ -128,8 +271,11 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
+    review_only = _review_only_candidates(fields, configured, catalog, schema)
+    candidates.extend(review_only)
     stage_timings["schema_mapping_seconds"] = round(time.perf_counter() - stage_started, 4)
     diagnostics["candidate_count"] = len(candidates)
+    diagnostics["review_only_candidate_count"] = len(review_only)
     diagnostics["paired_field_count"] = len(fields)
     if progress_cb:
         progress_cb("validation", len(candidates), len(candidates), 0,

@@ -425,6 +425,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         elif item.column() == 1:
             candidate["value"] = item.text().strip()
             candidate["manual_verified"] = True
+            candidate["validation_error"] = ""
             candidate["source"] = "Operator-entered correction"
             candidate["confidence"] = None
             candidate["low_confidence_words"] = 0
@@ -455,6 +456,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return
         for row in range(self.candidate_table.rowCount()):
+            if row < len(self.candidates) and self.candidates[row].get("review_only"):
+                self._set_row_decision(row, "Keep")
+                continue
             self._set_row_decision(row, decision)
 
     def refresh_approval(self):
@@ -473,7 +477,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                 selected.append((candidate, value, decision))
         self.approval_table.setRowCount(len(selected))
         for row, (candidate, value, decision) in enumerate(selected):
-            destination = (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
+            destination = (
+                "Review only · no Data destination" if candidate.get("review_only")
+                else (candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
+            )
             for col, text_value in enumerate([candidate["field"], value, destination, decision]):
                 self.approval_table.setItem(row, col, QTableWidgetItem(str(text_value)))
         self.approval_status.setText(
@@ -1789,6 +1796,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             and not item.get("ambiguous")
             and not item.get("not_found")
+            and not item.get("review_only")
             and item.get("confidence") is not None
             # Identity comparison is a safety gate, not an approval to write.
             # Include high-quality native-text identifiers even when their
@@ -1816,11 +1824,13 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.customer_identity_baseline = incoming_identity
             self.identity_reconciliation = None
         self.applicant_review = review_applicant_structure(
-            self.candidates, self.current_form_scope()
+            [item for item in self.candidates if not item.get("review_only")],
+            self.current_form_scope()
         )
         # Put missing/weak and conflicting OCR candidates at the top of the review queue.
         self.candidates.sort(
             key=lambda item: (
+                bool(item.get("review_only")),
                 not bool(item.get("urdu_disagreement")),
                 item.get("confidence") is not None,
                 float(item.get("confidence") or 0),
@@ -1836,9 +1846,11 @@ class MainWindow(MainWindowPages, QMainWindow):
                 mapping = (
                     "Identity mismatch" if self.identity_reconciliation
                     and self.identity_reconciliation.get("blocked") else
+                    "Review only · no Data destination" if item.get("review_only") else
                     "Not applicable" if item.get("not_applicable") else
                     "Not found" if item.get("not_found") else
                     "Ambiguous label" if item.get("ambiguous") else
+                    "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
                     "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
                 )
                 target_display = (
@@ -1877,13 +1889,19 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.candidate_table.setUpdatesEnabled(True)
             self.candidate_table.viewport().update()
         total_words = sum(page.word_count for page in self.pages)
-        found = sum(1 for item in self.candidates if not item.get("not_found"))
+        data_candidates = [item for item in self.candidates if not item.get("review_only")]
+        found = sum(
+            1 for item in data_candidates
+            if not item.get("not_found") and not item.get("ambiguous")
+            and not item.get("validation_error")
+        )
+        review_only_count = sum(1 for item in self.candidates if item.get("review_only"))
         summary = (
             f"{len(self.pages)} pages · {total_words} native text words · "
             f"{len(result['fields'])} paired NBP fields · {found} matched / "
-            f"{len(self.schema)} Data fields searched. "
-            "English labels and values came from the PDF text layer; Urdu OCR was limited "
-            "to detected label crops. Review every value before approval."
+            f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
+            "Readable English PDF text is matched without running OCR. Urdu OCR is reserved "
+            "for optional verification or unreadable/scanned content. Review every value before approval."
         )
         if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
             summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get(
@@ -1897,7 +1915,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status.setText("NBP extraction complete · review values before updating Data")
         self._workflow_complete(
             "NBP extraction ready",
-            f"Prepared {len(self.candidates)} Data review rows from native text and Urdu label crops.",
+            f"Prepared {len(data_candidates)} writable Data rows and {review_only_count} read-only PDF field detections. No read-only field can update Data.",
         )
 
 
@@ -1937,7 +1955,21 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self, "Ambiguous label mapping",
                     f"{candidate['field']} shares a PDF label with another field. Keep it for now, then teach a form-specific label or target mapping before updating.")
                 return
+            if decision == "update" and candidate.get("validation_error") and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Unsafe field match",
+                    f"{candidate['field']}: {candidate['validation_error']} "
+                    "The value was deliberately left blank. Verify the correct PDF region and enter the value manually before updating."
+                )
+                return
             target_cell = candidate.get("target_cell")
+            if candidate.get("review_only"):
+                QMessageBox.warning(
+                    self, "Detected field has no Data destination",
+                    f"{candidate['field']} was found in the PDF, but the selected workbook has no Data-sheet destination for it. "
+                    "It is shown for reference only and cannot be written until you add a Data field and connect the relevant form cells."
+                )
+                return
             if not target_cell:
                 QMessageBox.warning(self, "Missing target",
                                     f"No Data-sheet target cell is defined for {candidate['field']}.")

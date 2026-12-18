@@ -92,6 +92,7 @@ def complete_manual_region_ocr(window, payload):
     candidate["not_found"] = False
     candidate["suspicious_value"] = is_suspicious_value(value)
     candidate["ambiguous"] = False
+    candidate["validation_error"] = ""
     candidate["mapping_resolution"] = "Operator-selected PDF region"
     selection["page_size"] = result.get("page_size", [])
     candidate["region_anchor"] = selection
@@ -207,6 +208,7 @@ def complete_sheet_corrections(window, payload):
                 candidate["not_found"] = False
                 candidate["suspicious_value"] = is_suspicious_value(corrections[target])
                 candidate["ambiguous"] = False
+                candidate["validation_error"] = ""
                 candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
                 window.candidate_table.item(row, 1).setText(corrections[target])
                 window.candidate_table.item(row, 3).setText(candidate["source"])

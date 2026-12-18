@@ -106,3 +106,69 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
         "CHOWK AZAM-LAYYAH ROAD", "1894"
     ]
     assert not any(item["ambiguous"] for item in candidates)
+
+
+def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
+    from aofdesk.services.nbp_pipeline import _review_only_candidates
+
+    fields = [
+        {"english_label": "Account Operation Mode", "value": "Single", "page": 2,
+         "pairing_confidence": 1.0},
+        {"english_label": "Next of Kin Name", "value": "SAMPLE PERSON", "page": 2,
+         "pairing_confidence": 1.0},
+        {"english_label": "Next of Kin CNIC", "value": "", "page": 2,
+         "pairing_confidence": 1.0},
+        {"english_label": "Relationship", "value": "Father", "page": 1,
+         "pairing_confidence": 1.0},
+        {"english_label": "Relationship", "value": "Brother", "page": 2,
+         "pairing_confidence": 1.0},
+        {"english_label": "Contact No", "value": "03000000000", "page": 2,
+         "pairing_confidence": 1.0},
+        {"english_label": "Name on Debit Card", "value": "SAMPLE PERSON", "page": 2,
+         "pairing_confidence": 1.0},
+    ]
+    configured = [
+        {"field": "Account Operation Mode", "pdf_label": "Account Operation Mode",
+         "target_cell": "(verify only)", "occurrence": 1, "value_type": "Text"},
+        {"field": "Next of Kin Name", "pdf_label": "Next of Kin Name",
+         "target_cell": "(verify only)", "occurrence": 1, "value_type": "Text"},
+    ]
+    candidates = _review_only_candidates(fields, configured, {})
+    by_field = {item["field"]: item for item in candidates}
+
+    assert by_field["Account Operation Mode"]["value"] == "Single"
+    assert by_field["Next of Kin Name"]["value"] == "SAMPLE PERSON"
+    assert by_field["Next of Kin CNIC"]["value"] == ""
+    assert by_field["Relationship (Next of Kin)"]["value"] == "Brother"
+    assert by_field["Next of Kin Contact No"]["value"] == "03000000000"
+    assert by_field["Name on Debit Card"]["value"] == "SAMPLE PERSON"
+    assert all(item["review_only"] for item in candidates)
+    assert all(item["target_cell"] == "" for item in candidates)
+
+
+def test_review_only_skips_same_source_already_assigned_to_data_but_keeps_other_occurrence():
+    from aofdesk.services.nbp_pipeline import _review_only_candidates
+
+    fields = [
+        {"english_label": "Account Operation Mode", "value": "Single", "page": 2,
+         "row_bbox": (10, 10, 80, 20), "pairing_confidence": 1.0},
+        {"english_label": "Title of Account", "value": "TITLE", "page": 1,
+         "row_bbox": (10, 30, 80, 40), "pairing_confidence": 1.0},
+        {"english_label": "Title of Account", "value": "TITLE", "page": 4,
+         "row_bbox": (10, 50, 80, 60), "pairing_confidence": 1.0},
+    ]
+    configured = [
+        {"field": "Account Operation Mode", "pdf_label": "Account Operation Mode",
+         "target_cell": "(verify only)", "occurrence": 1, "value_type": "Text"},
+        {"field": "Title of Account (page 4 copy)", "pdf_label": "Title of Account",
+         "target_cell": "(verify only)", "occurrence": 2, "value_type": "Text"},
+    ]
+    data_schema = [
+        {"field": "Mandate of Account", "pdf_label": "Account Operation Mode",
+         "target_cell": "H22", "occurrence": 1},
+        {"field": "Title of Account", "pdf_label": "Title of Account",
+         "target_cell": "E5", "occurrence": 1},
+    ]
+    candidates = _review_only_candidates(fields, configured, {}, data_schema)
+    assert [item["field"] for item in candidates] == ["Title of Account (page 4 copy)"]
+    assert candidates[0]["page"] == 4
