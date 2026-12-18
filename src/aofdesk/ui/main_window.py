@@ -1303,6 +1303,7 @@ class MainWindow(QMainWindow):
             self.form_field_discovery = None
             self.customer_identity_baseline = None
             self.identity_reconciliation = None
+            self.applicant_review = {}
             self.candidate_table.setRowCount(0)
             self.approval_table.setRowCount(0)
             self.pdf_summary.setText("New customer session ready. Choose the new customer's completed PDF.")
@@ -1407,14 +1408,14 @@ class MainWindow(QMainWindow):
         self.run_extraction()
 
     def choose_pdf(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
+        if not path:
+            return
         self.batch_pdf_paths = []
         self.batch_pdf_index = -1
         if hasattr(self, "batch_status"):
             self.batch_status.setText("Batch mode: no PDFs queued.")
             self.batch_continue_button.setEnabled(False)
-        path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
-        if not path:
-            return
         try:
             self.pdf_path = Path(path)
             self.pdf_label.setText(self.pdf_path.name)
