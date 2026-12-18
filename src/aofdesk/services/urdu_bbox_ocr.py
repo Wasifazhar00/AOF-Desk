@@ -120,6 +120,20 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
     }
 
 
+def _run_best_urdu_pass(image: Image.Image) -> dict:
+    """Try line mode first, then block and raw-line fallbacks when recognition is weak."""
+    results = [_run_urdu(image, 7)]
+    if not results[0]["text"] or results[0]["confidence"] < 45:
+        results.append(_run_urdu(image, 6))
+    if not any(item["text"] and item["confidence"] >= 45 for item in results):
+        # PSM 13 can recover short isolated Urdu labels that PSM 6/7 discard.
+        results.append(_run_urdu(image, 13))
+    return max(
+        results,
+        key=lambda item: (bool(item["text"]), float(item["confidence"])),
+    )
+
+
 def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
                   normalized_urdu_hint: str = "") -> dict:
     """Render and OCR one Urdu label crop only (300 DPI); never render a full page."""
@@ -154,11 +168,7 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         pixmap = page.get_pixmap(clip=clip, dpi=300, alpha=False)
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     prepared = _preprocess(image)
-    result = _run_urdu(prepared, 7)
-    if not result["text"] or result["confidence"] < 45:
-        alternate = _run_urdu(prepared, 6)
-        if alternate["confidence"] > result["confidence"]:
-            result = alternate
+    result = _run_best_urdu_pass(prepared)
     result["cache_hit"] = False
     with _LOCK:
         _CACHE[key] = result
