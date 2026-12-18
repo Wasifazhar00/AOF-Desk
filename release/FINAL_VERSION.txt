@@ -29,3 +29,9 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Move native Excel PDF export and approximate PDF/print data preparation to background workers; retain Qt printing on the UI thread.
 - Add Pakistan IBAN mod-97, NBP 10-digit account, name/amount/date, and related DOB/age/CNIC issue/expiry validation with regression tests.
 - Run the final Windows build and test workflow against the resulting branch head. Gold-set accuracy and PyMuPDF licensing remain explicit release gates.
+
+- Add dual Urdu OCR layout passes with disagreement alternates and a manual-verification gate; prioritize conflicting/low-confidence rows.
+- Add NBP IBAN mod-97, 10-digit account number, name/amount/date, and cross-field DOB/age/CNIC date checks.
+- Move approximate print preparation and native/approximate PDF export preparation off the UI thread; keep Qt printing on the UI thread.
+- Cache PDF fingerprints across Urdu label crops and test cache invalidation.
+- Final validation must run against this exact branch head. Gold-set OCR/pairing accuracy, disconnected-machine smoke test, and PyMuPDF distribution licensing remain explicit release gates.
