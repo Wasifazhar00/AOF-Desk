@@ -29,7 +29,7 @@ def _working_directory():
     )) / "AOFDesk" / "Working"
 
 
-def make_workbook_setup_task(source, *, native=True, working_dir=None):
+def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_path=None):
     """Back up, copy and inspect a workbook away from the GUI thread."""
     source_path = Path(source).expanduser().resolve()
     folder = Path(working_dir) if working_dir else _working_directory()
@@ -40,7 +40,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None):
 
         cancel_token.raise_if_cancelled()
         progress("Workbook setup", 0, 0, None, "Creating a safety backup of the selected original…")
-        backup = backup_file(source_path)
+        backup = Path(backup_path) if backup_path else backup_file(source_path)
         cancel_token.raise_if_cancelled()
         if native:
             com = None
