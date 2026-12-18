@@ -28,6 +28,7 @@ from aofdesk.services.ui_tasks import (
     make_workbook_setup_task, make_new_customer_task,
     make_form_discovery_task, make_candidate_write_task,
     make_legacy_extraction_task, make_approximate_pdf_render_task,
+    make_read_corrections_task, make_print_render_task,
 )
 from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
@@ -36,7 +37,7 @@ from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.workflow_panel import WorkflowPanel
 from aofdesk.ui.pages import MainWindowPages
-from aofdesk.ui.extraction_actions import complete_manual_region_ocr
+from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections
 from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
@@ -729,34 +730,36 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._pending_print = None
         self._background_mode = None
         try:
-            document = QTextDocument()
-            document.setHtml(html)
+            # The native Windows print dialog must remain on the GUI thread.
+            # HTML parsing and actual document rendering are done in a worker.
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
                 self._workflow_start(
                     "Print selected sheets",
-                    "Sending the selected sheets to the Windows print system.",
+                    "Rendering the selected sheets and sending them to the Windows print system in the background.",
                 )
-                document.print(printer)
-                self._workflow_complete(
-                    "Print job sent",
-                    "The approximate print job was sent. Check the printed layout against the Excel workbook.",
-                )
-                self.status.setText("Approximate print job sent")
+                self._show_background_progress()
+                self._background_mode = "print_render"
+                self.cancel_operation_button.hide()
+                self.progress_controller.start(make_print_render_task(html, printer))
             else:
                 self.workflow_panel.show_step(
                     "Print cancelled", "The print dialog was closed. No workbook data was changed."
                 )
                 self.status.setText("Print cancelled")
+                self.cancel_operation_button.show()
         except Exception as exc:
+            self._hide_background_progress()
+            self._background_mode = None
             self._workflow_failed(
                 "Print selected sheets", exc,
                 "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.",
             )
             QMessageBox.critical(self, "Print error", explain_error(exc, "printing"))
         finally:
-            self.cancel_operation_button.show()
+            if self._background_mode != "print_render":
+                self.cancel_operation_button.show()
 
     def _placeholder(self, heading, detail):
         page = QWidget()
@@ -1212,6 +1215,19 @@ class MainWindow(MainWindowPages, QMainWindow):
         if payload.get("mode") == "form_discovery":
             self._apply_form_discovery_result(payload)
             return
+        if payload.get("mode") == "load_corrections":
+            complete_sheet_corrections(self, payload)
+            return
+        if payload.get("mode") == "print_render":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self._workflow_complete(
+                "Print job sent",
+                "The selected sheets were rendered and sent to the Windows print system. Check the printed layout against the Excel workbook.",
+            )
+            self.status.setText("Approximate print job sent")
+            return
         if payload.get("mode") == "candidate_write":
             self._background_mode = None
             self._hide_background_progress()
@@ -1476,6 +1492,41 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "AOF Desk never edits the selected original workbook.",
             )
             QMessageBox.critical(self, title + " failed", detail)
+            return
+        if mode == "load_corrections":
+            self._background_mode = None
+            self._workflow_failed(
+                "Load verified corrections", RuntimeError(detail),
+                "Close the working workbook in Excel and confirm the AOF_Extraction sheet uses the current AOF Desk layout.",
+            )
+            QMessageBox.critical(
+                self, "Could not read corrections",
+                explain_error(RuntimeError(detail), "loading verified extraction-sheet corrections"),
+            )
+            return
+        if mode == "print_render":
+            self._background_mode = None
+            self._workflow_failed(
+                "Print selected sheets", RuntimeError(detail),
+                "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.",
+            )
+            QMessageBox.critical(self, "Print error", explain_error(RuntimeError(detail), "printing"))
+            return
+        if mode == "load_corrections":
+            self._background_mode = None
+            self.status.setText("Correction-sheet read cancelled")
+            self.workflow_panel.show_step(
+                "Correction read cancelled",
+                "The current review values remain unchanged.",
+            )
+            return
+        if mode == "print_render":
+            self._background_mode = None
+            self.status.setText("Print rendering cancelled")
+            self.workflow_panel.show_step(
+                "Print cancelled",
+                "The print rendering did not finish. Check the printer queue before retrying.",
+            )
             return
         if mode == "form_discovery":
             self._background_mode = None
