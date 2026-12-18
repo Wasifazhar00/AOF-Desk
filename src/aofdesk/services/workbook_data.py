@@ -68,6 +68,10 @@ def read_label_catalog(path: str | Path) -> dict[str, list[str]]:
                 labels.extend(part.strip() for part in str(synonyms).split("|") if part.strip())
             if urdu_label:
                 labels.append(str(urdu_label).strip())
+            # The NBP PDF's printed label is extracted as "IBAN (IBAN)"
+            # because its English label and Urdu-script hint share one cell.
+            if str(canonical).strip().casefold() == "iban":
+                labels.append("IBAN (IBAN)")
             catalog[str(canonical).strip()] = labels
         return catalog
     finally:

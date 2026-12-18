@@ -124,3 +124,21 @@ def test_known_nbp_mandate_hint_is_corrected_to_account_operation_mode(tmp_path)
     by_target = {item["target_cell"]: item for item in schema}
     assert by_target["E1"]["pdf_label"] == "Account Operation Mode"
     assert by_target["H1"]["pdf_label"] == "Other Contact No"
+
+
+def test_iban_label_catalog_includes_nbp_bilingual_variant(tmp_path):
+    from aofdesk.services.workbook_data import read_label_catalog
+
+    path = tmp_path / "labels.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    labels = wb.create_sheet("Labels")
+    labels.cell(1, 1, "Canonical")
+    labels.cell(1, 2, "Synonyms")
+    labels.cell(2, 1, "IBAN")
+    labels.cell(2, 2, "IBAN Number")
+    wb.save(path)
+    wb.close()
+
+    catalog = read_label_catalog(path)
+    assert "IBAN (IBAN)" in catalog["IBAN"]
