@@ -118,10 +118,11 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 workbook.Close(SaveChanges=saved)
             except Exception:
                 pass
-        try:
-            excel.Quit()
-        except Exception:
-            pass
+        if excel is not None:
+            try:
+                excel.Quit()
+            except Exception:
+                pass
         if temporary.exists():
             try:
                 temporary.unlink()
@@ -180,10 +181,11 @@ def prepare_working_copy_with_excel(source: str | Path,
     )
     temporary = Path(handle.name)
     handle.close()
-    excel = _create_excel_application()
+    excel = None
     workbook = None
     saved = False
     try:
+        excel = _create_excel_application()
         shutil.copy2(source_path, temporary)
         workbook = excel.Workbooks.Open(
             str(temporary), UpdateLinks=0, ReadOnly=False,
