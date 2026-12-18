@@ -1271,7 +1271,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                         "AOF Desk could not identify the required fields in the Excel Data sheet. No customer values were written.",
                         "Open the Data sheet in the working copy. Put each English field label immediately beside its destination value cell in the supported D/E, G/H, or J/K blocks. Save the workbook, then re-run extraction. Do not use PDF_Extractor as a replacement for the Data field list.",
                     )
-                                return
+                    return
                 catalog = read_label_catalog(active_workbook)
                 self.workflow_panel.set_busy("Matching PDF fields", f"Comparing PDF text with {len(schema)} authoritative Data fields.")
                         self.candidates = extract_from_workbook_schema(
