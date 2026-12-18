@@ -4,7 +4,7 @@ import os
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidgetItem, QMessageBox, QStackedWidget,
-    QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame
+    QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
@@ -28,6 +28,8 @@ from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
 from aofdesk.services.practice import create_practice_files
+from aofdesk.services.worker import ProgressController
+from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
@@ -118,6 +120,11 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
 class MainWindow(MainWindowPages, QMainWindow):
     def __init__(self):
         super().__init__()
+        self.progress_controller = ProgressController(self)
+        self.progress_controller.progress_changed.connect(self._on_background_progress)
+        self.progress_controller.operation_finished.connect(self._on_background_finished)
+        self.progress_controller.operation_failed.connect(self._on_background_failed)
+        self.progress_controller.operation_cancelled.connect(self._on_background_cancelled)
         self.setWindowTitle("AOF Desk")
         self.resize(1360, 900)
         # Keep the window usable on smaller laptop displays; page content
@@ -170,6 +177,17 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status = QLabel("Ready · Windows 11")
         self.status.setObjectName("muted")
         header.addWidget(self.status)
+        self.progress_stage = QLabel("")
+        self.progress_stage.setMinimumWidth(125)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setFixedWidth(150)
+        self.progress_eta = QLabel("")
+        self.cancel_operation_button = QPushButton("Cancel")
+        self.cancel_operation_button.clicked.connect(self.progress_controller.cancel)
+        for widget in (self.progress_stage, self.progress_bar, self.progress_eta, self.cancel_operation_button):
+            widget.hide()
+            header.addWidget(widget)
         layout.addLayout(header)
 
         self.workflow_panel = WorkflowPanel()
