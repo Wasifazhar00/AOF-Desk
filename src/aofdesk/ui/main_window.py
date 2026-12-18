@@ -28,7 +28,7 @@ from aofdesk.services.ui_tasks import (
     make_workbook_setup_task, make_new_customer_task,
     make_form_discovery_task, make_candidate_write_task,
     make_legacy_extraction_task, make_approximate_pdf_render_task,
-    make_read_corrections_task, make_print_render_task,
+    make_print_render_task,
 )
 from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
@@ -40,7 +40,6 @@ from aofdesk.ui.pages import MainWindowPages
 from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections
 from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
-from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import Qt, QSettings, QTimer
 
 
