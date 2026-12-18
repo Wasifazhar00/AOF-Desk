@@ -27,5 +27,6 @@ def test_iban_validation():
 
 def test_low_ocr_confidence_requires_review():
     assert confidence_requires_review("Tesseract OCR", 61.5)
+    assert confidence_requires_review("Tesseract OCR", None)
     assert not confidence_requires_review("Native PDF text", None)
     assert not confidence_requires_review("Tesseract OCR", 88)
