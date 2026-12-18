@@ -170,3 +170,18 @@ def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
         parts = split_cell_scripts(page, line["bbox"])
     assert parts.english == "Account Type"
     assert parts.value == "Current"
+
+
+def test_three_column_row_keeps_unpaired_final_label_as_blank():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    fields = pair_table_row(
+        None, 2,
+        [("Designation", None), ("AIRMAN", None), ("No. of years in Employment", (1, 1, 10, 10))],
+        (1, 1, 20, 20),
+    )
+    assert len(fields) == 2
+    assert fields[0]["value"] == "AIRMAN"
+    assert fields[1]["english_label"] == "No. of years in Employment"
+    assert fields[1]["value"] == ""
+    assert fields[1]["page"] == 2
