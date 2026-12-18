@@ -1376,6 +1376,14 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.applicant_review = review_applicant_structure(
             self.candidates, self.current_form_scope()
         )
+        # Put missing/weak and conflicting OCR candidates at the top of the review queue.
+        self.candidates.sort(
+            key=lambda item: (
+                not bool(item.get("urdu_disagreement")),
+                item.get("confidence") is not None,
+                float(item.get("confidence") or 0),
+            )
+        )
         self._loading_candidates = True
         self.candidate_table.setRowCount(len(self.candidates))
         for row, item in enumerate(self.candidates):
