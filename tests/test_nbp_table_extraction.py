@@ -177,7 +177,7 @@ def test_three_column_row_keeps_unpaired_final_label_as_blank():
 
     fields = pair_table_row(
         None, 2,
-        [("Designation", None), ("AIRMAN", None), ("No. of years in Employment", (1, 1, 10, 10))],
+        [("Designation", None), ("AIRMAN", None), ("No. of years in Employment", None)],
         (1, 1, 20, 20),
     )
     assert len(fields) == 2
