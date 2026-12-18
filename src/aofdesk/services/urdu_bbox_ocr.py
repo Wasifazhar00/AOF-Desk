@@ -23,6 +23,7 @@ _CACHE_LIMIT = 512
 _CACHE_HITS = 0
 _CACHE_MISSES = 0
 _CACHE_PERSISTENT_HITS = 0
+_FINGERPRINT_CACHE: dict[tuple[str, int, int], str] = {}
 
 
 def _cache_path() -> Path:
@@ -57,11 +58,22 @@ def _persistent_put(key: str, value: dict):
 
 
 def _pdf_fingerprint(path: Path) -> str:
+    stat = path.stat()
+    cache_key = (str(path.resolve()), stat.st_size, stat.st_mtime_ns)
+    with _LOCK:
+        cached = _FINGERPRINT_CACHE.get(cache_key)
+        if cached:
+            return cached
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
-    return digest.hexdigest()
+    fingerprint = digest.hexdigest()
+    with _LOCK:
+        _FINGERPRINT_CACHE[cache_key] = fingerprint
+        while len(_FINGERPRINT_CACHE) > 32:
+            _FINGERPRINT_CACHE.pop(next(iter(_FINGERPRINT_CACHE)))
+    return fingerprint
 
 
 def _preprocess(image: Image.Image) -> Image.Image:
