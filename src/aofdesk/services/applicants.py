@@ -1,0 +1,55 @@
+"""Applicant-role grouping and safety checks for joint/minor account templates."""
+from __future__ import annotations
+
+import re
+
+
+def applicant_role_for_field(field: str, minor_context: bool = False) -> str:
+    label = re.sub(r"[^a-z0-9]+", " ", str(field or "").casefold()).strip()
+    if any(token in label for token in ("guardian", "legal guardian", "parent", "father name", "mother name")):
+        return "Guardian / Parent"
+    if "minor" in label or "child applicant" in label:
+        return "Minor Applicant"
+    match = re.search(r"(?:joint )?applicant (\d+)", label)
+    if match:
+        number = int(match.group(1))
+        return "Primary Applicant" if number == 1 else f"Joint Applicant {number}"
+    if any(token in label for token in ("second applicant", "co applicant", "joint holder", "joint account holder")):
+        return "Joint Applicant 2"
+    if any(token in label for token in ("primary applicant", "main applicant", "account holder", "customer name", "name as per cnic")):
+        return "Primary Applicant"
+    if minor_context and any(token in label for token in ("father", "mother", "parent")):
+        return "Guardian / Parent"
+    return "Account-level"
+
+
+def review_applicant_structure(candidates: list[dict], form_scope: str = "*") -> dict:
+    """Annotate field ownership and return blocking structural gaps for joint/minor forms."""
+    scope = str(form_scope or "*").casefold()
+    minor_context = "minor" in scope or any(
+        "minor" in str(item.get("field", "")).casefold() for item in candidates
+    )
+    for item in candidates:
+        item["applicant_role"] = applicant_role_for_field(
+            item.get("field", ""), minor_context=minor_context
+        )
+    roles = {item["applicant_role"] for item in candidates}
+    issues = []
+    if "joint" in scope and not any(role.startswith("Joint Applicant") for role in roles):
+        issues.append(
+            "Joint account selected, but the Data schema has no separately identified joint-applicant fields. "
+            "Add distinct applicant-specific Data labels and destinations before saving."
+        )
+    if minor_context and "Guardian / Parent" not in roles:
+        issues.append(
+            "Minor account detected, but no guardian/parent fields were identified in the Data schema. "
+            "Add and map the guardian details before saving."
+        )
+    return {
+        "roles": sorted(roles),
+        "issues": issues,
+        "blocked": bool(issues),
+        "applicant_field_count": sum(
+            1 for item in candidates if item["applicant_role"] != "Account-level"
+        ),
+    }
