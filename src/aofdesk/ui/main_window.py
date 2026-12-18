@@ -726,7 +726,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             backup = backup_file(source_path)
             self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 25)
             self.workflow_panel.set_busy("Preparing workbook", "Excel is creating the protected working copy. Your original is not being edited.")
-                working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
+            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
             try:
                 working_copy = prepare_working_copy_with_excel(source_path, working_dir=working_dir)
                 self.native_excel_mode = True
@@ -750,7 +750,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.native_excel_mode = False
             cleanup_working_copies(working_dir, keep=working_copy)
             self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
-                info = inspect_workbook(working_copy)
+            info = inspect_workbook(working_copy)
             self.workbook_path = source_path
             self.output_workbook_path = working_copy
             self.customer_identity_baseline = None
