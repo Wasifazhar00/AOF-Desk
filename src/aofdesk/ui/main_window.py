@@ -718,25 +718,68 @@ class MainWindow(MainWindowPages, QMainWindow):
             "This direct print option reconstructs the selected sheets and may not preserve "
             "Excel's exact page layout. For the closest match, cancel and use "
             "'Export selected sheets to PDF' with Microsoft Excel's native print engine, "
-            "then print that PDF.\n\nContinue with approximate printing?",
+            "then print that PDF.\\n\\nContinue with approximate printing?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
+        self._pending_print = {"source": source, "names": names}
+        self._background_mode = "print_prepare"
+        self._workflow_start("Prepare print job", "Preparing selected sheets in a background worker.")
+        self.workflow_panel.set_busy(
+            "Prepare print job", "Reading workbook cells before opening the Windows print dialog."
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            html = workbook_sheets_html(source, names)
+            cancel_token.raise_if_cancelled()
+            progress("Print preparation", 1, 1, 0, "Print content is ready.")
+            return {"mode": "print_prepare", "html": html}
+
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._pending_print = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _finish_print_preparation(self, html):
+        pending = self._pending_print
+        self._pending_print = None
+        self._background_mode = None
         try:
             document = QTextDocument()
-            document.setHtml(workbook_sheets_html(source, names))
+            document.setHtml(html)
             printer = QPrinter(QPrinter.PrinterMode.HighResolution)
             dialog = QPrintDialog(printer, self)
             if dialog.exec() == QPrintDialog.DialogCode.Accepted:
-                self._workflow_start("Print selected sheets", "Sending the selected sheets to the Windows print system.")
+                self._workflow_start(
+                    "Print selected sheets",
+                    "Sending the selected sheets to the Windows print system.",
+                )
                 document.print(printer)
-                self._workflow_complete("Print job sent", "The approximate print job was sent. Check the printed layout against the Excel workbook.")
+                self._workflow_complete(
+                    "Print job sent",
+                    "The approximate print job was sent. Check the printed layout against the Excel workbook.",
+                )
                 self.status.setText("Approximate print job sent")
+            else:
+                self.workflow_panel.show_step(
+                    "Print cancelled", "The print dialog was closed. No workbook data was changed."
+                )
+                self.status.setText("Print cancelled")
         except Exception as exc:
-            self._workflow_failed("Print selected sheets", exc, "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.")
+            self._workflow_failed(
+                "Print selected sheets", exc,
+                "Check that a printer is installed and online. For the closest layout match, export with Microsoft Excel's native PDF engine and print that PDF.",
+            )
             QMessageBox.critical(self, "Print error", explain_error(exc, "printing"))
+        finally:
+            self.cancel_operation_button.show()
 
     def _placeholder(self, heading, detail):
         page = QWidget()
@@ -1124,6 +1167,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                 return
             self._finish_reviewed_save(result)
             return
+        if payload.get("mode") == "print_prepare":
+            self._hide_background_progress()
+            self._finish_print_preparation(payload["html"])
+            return
         if payload.get("mode") == "pdf_export":
             self._hide_background_progress()
             if payload.get("native_error"):
@@ -1201,6 +1248,24 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) == "print_prepare":
+            self._hide_background_progress()
+            self._background_mode = None
+            self._pending_print = None
+            self.cancel_operation_button.show()
+            self._workflow_failed(
+                "Prepare print job", RuntimeError(detail),
+                "Confirm the workbook is saved, the selected sheets still exist, and the workbook is not locked.",
+            )
+            QMessageBox.critical(self, "Print preparation error", explain_error(RuntimeError(detail), "preparing the print job"))
+            return
+        if getattr(self, "_background_mode", None) == "print_prepare":
+            self._background_mode = None
+            self._pending_print = None
+            self.cancel_operation_button.show()
+            self.status.setText("Print preparation cancelled · workbook unchanged")
+            self.workflow_panel.show_step("Print preparation cancelled", "No workbook data was changed.")
+            return
         if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
             mode = self._background_mode
             self._hide_background_progress()
