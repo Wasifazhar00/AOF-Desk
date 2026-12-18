@@ -220,3 +220,25 @@ If an error repeats, note the error code, the action you were performing, and wh
 - A completed extraction with no matched fields is shown as **Needs attention**, not success. Follow the suggested checks, correct the Data labels or use manual PDF-area reading, then retry.
 - When an operation fails, read the error code and **What to try next** guidance. Keep the source workbook unchanged and retry only after addressing the stated cause.
 - A completed progress bar means the processing step finished; it does not mean extracted customer values are verified. Always compare candidate values with the PDF and approve each Update or Clear decision yourself.
+
+
+## New customer, joint/minor accounts, and batch processing
+
+### Start a new customer
+1. Return to the Import page and select **New customer · clear previous customer data**.
+2. Confirm the reset. AOF Desk creates a fresh copy from the original selected workbook.
+3. Only the Data destination value cells are cleared. Labels, formulas, form sheets and the original workbook remain unchanged.
+4. Select the next customer's PDF and extract it. Do not reuse a previous customer's review values.
+
+### Joint and minor accounts
+- The Data sheet must contain separate destination cells and clear field labels for each applicant (for example, Applicant 1 CNIC and Joint Applicant 2 CNIC).
+- Joint account mode requires both a primary applicant and at least one separately identified joint applicant.
+- Minor account mode requires the minor applicant's own identity fields and guardian/parent fields.
+- If these fields are missing or ambiguous, AOF Desk blocks saving rather than guessing which applicant a value belongs to. Add or correct the Data labels and destinations in the template first.
+
+### Batch PDFs
+1. Choose **Choose multiple customer PDFs** and select the PDFs to process.
+2. Select the original Excel template if it has not already been selected.
+3. Review and save the first customer's values as a separate workbook.
+4. Confirm **Continue batch** to create a clean working copy for the next PDF. Each customer is reviewed and saved separately; the app does not bulk-approve OCR values.
+5. The suggested output filename includes the PDF filename to help prevent accidental overwrites.
