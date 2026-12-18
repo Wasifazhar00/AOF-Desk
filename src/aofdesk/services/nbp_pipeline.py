@@ -29,7 +29,7 @@ def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
     """Split the printed Branch: code/name header into its two Data destinations."""
     match = re.search(
-        r"(?im)^\\s*Branch\\s*:\\s*(?P<code>\\d{2,8})\\s*[-–—]\\s*(?P<name>[^\\r\\n]+?)\\s*(?=\\s{2,}|$)",
+        r"(?im)^\s*Branch\s*:\s*(?P<code>\d{2,8})\s*[-–—]\s*(?P<name>[^\r\n]+?)\s*(?=\s{2,}|$)",
         page_text or "",
     )
     if not match:
