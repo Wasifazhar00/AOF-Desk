@@ -29,7 +29,7 @@ def _cache_path() -> Path:
 
 
 def _hint_key(hint: str) -> str:
-    return re.sub(r"\\s+", " ", str(hint or "")).strip().casefold()
+    return re.sub(r"\s+", " ", str(hint or "")).strip().casefold()
 
 
 def _persistent_get(key: str):
@@ -83,7 +83,7 @@ def _preprocess(image: Image.Image) -> Image.Image:
         if variance > best_variance:
             best_variance, threshold = variance, level
     binary = gray.point(lambda value: 255 if value > threshold else 0)
-    return binary.resize((binary.width * 2, binary.height * 2), Image.Resampling.LANCZOS)
+    return binary.resize((binary.width * 2, binary.height * 2), Image.Resampling.NEAREST)
 
 
 def _run_urdu(image: Image.Image, psm: int) -> dict:
