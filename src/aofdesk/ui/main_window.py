@@ -3,8 +3,8 @@ import os
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox,
-    QStackedWidget, QListWidget, QSplitter, QLineEdit, QComboBox, QTextBrowser, QAbstractItemView, QSizePolicy, QScrollArea, QFrame
+    QPushButton, QFileDialog, QTableWidgetItem, QMessageBox, QStackedWidget,
+    QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame
 )
 
 from aofdesk.services.pdf_reader import extract_pdf
@@ -34,6 +34,7 @@ from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 from aofdesk.ui.workflow_panel import WorkflowPanel
 from aofdesk.ui.extraction_actions import select_pdf_region, load_sheet_corrections, approve_selected_learning
+from aofdesk.ui.pages import MainWindowPages
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
 from PySide6.QtCore import Qt, QSettings, QTimer
@@ -114,9 +115,6 @@ QHeaderView::section { padding: 11px 9px; }
 QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
 """  # End of application stylesheet
 
-
-
-from aofdesk.ui.pages import MainWindowPages
 
 
 class MainWindow(MainWindowPages, QMainWindow):
