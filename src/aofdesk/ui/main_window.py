@@ -928,7 +928,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         self.batch_continue_button.setEnabled(False)
         if self.workbook_path:
-            if not self.new_customer(confirm=False, preserve_batch=True):
+            if not self.new_customer(confirm=True, preserve_batch=True):
+                self.batch_pdf_paths = []
+                self.batch_pdf_index = -1
+                self.batch_status.setText("Batch not started. The previous customer session was kept.")
                 return
             self.pdf_path = self.batch_pdf_paths[0]
             self.pdf_label.setText(
