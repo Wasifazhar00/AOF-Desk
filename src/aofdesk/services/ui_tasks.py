@@ -139,13 +139,20 @@ def make_form_discovery_task(workbook_path, selected_sheets, schema):
     """Inspect workbook formula dependencies away from the GUI thread."""
     source = str(Path(workbook_path).expanduser().resolve())
     names = list(selected_sheets)
-    fields = [dict(item) for item in schema]
+    fields = [dict(item) for item in (schema or [])]
 
     def task(progress, cancel_token):
         from .form_field_discovery import find_data_fields_used_by_sheets
+        from .workbook_data import read_data_extraction_schema, read_extraction_schema
         cancel_token.raise_if_cancelled()
         progress("Form dependency scan", 0, 0, None,
-                 f"Scanning formulas in {len(names)} selected form sheet(s)…")
+                 f"Loading Data fields and scanning {len(names)} selected form sheet(s)…")
+        if not fields:
+            fields.extend(read_data_extraction_schema(
+                source, read_extraction_schema(source)
+            ))
+        if not fields:
+            raise ValueError("No required fields were detected on the Data master sheet.")
         result = find_data_fields_used_by_sheets(source, names, fields)
         cancel_token.raise_if_cancelled()
         progress("Form dependency scan", 1, 1, 0,
