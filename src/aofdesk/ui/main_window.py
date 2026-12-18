@@ -816,86 +816,196 @@ class MainWindow(MainWindowPages, QMainWindow):
         if path:
             self.load_workbook_path(path)
 
-    def load_workbook_path(self, path):
-        self._workflow_start("Preparing workbook", "Creating a safety backup and an isolated working copy. This may take a moment.")
+    def _start_workbook_setup(self, path, *, native=True, backup_path=None):
+        self._pending_workbook_source = Path(path).expanduser().resolve()
+        self._workflow_start(
+            "Preparing workbook",
+            "Creating a safety backup and an isolated working copy in the background.",
+        )
+        self._show_background_progress()
+        self._background_mode = "workbook_setup"
         try:
-            source_path = Path(path)
-            # Create and use a separate working copy immediately. The selected
-            # source workbook is never opened for writing.
-            backup = backup_file(source_path)
-            self._workflow_progress("Preparing workbook", "Safety backup created. Preparing the protected working copy.", 25)
-            self.workflow_panel.set_busy("Preparing workbook", "Excel is creating the protected working copy. Your original is not being edited.")
-            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
-            try:
-                working_copy = prepare_working_copy_with_excel(source_path, working_dir=working_dir)
-                self.native_excel_mode = True
-            except Exception as native_error:
-                answer = QMessageBox.question(
-                    self, "Microsoft Excel automation unavailable",
-                    str(native_error) + "\n\n"
-                    "AOF Desk can continue in compatibility mode using a Python workbook library. "
-                    "This can preserve common cells, formulas and formatting, but may remove complex "
-                    "Excel shapes, drawings, ActiveX objects or workbook-specific features. "
-                    "For strict form fidelity, install/repair Microsoft Excel and choose Cancel. "
-                    "Continue in compatibility mode?",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
+            self.progress_controller.start(
+                make_workbook_setup_task(
+                    self._pending_workbook_source, native=native,
+                    backup_path=backup_path,
                 )
-                if answer != QMessageBox.StandardButton.Yes:
-                    self.workflow_panel.show_step("Import cancelled", "No working copy was created. Your original workbook remains unchanged.")
-                    return False
-                self.workflow_panel.set_busy("Preparing workbook", "Creating a compatibility working copy. Complex Excel objects may not be preserved.")
-                working_copy = prepare_working_copy(source_path, working_dir=working_dir)
-                self.native_excel_mode = False
-            cleanup_working_copies(working_dir, keep=working_copy)
-            self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
-            info = inspect_workbook(working_copy)
-            self.workbook_path = source_path
-            self.output_workbook_path = working_copy
-            self.customer_identity_baseline = None
-            self.identity_reconciliation = None
-            self.xlsx_label.setText(source_path.name + "  ·  isolated working copy")
-            self.summary.setRowCount(len(info["sheets"]))
-            self.forms_list.clear()
-            self.form_scope_combo.clear()
-            self.form_scope_combo.addItem("Auto-detect", "*")
-            helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup", "AOF_Extraction"}
-            from PySide6.QtWidgets import QListWidgetItem
-            for sheet in info["sheets"]:
-                if sheet["name"] not in helper_sheets:
-                    self.form_scope_combo.addItem(sheet["name"])
-                    item = QListWidgetItem(sheet["name"])
-                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                    item.setCheckState(Qt.CheckState.Checked)
-                    self.forms_list.addItem(item)
-            for row, sheet in enumerate(info["sheets"]):
-                for col, value in enumerate([sheet["name"], sheet["rows"],
-                                             sheet["columns"], sheet["merged_ranges"]]):
-                    self.summary.setItem(row, col, QTableWidgetItem(str(value)))
-            self.update_forms_summary()
-            self.status.setText("Source workbook protected · isolated working copy created")
-            self._workflow_complete("Workbook ready", "Workbook inspected. Your source is protected and the working copy is ready. Next, choose the completed PDF.")
-            QMessageBox.information(self, "Safe working copy ready",
-                f"Original workbook (read-only):\n{source_path}\n\n"
-                f"Working copy used by AOF Desk:\n{working_copy}\n\n"
-                f"Safety backup of original:\n{backup}\n\n"
-                "All app-generated sheets and changes stay in the working copy.")
-            self.refresh_backups()
-            if self.batch_pdf_paths:
-                if not self.new_customer(confirm=False, preserve_batch=True):
-                    return False
-                self.pdf_path = self.batch_pdf_paths[self.batch_pdf_index]
-                self.pdf_label.setText(
-                    f"{self.pdf_path.name} · batch {self.batch_pdf_index + 1} of {len(self.batch_pdf_paths)}"
-                )
-            if self.pdf_path:
-                self.nav.setCurrentRow(1)
-                self.run_extraction()
-            return True
-        except Exception as exc:
-            self._workflow_failed("Workbook setup", exc, "Close the workbook in Excel, check that the file is not read-only or locked, confirm you have write access to its folder, then select it again.")
-            QMessageBox.critical(self, "Workbook error", explain_error(exc, "workbook setup"))
+            )
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
             return False
+        return True
+
+    def load_workbook_path(self, path):
+        source = Path(path).expanduser().resolve()
+        if not source.is_file():
+            QMessageBox.warning(self, "Workbook not found", "Choose an existing Excel workbook.")
+            return False
+        if source.suffix.casefold() not in (".xlsx", ".xlsm"):
+            QMessageBox.warning(self, "Unsupported workbook", "Choose an Excel .xlsx or .xlsm workbook.")
+            return False
+        self._pending_workbook_source = source
+        self._pending_workbook_backup = None
+        return self._start_workbook_setup(source, native=True)
+
+    def _finish_workbook_setup(self, payload):
+        source_path = Path(payload["source"])
+        working_copy = Path(payload["working_copy"])
+        info = payload["info"]
+        self.workbook_path = source_path
+        self.output_workbook_path = working_copy
+        self.native_excel_mode = bool(payload.get("native"))
+        self.customer_identity_baseline = None
+        self.identity_reconciliation = None
+        self.xlsx_label.setText(source_path.name + "  ·  isolated working copy")
+        self.summary.setRowCount(len(info["sheets"]))
+        self.forms_list.clear()
+        self.form_scope_combo.clear()
+        self.form_scope_combo.addItem("Auto-detect", "*")
+        helper_sheets = {"Data", "PDF_Extractor", "Labels", "Urdu_Map", "VBA_Setup", "AOF_Extraction"}
+        from PySide6.QtWidgets import QListWidgetItem
+        for sheet in info["sheets"]:
+            if sheet["name"] not in helper_sheets:
+                self.form_scope_combo.addItem(sheet["name"])
+                item = QListWidgetItem(sheet["name"])
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked)
+                self.forms_list.addItem(item)
+        for row, sheet in enumerate(info["sheets"]):
+            for col, value in enumerate([
+                sheet["name"], sheet["rows"], sheet["columns"], sheet["merged_ranges"]
+            ]):
+                self.summary.setItem(row, col, QTableWidgetItem(str(value)))
+        self.update_forms_summary()
+        self._background_mode = None
+        self._hide_background_progress()
+        self.cancel_operation_button.show()
+        self.status.setText("Source workbook protected · isolated working copy created")
+        self._workflow_complete(
+            "Workbook ready",
+            "Workbook inspected. Your source is protected and the working copy is ready. Choose the completed PDF.",
+        )
+        QMessageBox.information(
+            self, "Safe working copy ready",
+            f"Original workbook (read-only):\n{source_path}\n\n"
+            f"Working copy used by AOF Desk:\n{working_copy}\n\n"
+            f"Safety backup of original:\n{payload['backup']}\n\n"
+            "All app-generated sheets and changes stay in the working copy.",
+        )
+        self.refresh_backups()
+        if self.batch_pdf_paths:
+            self.new_customer(confirm=False, preserve_batch=True)
+        elif self.pdf_path:
+            self.nav.setCurrentRow(1)
+            self.run_extraction()
+
+    def _start_new_customer(self, *, native=True, preserve_batch=False):
+        source = self.workbook_path
+        previous = self.active_workbook_path()
+        self._pending_new_customer_preserve_batch = bool(preserve_batch)
+        self._workflow_start(
+            "Starting new customer",
+            "Creating a clean working copy and clearing only Data value cells in the background.",
+        )
+        self._show_background_progress()
+        self._background_mode = "new_customer"
+        try:
+            self.progress_controller.start(
+                make_new_customer_task(
+                    source, previous, native=native,
+                )
+            )
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+            return False
+        return True
+
+    def new_customer(self, confirm=True, preserve_batch=False):
+        """Start a clean customer session without blocking the application window."""
+        if not self.workbook_path or not self.workbook_path.is_file():
+            QMessageBox.information(self, "Select workbook", "Choose the original Excel template first.")
+            return False
+        if confirm:
+            answer = QMessageBox.question(
+                self, "Start a new customer?",
+                "AOF Desk will create a fresh working copy from the original selected workbook and "
+                "clear only the Data destination cells. Formulas, labels, form sheets and the original "
+                "workbook remain unchanged. Current review values and PDF selection reset. Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+        return self._start_new_customer(
+            native=bool(self.native_excel_mode), preserve_batch=preserve_batch
+        )
+
+    def _finish_new_customer(self, payload):
+        working = Path(payload["working_copy"])
+        cells = payload["cells"]
+        self.output_workbook_path = working
+        self.native_excel_mode = bool(payload.get("native"))
+        self.pdf_path = None
+        self.pages = []
+        self.candidates = []
+        self.schema = payload.get("schema", [])
+        self.form_field_discovery = None
+        self.customer_identity_baseline = None
+        self.identity_reconciliation = None
+        self.applicant_review = {}
+        self.candidate_table.setRowCount(0)
+        self.approval_table.setRowCount(0)
+        self.pdf_summary.setText(
+            "New customer session ready. Choose the new customer's completed PDF."
+        )
+        self.pdf_label.setText("No PDF selected")
+        self.xlsx_label.setText(
+            self.workbook_path.name + " · fresh customer working copy"
+        )
+        preserve_batch = bool(
+            getattr(self, "_pending_new_customer_preserve_batch", False)
+        )
+        if not preserve_batch:
+            self.batch_pdf_paths = []
+            self.batch_pdf_index = -1
+            self.batch_status.setText("Batch mode: no PDFs queued.")
+            self.batch_continue_button.setEnabled(False)
+        self.form_discovery_table.setRowCount(0)
+        self.form_discovery_summary.setText(
+            "Select output forms and scan their Data dependencies when ready."
+        )
+        self._background_mode = None
+        self._hide_background_progress()
+        self.cancel_operation_button.show()
+        self.status.setText(
+            "New customer session · previous customer values cleared from the working copy"
+        )
+        self._workflow_complete(
+            "New customer ready",
+            f"Cleared {len(cells)} Data value cell(s) in a fresh copy. "
+            "The original workbook and form sheets were not changed.",
+        )
+        self.nav.setCurrentRow(0)
+        self.refresh_backups()
+        if preserve_batch and self.batch_pdf_paths:
+            index = max(0, min(self.batch_pdf_index, len(self.batch_pdf_paths) - 1))
+            self.batch_pdf_index = index
+            self.pdf_path = self.batch_pdf_paths[index]
+            self.pdf_label.setText(
+                f"{self.pdf_path.name} · batch {index + 1} of {len(self.batch_pdf_paths)}"
+            )
+            self.batch_status.setText(
+                f"Batch progress: {index + 1} of {len(self.batch_pdf_paths)}. "
+                "Review and save this customer separately."
+            )
+            self.batch_continue_button.setEnabled(False)
+            self.nav.setCurrentRow(1)
+            self.run_extraction()
+
 
     def new_customer(self, confirm=True, preserve_batch=False):
         """Start a clean customer session from the original workbook template."""
