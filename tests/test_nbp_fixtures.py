@@ -40,3 +40,22 @@ def test_committed_pattern_fixtures_are_valid_pdfs():
         with fitz.open(fixture) as document:
             assert len(document) == 1
             assert document[0].get_text("text")
+
+
+def test_pattern_a_and_b_spatial_pairs_keep_empty_values(tmp_path):
+    paths = generate_fixtures(tmp_path)
+    pattern_a = extract_nbp_table_fields(
+        str(paths[0]), ocr_reader=lambda *_: {"text": "", "confidence": 0}
+    )
+    assert any(item["english_label"] == "Account Number"
+               and item["value"] == "1234567890" for item in pattern_a)
+    assert any(item["english_label"] == "Email" and item["value"] == ""
+               for item in pattern_a)
+
+    pattern_b = extract_nbp_table_fields(
+        str(paths[1]), ocr_reader=lambda *_: {"text": "", "confidence": 0}
+    )
+    assert any(item["english_label"] == "Name" and item["value"] == "Ali Khan"
+               for item in pattern_b)
+    assert any(item["english_label"] == "Mobile" and item["value"] == "03001234567"
+               for item in pattern_b)
