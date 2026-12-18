@@ -1461,67 +1461,38 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
-        if getattr(self, "_background_mode", None) in ("workbook_setup", "new_customer"):
-            mode = self._background_mode
-            self._hide_background_progress()
+        mode = getattr(self, "_background_mode", None)
+        self._hide_background_progress()
+        self.cancel_operation_button.show()
+        if mode in ("workbook_setup", "new_customer"):
             self._background_mode = None
-            self.cancel_operation_button.show()
             title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
             self._workflow_failed(
                 title, RuntimeError(detail),
-                "Check that the original workbook is available and not locked by Excel. Your original workbook is never edited by AOF Desk. Retry after closing any Excel window using the file.",
+                "Check that the original workbook is available and not locked by Excel. "
+                "AOF Desk never edits the selected original workbook.",
             )
             QMessageBox.critical(self, title + " failed", detail)
             return
-        if getattr(self, "_background_mode", None) == "form_discovery":
-            self._hide_background_progress()
+        if mode == "form_discovery":
             self._background_mode = None
-            self.cancel_operation_button.show()
             self._workflow_failed(
                 "Find relevant form fields", RuntimeError(detail),
-                "Confirm the selected form sheets still exist and the working workbook is accessible. All Data fields remain available even if dependency scanning fails.",
+                "Confirm the selected form sheets still exist and the working workbook is accessible. "
+                "All Data fields remain available even if dependency scanning fails.",
             )
             QMessageBox.critical(self, "Form field scan error", detail)
             return
-        if getattr(self, "_background_mode", None) == "candidate_write":
-            self._hide_background_progress()
+        if mode == "candidate_write":
             self._background_mode = None
-            self.cancel_operation_button.show()
             self.workflow_panel.attention(
                 "Review worksheet not synced",
                 "The extracted values remain available in the review table, but the optional AOF_Extraction worksheet could not be refreshed.",
                 "Close the workbook in Excel and retry the sync. Data values have not been approved or changed.",
             )
             return
-        if getattr(self, "_background_mode", None) in ("workbook_setup", "new_customer"):
-            mode = self._background_mode
+        if mode == "manual_region_ocr":
             self._background_mode = None
-            self.cancel_operation_button.show()
-            title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
-            self.status.setText(title + " cancelled · previous files preserved")
-            self.workflow_panel.show_step(
-                title + " cancelled",
-                "The operation stopped at a safe boundary. The original workbook and previous working session remain available.",
-            )
-            return
-        if getattr(self, "_background_mode", None) == "form_discovery":
-            self._background_mode = None
-            self.cancel_operation_button.show()
-            self.status.setText("Form dependency scan cancelled")
-            self.workflow_panel.show_step(
-                "Form scan cancelled",
-                "No fields were excluded. The complete Data field list remains available.",
-            )
-            return
-        if getattr(self, "_background_mode", None) == "candidate_write":
-            self._background_mode = None
-            self.cancel_operation_button.show()
-            self.status.setText("Review worksheet sync cancelled · candidate values remain in the review table")
-            return
-        if getattr(self, "_background_mode", None) == "manual_region_ocr":
-            self._hide_background_progress()
-            self._background_mode = None
-            self.cancel_operation_button.show()
             self._workflow_failed(
                 "Manual PDF field reading", RuntimeError(detail),
                 "Select the full value area on a readable page. If OCR still fails, enter the verified English value manually and compare it with the source PDF.",
@@ -1531,33 +1502,26 @@ class MainWindow(MainWindowPages, QMainWindow):
                 explain_error(RuntimeError(detail), "manual PDF region OCR"),
             )
             return
-        if getattr(self, "_background_mode", None) in ("backup", "restore"):
-            mode = self._background_mode
-            self._hide_background_progress()
+        if mode in ("backup", "restore"):
             self._background_mode = None
-            self.cancel_operation_button.show()
             title = "Create backup" if mode == "backup" else "Restore backup"
             self._workflow_failed(
                 title, RuntimeError(detail),
-                "Close the workbook in Excel, confirm the backup and destination are accessible, then retry. The original source workbook is not modified by a backup operation.",
+                "Close the workbook in Excel, confirm the backup and destination are accessible, then retry. The original source workbook is not modified.",
             )
             QMessageBox.critical(self, title + " error", explain_error(RuntimeError(detail), title.casefold()))
             return
-        if getattr(self, "_background_mode", None) == "print_prepare":
-            self._hide_background_progress()
+        if mode == "print_prepare":
             self._background_mode = None
             self._pending_print = None
-            self.cancel_operation_button.show()
             self._workflow_failed(
                 "Prepare print job", RuntimeError(detail),
                 "Confirm the workbook is saved, the selected sheets still exist, and the workbook is not locked.",
             )
             QMessageBox.critical(self, "Print preparation error", explain_error(RuntimeError(detail), "preparing the print job"))
             return
-        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx", "pdf_export_approx_render"):
-            self._hide_background_progress()
+        if mode in ("pdf_export", "pdf_export_approx", "pdf_export_approx_render"):
             self._background_mode = None
-            self.cancel_operation_button.show()
             self._pending_pdf_export = None
             self._workflow_failed(
                 "PDF export", RuntimeError(detail),
@@ -1565,9 +1529,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             QMessageBox.critical(self, "PDF export error", explain_error(RuntimeError(detail), "exporting selected sheets"))
             return
-        if getattr(self, "_background_mode", None) == "preview":
-            self._hide_background_progress()
-            self.cancel_operation_button.show()
+        if mode == "preview":
             self._background_mode = None
             self._workflow_failed(
                 "Preview forms", RuntimeError(detail),
@@ -1575,9 +1537,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             QMessageBox.critical(self, "Preview error", explain_error(RuntimeError(detail), "rendering the workbook preview"))
             return
-        if getattr(self, "_background_mode", None) == "save":
-            self._hide_background_progress()
-            self.cancel_operation_button.show()
+        if mode == "save":
             self._background_mode = None
             self._workflow_failed(
                 "Save workbook", RuntimeError(detail),
@@ -1585,7 +1545,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             QMessageBox.critical(self, "Save error", explain_error(RuntimeError(detail), "saving the reviewed workbook"))
             return
-        self._hide_background_progress()
+        self._background_mode = None
         self._workflow_failed(
             "PDF extraction", RuntimeError(detail),
             "Check the PDF, the Data sheet field layout, and the bundled Urdu OCR assets. "
@@ -1593,60 +1553,88 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         QMessageBox.critical(self, "Extraction error", detail)
 
+
     def _on_background_cancelled(self):
+        mode = getattr(self, "_background_mode", None)
         self._hide_background_progress()
-        if getattr(self, "_background_mode", None) == "manual_region_ocr":
+        self.cancel_operation_button.show()
+        if mode in ("workbook_setup", "new_customer"):
             self._background_mode = None
-            self.cancel_operation_button.show()
+            title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
+            self.status.setText(title + " cancelled · previous files preserved")
+            self.workflow_panel.show_step(
+                title + " cancelled",
+                "The operation stopped at a safe boundary. The original workbook and previous working session remain available.",
+            )
+            return
+        if mode == "form_discovery":
+            self._background_mode = None
+            self.status.setText("Form dependency scan cancelled")
+            self.workflow_panel.show_step(
+                "Form scan cancelled",
+                "No fields were excluded. The complete Data field list remains available.",
+            )
+            return
+        if mode == "candidate_write":
+            self._background_mode = None
+            self.status.setText(
+                "Review worksheet sync cancelled · candidate values remain in the review table"
+            )
+            return
+        if mode == "manual_region_ocr":
+            self._background_mode = None
             self.status.setText("Manual PDF reading cancelled · review value unchanged")
             self.workflow_panel.show_step(
                 "PDF reading cancelled",
                 "The selected field was not changed. Select the region again or enter a verified value manually.",
             )
             return
-        if getattr(self, "_background_mode", None) in ("backup", "restore"):
-            mode = self._background_mode
+        if mode in ("backup", "restore"):
             self._background_mode = None
-            self.cancel_operation_button.show()
             title = "Backup" if mode == "backup" else "Restore"
             self.status.setText(title + " cancelled")
-            self.workflow_panel.show_step(title + " cancelled", "The file operation stopped before its next safe work boundary.")
+            self.workflow_panel.show_step(
+                title + " cancelled",
+                "The file operation stopped before its next safe work boundary.",
+            )
             return
-        if getattr(self, "_background_mode", None) == "print_prepare":
+        if mode == "print_prepare":
             self._background_mode = None
             self._pending_print = None
-            self.cancel_operation_button.show()
             self.status.setText("Print preparation cancelled · workbook unchanged")
-            self.workflow_panel.show_step("Print preparation cancelled", "No workbook data was changed.")
+            self.workflow_panel.show_step(
+                "Print preparation cancelled", "No workbook data was changed."
+            )
             return
-        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx", "pdf_export_approx_render"):
+        if mode in ("pdf_export", "pdf_export_approx", "pdf_export_approx_render"):
             self._background_mode = None
             self._pending_pdf_export = None
-            self.cancel_operation_button.show()
             self.status.setText("PDF export cancelled · workbook unchanged")
-            self.workflow_panel.show_step("PDF export cancelled", "No workbook data was changed.")
+            self.workflow_panel.show_step(
+                "PDF export cancelled", "No PDF was created; the reviewed workbook remains unchanged."
+            )
             return
-        if getattr(self, "_background_mode", None) == "preview":
+        if mode == "preview":
             self._background_mode = None
-            self.cancel_operation_button.show()
             self.status.setText("Preview cancelled")
             self.workflow_panel.show_step("Preview cancelled", "No workbook data was changed.")
             return
-        if getattr(self, "_background_mode", None) == "save":
+        if mode == "save":
             self._background_mode = None
             self._pending_save = None
-            self.cancel_operation_button.show()
             self.status.setText("Save cancelled before writing · source workbook unchanged")
             self.workflow_panel.show_step(
                 "Save cancelled",
                 "The save did not start. Your source workbook and working copy remain unchanged.",
             )
             return
+        self._background_mode = None
         self.status.setText("Extraction cancelled · no customer values were approved")
         self.workflow_panel.show_step(
             "Extraction cancelled",
             "The background operation stopped at its next safe work boundary.",
         )
+
 
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
