@@ -40,6 +40,20 @@ def re_backup_name(name: str) -> bool:
     return bool(re.fullmatch(r".+_\d{8}-\d{6}-\d{6}(?:-\d+)?\.(?:xlsx|xlsm)", name, re.IGNORECASE))
 
 
+def delete_working_copy(path: str | Path, directory: str | Path) -> bool:
+    """Delete one app-owned working copy, never a source or user-named output file."""
+    target = Path(path).expanduser().resolve()
+    folder = Path(directory).expanduser().resolve()
+    if (target.parent != folder or target.suffix.casefold() not in {".xlsx", ".xlsm"}
+            or "_AOF-Desk_Working_" not in target.name or not target.is_file()):
+        return False
+    try:
+        target.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def cleanup_working_copies(directory: str | Path, older_than_days: int = 30,
                            keep: str | Path | None = None) -> list[Path]:
     """Delete only stale AOF Desk working copies from its dedicated private folder."""
