@@ -2,3 +2,9 @@ AOF Desk — NBP final validation build candidate
 Branch: feature/nbp-p0-extraction
 Scope: offline NBP P0 extraction and Windows installer/portable package validation.
 This marker requests a validation build; it does not certify production OCR accuracy or resolve distribution licensing.
+
+NBP P0 final validation request — 18 December 2026
+- Add the NBP offline bilingual extraction pipeline, Urdu-only crop OCR, asset integrity manifest and Windows regression workflow.
+- Run the full Windows validation build on this exact feature branch head.
+- Require tests, Ruff, bilingual OCR smoke test, installer and portable package to succeed before treating the output as a candidate build.
+- This validation does not certify >=95% production pairing accuracy or grant PyMuPDF redistribution rights.
