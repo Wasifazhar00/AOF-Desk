@@ -218,9 +218,10 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     if ocr_reader is None:
         from aofdesk.services.urdu_bbox_ocr import ocr_urdu_bbox
 
-        ocr_reader = lambda page_index, bbox, hint="": ocr_urdu_bbox(
-            pdf_path, page_index, bbox, normalized_urdu_hint=hint
-        )
+        def ocr_reader(page_index, bbox, hint=""):
+            return ocr_urdu_bbox(
+                pdf_path, page_index, bbox, normalized_urdu_hint=hint
+            )
     results = []
     with fitz.open(pdf_path) as document:
         total_pages = len(document)
