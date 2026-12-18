@@ -126,6 +126,8 @@ def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
          "pairing_confidence": 1.0},
         {"english_label": "Name on Debit Card", "value": "SAMPLE PERSON", "page": 2,
          "pairing_confidence": 1.0},
+        {"english_label": "IBAN (IBAN)", "value": "PK00TEST0000000000000000", "page": 2,
+         "pairing_confidence": 1.0},
     ]
     configured = [
         {"field": "Account Operation Mode", "pdf_label": "Account Operation Mode",
@@ -133,7 +135,9 @@ def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
         {"field": "Next of Kin Name", "pdf_label": "Next of Kin Name",
          "target_cell": "(verify only)", "occurrence": 1, "value_type": "Text"},
     ]
-    candidates = _review_only_candidates(fields, configured, {})
+    candidates = _review_only_candidates(
+        fields, configured, {"IBAN": ["IBAN", "IBAN (IBAN)"]}
+    )
     by_field = {item["field"]: item for item in candidates}
 
     assert by_field["Account Operation Mode"]["value"] == "Single"
@@ -142,6 +146,7 @@ def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
     assert by_field["Relationship (Next of Kin)"]["value"] == "Brother"
     assert by_field["Next of Kin Contact No"]["value"] == "03000000000"
     assert by_field["Name on Debit Card"]["value"] == "SAMPLE PERSON"
+    assert by_field["IBAN"]["value"] == "PK00TEST0000000000000000"
     assert all(item["review_only"] for item in candidates)
     assert all(item["target_cell"] == "" for item in candidates)
 
