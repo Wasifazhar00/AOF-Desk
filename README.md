@@ -75,3 +75,8 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 ## Complete operator guide
 
 The full step-by-step manual, including workbook setup, OCR review, manual PDF region selection, learning, output export, backup/recovery, error codes, and known limitations, is available in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+
+
+## Licensing and redistribution
+
+AOF Desk does not yet have a root project license. PyMuPDF is dual-licensed under AGPL-3.0 or commercial terms; see [docs/LICENSING.md](docs/LICENSING.md). Do not redistribute the app externally until the owner selects and satisfies the applicable licensing path.
