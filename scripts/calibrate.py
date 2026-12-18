@@ -10,8 +10,10 @@ def fit_isotonic(samples: list[dict]) -> list[dict]:
     """Fit a monotone confidence→accuracy mapping using PAVA."""
     buckets = []
     for sample in samples:
+        if not isinstance(sample, dict) or not isinstance(sample.get("correct"), bool):
+            raise ValueError("Each calibration sample must contain a numeric confidence and boolean correct value.")
         confidence = float(sample["confidence"])
-        correct = bool(sample["correct"])
+        correct = sample["correct"]
         if not 0 <= confidence <= 100:
             raise ValueError("confidence must be between 0 and 100")
         buckets.append([confidence, confidence, 1, int(correct)])
