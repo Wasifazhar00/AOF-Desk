@@ -1099,6 +1099,83 @@ class MainWindow(MainWindowPages, QMainWindow):
             "The background operation stopped at its next safe work boundary.",
         )
 
+    def _apply_nbp_extraction_result(self, result):
+        self.pages = result["pages"]
+        self.schema = result["schema"]
+        self.candidates = result["candidates"]
+        identity_candidates = [
+            item for item in self.candidates
+            if not confidence_requires_review(
+                item.get("source"), item.get("confidence"),
+                item.get("low_confidence_words", 0),
+            )
+        ]
+        incoming_identity = candidates_to_identity(identity_candidates)
+        if self.customer_identity_baseline:
+            self.identity_reconciliation = compare_identity(
+                self.customer_identity_baseline, incoming_identity
+            )
+        elif any(incoming_identity.get(key) for key in ("account_number", "cif", "cnic")):
+            self.customer_identity_baseline = incoming_identity
+            self.identity_reconciliation = None
+        self.applicant_review = review_applicant_structure(
+            self.candidates, self.current_form_scope()
+        )
+        self._loading_candidates = True
+        self.candidate_table.setRowCount(len(self.candidates))
+        for row, item in enumerate(self.candidates):
+            mapping = (
+                "Identity mismatch" if self.identity_reconciliation
+                and self.identity_reconciliation.get("blocked") else
+                "Not found" if item.get("not_found") else
+                "Ambiguous label" if item.get("ambiguous") else "Review"
+            )
+            target_display = (
+                item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
+                if item.get("target_cell") else ""
+            )
+            source_label = item.get("source_label", "")
+            urdu_label = item.get("source_urdu_label", "")
+            if urdu_label:
+                source_label = f"{source_label} · {urdu_label}"
+            values = [
+                item["field"], item["value"], str(item["page"]), item["source"],
+                "100%" if item.get("confidence") is not None else "Not scored",
+                target_display, mapping, source_label,
+            ]
+            for col, value in enumerate(values):
+                table_item = QTableWidgetItem(str(value))
+                if col not in (1, 7):
+                    table_item.setFlags(
+                        table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
+                    )
+                self.candidate_table.setItem(row, col, table_item)
+            self._install_decision_buttons(row, "Keep")
+        self._loading_candidates = False
+        total_words = sum(page.word_count for page in self.pages)
+        found = sum(1 for item in self.candidates if not item.get("not_found"))
+        summary = (
+            f"{len(self.pages)} pages · {total_words} native text words · "
+            f"{len(result['fields'])} paired NBP fields · {found} matched / "
+            f"{len(self.schema)} Data fields searched. "
+            "English labels and values came from the PDF text layer; Urdu OCR was limited "
+            "to detected label crops. Review every value before approval."
+        )
+        if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+            summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get(
+                "reason", "Customer identity could not be reconciled."
+            )
+        if self.applicant_review.get("issues"):
+            summary += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(
+                self.applicant_review["issues"]
+            )
+        self.pdf_summary.setText(summary)
+        self.status.setText("NBP extraction complete · review values before updating Data")
+        self._workflow_complete(
+            "NBP extraction ready",
+            f"Prepared {len(self.candidates)} Data review rows from native text and Urdu label crops.",
+        )
+
     def _run_extraction_legacy(self):
         if not self.pdf_path:
             QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
