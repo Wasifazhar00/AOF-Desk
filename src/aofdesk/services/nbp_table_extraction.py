@@ -168,7 +168,7 @@ def _inline_rows_from_page(page: fitz.Page, page_dict: dict, existing_rows: list
 
 def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = ""):
     if not ocr_reader or not bbox:
-        return "", 0.0
+        return "", 0.0, False, []
     result = ocr_reader(page_number - 1, bbox, hint)
     if isinstance(result, dict):
         return (
