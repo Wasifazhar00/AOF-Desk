@@ -200,10 +200,10 @@ def test_garbled_urdu_font_run_isolated_even_without_arabic_unicode():
                 ]
             return {"blocks": [{"lines": [{"spans": [
                 {"font": "Helvetica", "chars": chars("Account Number", 10)},
-                {"font": "Arial", "chars": chars("garbled Urdu glyphs", 90)},
+                {"font": "Arial", "chars": chars("έΑϣϧ", 90)},
             ]}]}]}
 
     parts = split_cell_scripts(FontRunPage(), (0, 0, 220, 40))
     assert parts.english == "Account Number"
-    assert parts.urdu == "garbled Urdu glyphs"
+    assert parts.urdu == "έΑϣϧ"
     assert parts.urdu_bbox is not None
