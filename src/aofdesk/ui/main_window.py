@@ -39,6 +39,7 @@ from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.workflow_panel import WorkflowPanel
 from aofdesk.ui.pages import MainWindowPages
+from aofdesk.ui.extraction_actions import complete_manual_region_ocr
 from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
@@ -1135,6 +1136,22 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_progress(event.stage, event.message, event.percent)
 
     def _on_background_finished(self, payload):
+        if payload.get("mode") == "manual_region_ocr":
+            try:
+                complete_manual_region_ocr(self, payload)
+            except Exception as exc:
+                self._hide_background_progress()
+                self._background_mode = None
+                self.cancel_operation_button.show()
+                self._workflow_failed(
+                    "Manual PDF field reading", exc,
+                    "Select the full value area on a readable page. If OCR still fails, enter the verified English value manually and compare it with the source PDF.",
+                )
+                QMessageBox.critical(
+                    self, "PDF selection OCR failed",
+                    explain_error(exc, "manual PDF region OCR"),
+                )
+            return
         if payload.get("mode") == "backup":
             self._hide_background_progress()
             self._background_mode = None
@@ -1261,6 +1278,19 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) == "manual_region_ocr":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self._workflow_failed(
+                "Manual PDF field reading", RuntimeError(detail),
+                "Select the full value area on a readable page. If OCR still fails, enter the verified English value manually and compare it with the source PDF.",
+            )
+            QMessageBox.critical(
+                self, "PDF selection OCR failed",
+                explain_error(RuntimeError(detail), "manual PDF region OCR"),
+            )
+            return
         if getattr(self, "_background_mode", None) in ("backup", "restore"):
             mode = self._background_mode
             self._hide_background_progress()
@@ -1325,6 +1355,15 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_cancelled(self):
         self._hide_background_progress()
+        if getattr(self, "_background_mode", None) == "manual_region_ocr":
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.status.setText("Manual PDF reading cancelled · review value unchanged")
+            self.workflow_panel.show_step(
+                "PDF reading cancelled",
+                "The selected field was not changed. Select the region again or enter a verified value manually.",
+            )
+            return
         if getattr(self, "_background_mode", None) in ("backup", "restore"):
             mode = self._background_mode
             self._background_mode = None
