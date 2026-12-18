@@ -1884,14 +1884,18 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.candidate_table.viewport().update()
         total_words = sum(page.word_count for page in self.pages)
         data_candidates = [item for item in self.candidates if not item.get("review_only")]
-        found = sum(1 for item in data_candidates if not item.get("not_found"))
+        found = sum(
+            1 for item in data_candidates
+            if not item.get("not_found") and not item.get("ambiguous")
+            and not item.get("validation_error")
+        )
         review_only_count = sum(1 for item in self.candidates if item.get("review_only"))
         summary = (
             f"{len(self.pages)} pages · {total_words} native text words · "
             f"{len(result['fields'])} paired NBP fields · {found} matched / "
             f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
-            "English labels and values came from the PDF text layer; Urdu OCR was limited "
-            "to detected label crops. Review every value before approval."
+            "Readable English PDF text is matched without running OCR. Urdu OCR is reserved "
+            "for optional verification or unreadable/scanned content. Review every value before approval."
         )
         if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
             summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get(
@@ -1905,7 +1909,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status.setText("NBP extraction complete · review values before updating Data")
         self._workflow_complete(
             "NBP extraction ready",
-            f"Prepared {len(data_candidates)} writable Data rows and {review_only_count} read-only PDF field detections.",
+            f"Prepared {len(data_candidates)} writable Data rows and {review_only_count} read-only PDF field detections. No read-only field can update Data.",
         )
 
 
