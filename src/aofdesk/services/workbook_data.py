@@ -216,6 +216,17 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 configured = configured_by_target.get(target_key, {})
                 value_type = str(configured.get("value_type") or "Text").strip()
                 pdf_label = str(configured.get("pdf_label") or label_text).strip()
+                # Correct two known workbook hints that point at a semantically
+                # different field in the supplied NBP template. A generic
+                # "Customer Type" is not an account mandate; "Contact No" on
+                # this form belongs to the Next-of-Kin block, not an alternate
+                # customer contact number.
+                normalized_field = " ".join(label_text.casefold().split())
+                normalized_hint = " ".join(pdf_label.casefold().split())
+                if normalized_field == "mandate of account" and normalized_hint == "customer type":
+                    pdf_label = "Account Operation Mode"
+                elif normalized_field in ("contact no (other)", "contact no other") and normalized_hint == "contact no":
+                    pdf_label = "Other Contact No"
                 # The workbook's second address line is explicitly the city /
                 # tehsil field; the PDF prints it under the separate City label.
                 if value_type.casefold() == "addr2":
