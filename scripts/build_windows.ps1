@@ -1,14 +1,20 @@
 $ErrorActionPreference = "Stop"
-python -m pip install --upgrade pip
-if ($LASTEXITCODE -ne 0) { throw "Failed to upgrade pip." }
+python -m pip install "setuptools==80.9.0" "wheel==0.45.1"
+if ($LASTEXITCODE -ne 0) { throw "Failed to install pinned Python build tooling." }
 
-python -m pip install -e ".[dev]"
-if ($LASTEXITCODE -ne 0) { throw "Failed to install AOF Desk build dependencies." }
+python -m pip install -r requirements-win.lock
+if ($LASTEXITCODE -ne 0) { throw "Failed to install the pinned Windows dependency lock." }
+
+python -m pip install --no-deps --no-build-isolation -e .
+if ($LASTEXITCODE -ne 0) { throw "Failed to install AOF Desk from the pinned environment." }
+
+python -m pip check
+if ($LASTEXITCODE -ne 0) { throw "Pinned dependency consistency check failed." }
 
 python -m pytest -vv --durations=20 --timeout=120 --timeout-method=thread
 if ($LASTEXITCODE -ne 0) { throw "Automated tests failed. Windows packaging has been stopped." }
 
-python -m ruff check --select E4,E7,E9,F src tests
+python -m ruff check --select E4,E7,E9,F,B src tests
 if ($LASTEXITCODE -ne 0) { throw "Ruff lint checks failed. Windows packaging has been stopped." }
 
 # Bundle only the OCR runtime and the two language models used by this app.
