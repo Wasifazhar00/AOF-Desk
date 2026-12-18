@@ -146,9 +146,15 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
                                 match.group("urd").strip())
         if not english or english.casefold() in {"account opening form"}:
             return []
+        parts = split_cell_scripts(page, _bbox) if _bbox else CellParts()
+        ocr_conf = 0.0
+        source_urdu = "text" if urdu else "none"
+        if parts.urdu_bbox and ocr_reader:
+            urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox)
+            source_urdu = "ocr" if urdu else "none"
         return [ExtractedField(english, urdu, value, "text",
-                               "ocr" if urdu else "none", "text",
-                               page_number, row_bbox, 0.98).to_dict()]
+                               source_urdu, "text",
+                               page_number, row_bbox, min(0.99, 0.75 + ocr_conf / 400)).to_dict()]
     pairs = [(0, 1)] if len(cells) == 2 else ([(0, 1), (2, 3)] if len(cells) >= 4 else [])
     output = []
     for label_index, value_index in pairs:
@@ -166,11 +172,13 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             continue
         urdu = parts.urdu or "".join(c for c in label_text if is_urdu_char(c)).strip()
         ocr_conf = 0.0
-        if parts.urdu_bbox:
+        source_urdu = "text" if urdu else "none"
+        if parts.urdu_bbox and ocr_reader:
             urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox)
+            source_urdu = "ocr" if urdu else "none"
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), "text",
-            "ocr" if urdu else "none", "text", page_number, row_bbox,
+            source_urdu, "text", page_number, row_bbox,
             min(0.99, 0.75 + ocr_conf / 400)).to_dict())
     return output
 
@@ -196,8 +204,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             page_field_start = len(results)
             # This domain profile excludes the known NBP declaration page and
             # known running header/footer strings; page 4 remains eligible.
-            if page_no == 3 and ("declaration" in page_text.casefold()
-                                 or "declare" in page_text.casefold()):
+            if page_no == 3:
                 if progress_cb:
                     progress_cb("text layer", page_no, total_pages, None,
                                 f"Skipped declaration page {page_no}")
