@@ -102,3 +102,40 @@ def test_pattern_c_emits_inline_value_and_pattern_d_is_skipped():
     assert field[0]["value"] == "Current"
     assert field[0]["urdu_label"] == "اکاؤنٹ کی قسم"
     assert section == []
+
+
+
+def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Title of Account", "pdf_label": "Title of Account",
+         "target_cell": "E4", "occurrence": 1},
+        {"field": "Account Number", "pdf_label": "Account Number",
+         "target_cell": "E5", "occurrence": 1},
+        {"field": "Email", "pdf_label": "Email", "target_cell": "E6"},
+    ]
+    fields = [
+        {"english_label": "Title of Account", "urdu_label": "اکاؤنٹ ٹائٹل",
+         "value": "Ali Khan", "page": 1, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 1, 10, 10)},
+        {"english_label": "Account Number", "urdu_label": "اکاؤنٹ نمبر",
+         "value": "1234567890", "page": 1, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 20, 10, 30)},
+        {"english_label": "Email", "urdu_label": "ای میل",
+         "value": "", "page": 2, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 40, 10, 50)},
+        {"english_label": "Title of Account", "urdu_label": "اکاؤنٹ ٹائٹل",
+         "value": "Ali Khan", "page": 4, "pairing_confidence": 0.95,
+         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (1, 60, 10, 70)},
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [candidate["page"] for candidate in candidates] == [1, 1, 2]
+    assert candidates[2]["value"] == ""
+    assert candidates[2]["not_found"] is False
+    assert [item["page"] for item in candidates[0]["source_occurrences"]] == [1, 4]
+    assert candidates[0]["source_urdu"] == "ocr"
