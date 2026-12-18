@@ -529,15 +529,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not names:
             QMessageBox.information(self, "Select form sheets", "Tick one or more output sheets first.")
             return
-        schema = getattr(self, "schema", None) or read_data_extraction_schema(
-            source, read_extraction_schema(source)
-        )
-        if not schema:
-            QMessageBox.information(
-                self, "No Data fields",
-                "No required fields were detected on the Data master sheet.",
-            )
-            return
+        schema = getattr(self, "schema", None) or []
         self._workflow_start(
             "Find relevant form fields",
             "Scanning selected form sheets in the background. You can keep using the app.",
@@ -697,30 +689,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._hide_background_progress()
             QMessageBox.information(self, "Operation already running", str(exc))
 
-    def _render_approximate_pdf_export(self, html):
-        pending = self._pending_pdf_export
-        document = QTextDocument()
-        document.setHtml(html)
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-        printer.setOutputFileName(str(pending["path"]))
-        document.print(printer)
-        if not pending["path"].is_file() or pending["path"].stat().st_size < 100:
-            raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
-        self._pending_pdf_export = None
-        self._background_mode = None
-        self._workflow_complete(
-            "Approximate PDF exported",
-            "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.",
-        )
-        self.status.setText("Approximate PDF export completed")
-        QMessageBox.warning(
-            self, "Approximate PDF exported",
-            "Saved an approximate PDF for " + str(len(pending["names"])) + " sheet(s):\n"
-            + str(pending["path"])
-            + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
-            "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
-        )
 
     def print_selected_sheets(self):
         source = self.active_workbook_path()
@@ -1009,21 +977,28 @@ class MainWindow(MainWindowPages, QMainWindow):
 
 
     def write_candidates_to_workbook(self, workbook_path):
-        if self.native_excel_mode:
-            try:
-                write_extraction_candidates_with_excel(workbook_path, self.candidates)
-                return
-            except ExcelAutomationUnavailable as native_error:
-                answer = QMessageBox.question(
-                    self, "Excel-native review save unavailable",
-                    str(native_error) + "\n\nContinue with compatibility mode? Complex shapes, VBA and drawings may not survive.",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
+        """Schedule review-sheet mirroring without blocking the GUI thread."""
+        if not workbook_path or not Path(workbook_path).is_file():
+            return False
+        self._workflow_start(
+            "Sync review worksheet",
+            "Saving extracted evidence to the app-owned sheet in the background. Data values are not changed.",
+        )
+        self._show_background_progress()
+        self._background_mode = "candidate_write"
+        try:
+            self.progress_controller.start(
+                make_candidate_write_task(
+                    workbook_path, self.candidates, native=bool(self.native_excel_mode)
                 )
-                if answer != QMessageBox.StandardButton.Yes:
-                    raise
-                self.native_excel_mode = False
-        write_extraction_candidates(workbook_path, self.candidates)
+            )
+            return True
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+            return False
+
 
     def start_practice_mode(self):
         """Load a synthetic workbook/PDF pair; workbook preparation remains asynchronous."""
