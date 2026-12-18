@@ -38,3 +38,61 @@ def test_acroform_reader_returns_empty_for_pdf_without_widgets(tmp_path):
     doc.save(path)
     doc.close()
     assert extract_acroform_fields(str(path)) == []
+
+
+
+class FakeTablePage:
+    def get_text(self, mode, **kwargs):
+        if mode != "rawdict":
+            return ""
+        text = "Account Numberاکاؤنٹ نمبر"
+        chars = []
+        for index, char in enumerate(text):
+            chars.append({"c": char, "bbox": (10 + index, 10, 11 + index, 20)})
+        return {"blocks": [{"lines": [{"spans": [{"chars": chars}]}]}]}
+
+
+def test_pattern_a_keeps_empty_value_and_page_provenance():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+    fields = pair_table_row(
+        FakeTablePage(), 4,
+        [("Account Numberاکاؤنٹ نمبر", (0, 0, 100, 20)), ("", (100, 0, 300, 20))],
+        (0, 0, 300, 20),
+    )
+    assert len(fields) == 1
+    assert fields[0]["english_label"] == "Account Number"
+    assert fields[0]["value"] == ""
+    assert fields[0]["page"] == 4
+    assert fields[0]["source_english"] == "text"
+    assert fields[0]["row_bbox"] == (0, 0, 300, 20)
+
+
+def test_pattern_b_pairs_both_label_value_pairs():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+    fields = pair_table_row(
+        FakeTablePage(), 2,
+        [
+            ("Name نام", (0, 0, 80, 20)), ("Alice", (80, 0, 150, 20)),
+            ("Mobile موبائل نمبر", (150, 0, 230, 20)), ("03001234567", (230, 0, 320, 20)),
+        ],
+        (0, 0, 320, 20),
+    )
+    assert [field["value"] for field in fields] == ["Alice", "03001234567"]
+    assert [field["page"] for field in fields] == [2, 2]
+
+
+def test_pattern_c_emits_inline_value_and_pattern_d_is_skipped():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+    page = FakeTablePage()
+    field = pair_table_row(
+        page, 1, [("Account Type: Current(اکاؤنٹ کی قسم)", (0, 0, 300, 20))],
+        (0, 0, 300, 20),
+    )
+    section = pair_table_row(
+        page, 4, [("SPECIMEN SIGNATURE CARD(دستخط)", (0, 0, 300, 20))],
+        (0, 0, 300, 20),
+    )
+    assert field[0]["english_label"] == "Account Type"
+    assert field[0]["value"] == "Current"
+    assert field[0]["urdu_label"] == "اکاؤنٹ کی قسم"
+    assert section == []
