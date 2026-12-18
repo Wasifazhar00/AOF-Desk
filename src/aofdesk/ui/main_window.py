@@ -866,6 +866,7 @@ class MainWindow(MainWindowPages, QMainWindow):
     def _start_new_customer(self, *, native=True, preserve_batch=False):
         source = self.workbook_path
         previous = self.active_workbook_path()
+        self._pending_new_customer_previous_batch_index = self.batch_pdf_index
         self._pending_new_customer_preserve_batch = bool(preserve_batch)
         self._workflow_start(
             "Starting new customer",
@@ -1202,6 +1203,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                         preserve_batch=bool(getattr(self, "_pending_new_customer_preserve_batch", False)),
                     )
                 else:
+                    self.batch_pdf_index = getattr(
+                        self, "_pending_new_customer_previous_batch_index", self.batch_pdf_index
+                    )
                     self._pending_new_customer_preserve_batch = False
                     self.workflow_panel.show_step(
                         "New customer cancelled",
