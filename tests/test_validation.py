@@ -1,6 +1,9 @@
+from datetime import date
+
 from aofdesk.services.validation import (
     confidence_requires_review,
     validate_candidate_value,
+    validate_related_values,
 )
 
 
@@ -21,8 +24,36 @@ def test_dates_are_validated_and_normalized():
     assert not validate_candidate_value("Date of Birth", "31/02/2000")["valid"]
 
 
-def test_iban_validation():
-    assert validate_candidate_value("IBAN", "PK00 0000 0000 0000 0000 0000")["valid"]
+def test_iban_validation_checks_length_country_and_mod97():
+    assert validate_candidate_value("IBAN", "PK36 SCBL 0000 0011 2345 6702")["valid"]
+    invalid = validate_candidate_value("IBAN", "PK00 0000 0000 0000 0000 0000")
+    assert invalid["valid"] is False
+    assert "mod-97" in invalid["issues"][0]
+
+
+def test_nbp_account_number_must_be_ten_digits():
+    assert validate_candidate_value("Account Number", "1234567890")["valid"]
+    assert not validate_candidate_value("Account Number", "123456789")[ "valid"]
+
+
+def test_name_and_amount_sanity_checks():
+    assert validate_candidate_value("Customer Name", "Wasif Azhar")["valid"]
+    assert not validate_candidate_value("Customer Name", "123456789")["valid"]
+    assert validate_candidate_value("Monthly Income", "Rs. 125,000.50")["normalized"] == "125000.50"
+    assert not validate_candidate_value("Monthly Income", "unknown")["valid"]
+
+
+def test_related_dob_age_and_cnic_dates():
+    issues = validate_related_values(
+        {
+            "date_of_birth": "05/04/1990",
+            "age": "20",
+            "cnic_issue_date": "01/01/1980",
+            "cnic_expiry_date": "01/01/1979",
+        },
+        today=date(2026, 12, 18),
+    )
+    assert len(issues) == 3
 
 
 def test_low_ocr_confidence_requires_review():
