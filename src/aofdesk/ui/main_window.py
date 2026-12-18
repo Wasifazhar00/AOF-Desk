@@ -1434,18 +1434,43 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             return
         if payload.get("mode") == "pdf_export_approx":
-            self._hide_background_progress()
-            try:
-                self._render_approximate_pdf_export(payload["html"])
-            except Exception as exc:
+            pending = self._pending_pdf_export
+            if not pending:
                 self._background_mode = None
-                self._pending_pdf_export = None
+                self._hide_background_progress()
                 self.cancel_operation_button.show()
-                self._workflow_failed(
-                    "Approximate PDF export", exc,
-                    "Check the destination folder and close any PDF using the same filename, then retry.",
+                return
+            self._background_mode = "pdf_export_approx_render"
+            try:
+                self.progress_controller.start(
+                    make_approximate_pdf_render_task(
+                        payload["html"], pending["path"], len(pending["names"])
+                    )
                 )
-                QMessageBox.critical(self, "PDF export error", explain_error(exc, "rendering the approximate PDF"))
+            except RuntimeError as exc:
+                self._background_mode = None
+                self._hide_background_progress()
+                self.cancel_operation_button.show()
+                QMessageBox.information(self, "Operation already running", str(exc))
+            return
+        if payload.get("mode") == "pdf_export_approx_render":
+            self._hide_background_progress()
+            pending = self._pending_pdf_export
+            self._pending_pdf_export = None
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self._workflow_complete(
+                "Approximate PDF exported",
+                "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.",
+            )
+            self.status.setText("Approximate PDF export completed")
+            QMessageBox.warning(
+                self, "Approximate PDF exported",
+                "Saved an approximate PDF for " + str(len(pending["names"])) + " sheet(s):\\n"
+                + str(payload["path"])
+                + "\\n\\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
+                "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
+            )
             return
         if payload.get("mode") == "preview":
             self._hide_background_progress()
@@ -1456,10 +1481,6 @@ class MainWindow(MainWindowPages, QMainWindow):
                 f"Previewed {payload['count']} selected sheet(s). This is a guide; use native Excel PDF export for the closest print fidelity.",
             )
             self.cancel_operation_button.show()
-            return
-        if payload.get("mode") == "legacy":
-            self._hide_background_progress()
-            self._run_extraction_legacy()
             return
         result = payload.get("result", {})
         if result.get("cancelled"):
@@ -1473,6 +1494,63 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) in ("workbook_setup", "new_customer"):
+            mode = self._background_mode
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
+            self._workflow_failed(
+                title, RuntimeError(detail),
+                "Check that the original workbook is available and not locked by Excel. Your original workbook is never edited by AOF Desk. Retry after closing any Excel window using the file.",
+            )
+            QMessageBox.critical(self, title + " failed", detail)
+            return
+        if getattr(self, "_background_mode", None) == "form_discovery":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self._workflow_failed(
+                "Find relevant form fields", RuntimeError(detail),
+                "Confirm the selected form sheets still exist and the working workbook is accessible. All Data fields remain available even if dependency scanning fails.",
+            )
+            QMessageBox.critical(self, "Form field scan error", detail)
+            return
+        if getattr(self, "_background_mode", None) == "candidate_write":
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.workflow_panel.attention(
+                "Review worksheet not synced",
+                "The extracted values remain available in the review table, but the optional AOF_Extraction worksheet could not be refreshed.",
+                "Close the workbook in Excel and retry the sync. Data values have not been approved or changed.",
+            )
+            return
+        if getattr(self, "_background_mode", None) in ("workbook_setup", "new_customer"):
+            mode = self._background_mode
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            title = "Workbook setup" if mode == "workbook_setup" else "New customer reset"
+            self.status.setText(title + " cancelled · previous files preserved")
+            self.workflow_panel.show_step(
+                title + " cancelled",
+                "The operation stopped at a safe boundary. The original workbook and previous working session remain available.",
+            )
+            return
+        if getattr(self, "_background_mode", None) == "form_discovery":
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.status.setText("Form dependency scan cancelled")
+            self.workflow_panel.show_step(
+                "Form scan cancelled",
+                "No fields were excluded. The complete Data field list remains available.",
+            )
+            return
+        if getattr(self, "_background_mode", None) == "candidate_write":
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            self.status.setText("Review worksheet sync cancelled · candidate values remain in the review table")
+            return
         if getattr(self, "_background_mode", None) == "manual_region_ocr":
             self._hide_background_progress()
             self._background_mode = None
@@ -1509,7 +1587,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             QMessageBox.critical(self, "Print preparation error", explain_error(RuntimeError(detail), "preparing the print job"))
             return
-        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
+        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx", "pdf_export_approx_render"):
             self._hide_background_progress()
             self._background_mode = None
             self.cancel_operation_button.show()
@@ -1574,7 +1652,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.status.setText("Print preparation cancelled · workbook unchanged")
             self.workflow_panel.show_step("Print preparation cancelled", "No workbook data was changed.")
             return
-        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
+        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx", "pdf_export_approx_render"):
             self._background_mode = None
             self._pending_pdf_export = None
             self.cancel_operation_button.show()
