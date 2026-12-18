@@ -58,3 +58,21 @@ def test_progress_estimators_are_independent_per_stage(qtbot):
     worker.run()
     assert [event.stage for event in events] == ["OCR", "OCR", "Mapping"]
     assert events[-1].percent == 100
+
+
+
+def test_late_cancel_after_successful_task_does_not_hide_completed_result():
+    token = CancelToken()
+    finished = []
+    cancelled = []
+    worker = Worker(
+        lambda progress, cancel: (cancel.cancel(), "committed")[1],
+        cancel_token=token,
+    )
+    worker.signals.finished.connect(finished.append)
+    worker.signals.cancelled.connect(lambda: cancelled.append(True))
+
+    worker.run()
+
+    assert finished == ["committed"]
+    assert cancelled == []
