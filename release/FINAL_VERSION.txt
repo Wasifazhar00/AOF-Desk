@@ -177,3 +177,10 @@ Final regression corrections — 18 December 2026
 Expanded lint corrections — 18 December 2026
 - All 128 tests passed in the previous Windows run. The remaining failure was the newly enabled Ruff bugbear lint: two OCR confidence-array zip calls and one image-size comparison now declare strict length matching; moved extraction callback imports into the page-builder module that uses them; removed stale imports from main_window.py.
 - Re-run full Windows validation including Ruff E4/E7/E9/F/B, bilingual OCR smoke, installer and portable package on this exact branch head.
+
+
+Page-builder callback import and warning cleanup — 18 December 2026
+- PDFRegionDialog is now imported by extraction_actions.py, where the region-selection function actually uses it; page builders import their callback functions locally, avoiding undefined names after the UI refactor.
+- Closed the remaining test workbooks explicitly and replaced deprecated OpenPyXL Font.copy usage.
+- All 128 tests passed in the prior run; the remaining lint error was an undefined PDFRegionDialog name, now corrected.
+- Re-run the complete Windows validation and package both outputs only if every stage passes.
