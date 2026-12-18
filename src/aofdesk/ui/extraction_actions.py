@@ -5,7 +5,6 @@ from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 
 from aofdesk.services.ocr import ocr_pdf_region_data
 from aofdesk.services.field_extract import is_suspicious_value
-from aofdesk.services.workbook import read_extraction_corrections
 from aofdesk.services.error_guidance import explain_error
 
 
@@ -152,95 +151,79 @@ def complete_manual_region_ocr(window, payload):
     )
 
 def load_sheet_corrections(window):
-    """Import operator-verified AOF_Extraction column J values into review."""
+    """Read operator-verified corrections in a worker; apply them after completion."""
     workbook = window.active_workbook_path()
     if not workbook or not workbook.is_file():
         QMessageBox.information(window, "No working workbook", "Select an Excel workbook first.")
         return
-    window._workflow_start("Load verified corrections", "Reading operator-entered corrections from the AOF_Extraction sheet.")
-    try:
-        corrections = read_extraction_corrections(workbook)
-        if not corrections:
-            window._workflow_failed(
-                "No verified corrections found",
-                "The AOF_Extraction sheet contains no verified correction values in column J.",
-                "Open the AOF_Extraction sheet in the working copy, enter a verified English value in column J beside the exact Data destination, save and close Excel, then retry.",
-            )
-            QMessageBox.information(window, "No corrections found",
-                "Enter verified values in column J (Verified Correction) of the AOF_Extraction sheet, save the workbook, then click this button.")
-            return
-        changed = 0
-        for row, candidate in enumerate(window.candidates):
-            target = str(candidate.get("target_cell", "")).strip().upper()
-            if target and target in corrections:
-                candidate["value"] = corrections[target]
-                candidate["source"] = "Verified AOF_Extraction correction"
-                candidate["manual_verified"] = True
-                candidate["low_confidence_words"] = 0
-                candidate["not_found"] = False
-                candidate["suspicious_value"] = is_suspicious_value(corrections[target])
-                # The operator entered this value against the exact Data
-                # destination in the correction sheet, resolving label ambiguity.
-                candidate["ambiguous"] = False
-                candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
-                window.candidate_table.item(row, 1).setText(corrections[target])
-                window.candidate_table.item(row, 3).setText(candidate["source"])
-                window.candidate_table.item(row, 6).setText("Verified sheet correction")
-                changed += 1
-        if changed:
-            window._workflow_complete(
-                "Corrections loaded",
-                f"Loaded {changed} verified correction(s). Review every value and choose Update before saving to Data.",
-            )
-        else:
-            window._workflow_failed(
-                "No matching corrections",
-                "No correction destination matched a field in the current extraction review.",
-                "Check that the correction sheet uses the exact Data destination cell and that extraction has been run for the current workbook.",
-            )
-        QMessageBox.information(window, "Corrections loaded",
-            f"Loaded {changed} verified correction(s). Review each value and choose Update before saving to Data.")
-        window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
-    except Exception as exc:
-        window._workflow_failed(
-            "Load verified corrections", exc,
-            "Close the working workbook in Excel and confirm the AOF_Extraction sheet uses the current AOF Desk layout.",
+    if not window.candidates:
+        QMessageBox.information(
+            window, "No extraction review",
+            "Run PDF extraction before loading verified corrections.",
         )
-        QMessageBox.critical(window, "Could not read corrections",
-            explain_error(exc, "loading verified extraction-sheet corrections"))
-
-
-def approve_selected_learning(window):
-    """Persist one edited label mapping only after explicit operator approval."""
-    row = window.candidate_table.currentRow()
-    if row < 0 or row >= len(window.candidates):
-        QMessageBox.information(window, "Select a field", "Select the field row whose label mapping you want to teach.")
         return
-    candidate = window.candidates[row]
-    alias = str(candidate.get("source_label", "")).strip()
-    field = str(candidate.get("field", "")).strip()
-    scope = window.current_form_scope().strip()
-    if not alias or not field:
-        QMessageBox.warning(window, "Mapping incomplete", "Both the PDF label and Data field are required.")
-        return
-    if scope in ("", "*"):
-        QMessageBox.information(window, "Choose a form profile", "Select a specific PDF label profile before saving a reusable mapping.")
-        return
-    answer = QMessageBox.question(window, "Approve reusable label mapping?",
-        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nTemporary sample for confirmation: {candidate.get('value', '')}\n\nOnly the mapping is saved, never the sample value or extracted customer data.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-    if answer != QMessageBox.StandardButton.Yes:
-        return
-    window._workflow_start("Approve label learning", "Saving the operator-approved label-to-Data-field mapping locally.")
+    from aofdesk.services.ui_tasks import make_read_corrections_task
+    window._workflow_start(
+        "Load verified corrections",
+        "Reading operator-entered corrections from AOF_Extraction in the background.",
+    )
+    window._show_background_progress()
+    window._background_mode = "load_corrections"
     try:
-        window.learning.teach(alias, field, form=scope,
-            target_sheet=candidate.get("target_sheet") or "Data",
-            target_cell=candidate.get("target_cell") or "",
-            note="Operator-approved label mapping")
-        window.refresh_rules_list()
-        window.status.setText("Label mapping approved and saved locally for " + scope)
-        window._workflow_complete("Learning saved", "The approved mapping is stored locally and can be reused offline for this form profile.")
-        QMessageBox.information(window, "Learning saved", "This approved label mapping will be reused for matching forms.")
-    except Exception as exc:
-        window._workflow_failed("Approve label learning", exc, "Confirm the PDF label, exact Data field and form profile. Keep the mapping target-specific when identical labels mean different fields.")
-        QMessageBox.critical(window, "Could not save learning rule", explain_error(exc, "saving a learning rule"))
+        window.progress_controller.start(make_read_corrections_task(workbook))
+    except RuntimeError as exc:
+        window._hide_background_progress()
+        window._background_mode = None
+        QMessageBox.information(window, "Operation already running", str(exc))
+
+
+def complete_sheet_corrections(window, payload):
+    """Apply verified correction values to the in-memory review table only."""
+    window._hide_background_progress()
+    window._background_mode = None
+    window.cancel_operation_button.show()
+    corrections = payload.get("corrections", {})
+    if not corrections:
+        window._workflow_failed(
+            "No verified corrections found",
+            "The AOF_Extraction sheet contains no verified correction values in column J.",
+            "Open the AOF_Extraction sheet in the working copy, enter a verified English value in column J beside the exact Data destination, save and close Excel, then retry.",
+        )
+        QMessageBox.information(
+            window, "No corrections found",
+            "Enter verified values in column J (Verified Correction) of the AOF_Extraction sheet, save the workbook, then click this button.",
+        )
+        return
+    changed = 0
+    for row, candidate in enumerate(window.candidates):
+        target = str(candidate.get("target_cell", "")).strip().upper()
+        if target and target in corrections:
+            candidate["value"] = corrections[target]
+            candidate["source"] = "Verified AOF_Extraction correction"
+            candidate["manual_verified"] = True
+            candidate["low_confidence_words"] = 0
+            candidate["not_found"] = False
+            candidate["suspicious_value"] = is_suspicious_value(corrections[target])
+            candidate["ambiguous"] = False
+            candidate["mapping_resolution"] = "Operator-verified AOF_Extraction correction"
+            window.candidate_table.item(row, 1).setText(corrections[target])
+            window.candidate_table.item(row, 3).setText(candidate["source"])
+            window.candidate_table.item(row, 6).setText("Verified sheet correction")
+            changed += 1
+    if changed:
+        window._workflow_complete(
+            "Corrections loaded",
+            f"Loaded {changed} verified correction(s). Review every value and choose Update before saving to Data.",
+        )
+    else:
+        window._workflow_failed(
+            "No matching corrections",
+            "No correction destination matched a field in the current extraction review.",
+            "Check that the correction sheet uses the exact Data destination cell and that extraction has been run for the current workbook.",
+        )
+    QMessageBox.information(
+        window, "Corrections loaded",
+        f"Loaded {changed} verified correction(s). Review each value and choose Update before saving to Data.",
+    )
+    window.status.setText(str(changed) + " verified sheet correction(s) loaded for review")
+
