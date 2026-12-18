@@ -242,3 +242,6 @@ If an error repeats, note the error code, the action you were performing, and wh
 3. Review and save the first customer's values as a separate workbook.
 4. Confirm **Continue batch** to create a clean working copy for the next PDF. Each customer is reviewed and saved separately; the app does not bulk-approve OCR values.
 5. The suggested output filename includes the PDF filename to help prevent accidental overwrites.
+
+
+After a successful reviewed-workbook save, AOF Desk removes the transient working copy because the approved output has been saved separately. The original template is backed up in the AOF-Desk Backups folder. If you start a new customer before saving, the confirmation explicitly warns that the current review session will be discarded.
