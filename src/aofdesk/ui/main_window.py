@@ -8,23 +8,15 @@ from PySide6.QtWidgets import (
     QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
 )
 
-from aofdesk.services.pdf_reader import extract_pdf
-from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, validate_bundled_ocr_assets
-from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
-from aofdesk.services.workbook import (inspect_workbook, prepare_working_copy, write_extraction_candidates, clear_customer_values_compat)
-from aofdesk.services.learning import LabelLearningStore, normalize_label
-from aofdesk.services.backup import backup_file, list_backups, cleanup_working_copies, delete_working_copy
+from aofdesk.services.ocr import validate_bundled_ocr_assets
+from aofdesk.services.field_extract import (
+    normalize_candidate_value, is_suspicious_value, contains_urdu,
+)
+from aofdesk.services.learning import LabelLearningStore
+from aofdesk.services.backup import list_backups, delete_working_copy
 from aofdesk.services.error_guidance import explain_error
-from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
-                                             read_urdu_character_map, normalize_urdu_text,
-                                             read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
-from aofdesk.services.form_field_discovery import find_data_fields_used_by_sheets
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
-from aofdesk.services.excel_workbook import (ExcelAutomationUnavailable,
-                                                prepare_working_copy_with_excel,
-                                                write_extraction_candidates_with_excel,
-                                                clear_customer_values_with_excel)
 from aofdesk.services.reconcile import compare_identity, candidates_to_identity
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
@@ -1706,6 +1698,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
         )
         self._loading_candidates = True
+        self.candidate_table.setUpdatesEnabled(False)
+        self.candidate_table.setSortingEnabled(False)
+        self.candidate_table.verticalHeader().setDefaultSectionSize(32)
         self.candidate_table.setRowCount(len(self.candidates))
         for row, item in enumerate(self.candidates):
             mapping = (
@@ -1748,6 +1743,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.candidate_table.setItem(row, col, table_item)
             self._install_decision_buttons(row, "Keep")
         self._loading_candidates = False
+        self.candidate_table.setUpdatesEnabled(True)
+        self.candidate_table.viewport().update()
         total_words = sum(page.word_count for page in self.pages)
         found = sum(1 for item in self.candidates if not item.get("not_found"))
         summary = (
