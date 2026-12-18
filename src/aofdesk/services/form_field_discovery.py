@@ -20,7 +20,8 @@ def find_data_fields_used_by_sheets(workbook_path: str | Path, selected_sheets: 
     """Return fields referenced by formulas. No direct links means use the full schema."""
     if not selected_sheets:
         raise ValueError("Select at least one form sheet before finding its fields.")
-    wb = load_workbook(workbook_path, read_only=False, data_only=False, keep_vba=True)
+    keep_vba = Path(workbook_path).suffix.casefold() in {".xlsm", ".xltm"}
+    wb = load_workbook(workbook_path, read_only=False, data_only=False, keep_vba=keep_vba)
     try:
         missing = [name for name in selected_sheets if name not in wb.sheetnames]
         if missing:
