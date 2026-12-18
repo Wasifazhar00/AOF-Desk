@@ -1120,9 +1120,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
                        self.cancel_operation_button):
             widget.show()
-        self.progress_bar.setValue(0)
+        self.progress_bar.setRange(0, 0)
         self.progress_stage.setText("Starting")
-        self.progress_eta.setText("")
+        self.progress_eta.setText("Estimating…")
 
     def _hide_background_progress(self):
         for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
@@ -1131,6 +1131,13 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_progress(self, event):
         self.progress_stage.setText(event.stage)
+        if event.percent is None:
+            self.progress_bar.setRange(0, 0)
+            self.progress_eta.setText("Working…")
+            # Keep the workflow panel indeterminate instead of displaying a false 0%.
+            self.workflow_panel.set_busy(event.stage, event.message or "Working…")
+            return
+        self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(event.percent)
         self.progress_eta.setText(
             f"~{round(event.eta_seconds)}s remaining"
