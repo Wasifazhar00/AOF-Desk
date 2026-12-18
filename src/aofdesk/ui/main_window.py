@@ -30,6 +30,7 @@ from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import validate_candidate_value, confidence_requires_review
 from aofdesk.services.practice import create_practice_files
 from aofdesk.services.worker import ProgressController
+from aofdesk.services.reviewed_save import make_reviewed_save_task
 from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
@@ -1638,33 +1639,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         self._show_background_progress()
         self.cancel_operation_button.hide()  # An in-flight Excel COM save is not safely interruptible.
-        def task(progress, cancel_token):
-            cancel_token.raise_if_cancelled()
-            if native:
-                try:
-                    import pythoncom
-                except ImportError:
-                    return {"mode": "save", "native_error": "pywin32 COM support is unavailable on this computer."}
-                pythoncom.CoInitialize()
-                try:
-                    try:
-                        backup = save_cell_updates_with_excel(
-                            pending["source"], pending["output"], pending["updates"],
-                            backup_dir=pending["backup_dir"],
-                            backup_reference=pending["backup_reference"],
-                        )
-                    except ExcelAutomationUnavailable as exc:
-                        return {"mode": "save", "native_error": str(exc)}
-                finally:
-                    pythoncom.CoUninitialize()
-            else:
-                backup = save_cell_updates(
-                    pending["source"], pending["output"], pending["updates"],
-                    backup_dir=pending["backup_dir"],
-                    backup_reference=pending["backup_reference"],
-                )
-            progress("Workbook save", 1, 1, 0, "Verified output file has been written.")
-            return {"mode": "save", "backup": str(backup), "native": native}
+        task = make_reviewed_save_task(pending, native=native)
         try:
             self.progress_controller.start(task)
         except RuntimeError as exc:
