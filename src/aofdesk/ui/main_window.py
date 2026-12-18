@@ -1086,7 +1086,13 @@ class MainWindow(MainWindowPages, QMainWindow):
             # Compare subsequent PDFs with the first identified customer in this
             # session. Existing Data values are intentionally not a baseline:
             # they may be stale values from a previous customer.
-            incoming_identity = candidates_to_identity(self.candidates)
+            identity_candidates = [
+                item for item in self.candidates
+                if not confidence_requires_review(
+                    item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)
+                )
+            ]
+            incoming_identity = candidates_to_identity(identity_candidates)
             identity_keys = ("account_number", "cif", "cnic")
             if self.customer_identity_baseline:
                 self.identity_reconciliation = compare_identity(
