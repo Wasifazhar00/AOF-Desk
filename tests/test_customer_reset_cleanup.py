@@ -45,9 +45,9 @@ def test_customer_reset_refuses_formula_destinations(tmp_path):
 def test_backup_retention_keeps_latest_ten(tmp_path):
     folder = tmp_path / "AOF-Desk Backups"
     folder.mkdir()
-    for index in range(12):
-        source = tmp_path / f"source{index}.xlsx"
-        source.write_bytes(str(index).encode())
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"same workbook")
+    for _ in range(12):
         backup_file(source, folder)
     assert len(list(folder.glob("*.xlsx"))) == 10
 
