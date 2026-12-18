@@ -9,6 +9,7 @@ from aofdesk.services.ui_tasks import (
     make_candidate_write_task,
     make_legacy_extraction_task,
     make_read_corrections_task,
+    make_startup_asset_check_task,
 )
 
 
@@ -229,3 +230,24 @@ def test_new_customer_cancellation_keeps_previous_session_and_removes_new_copy(t
 
     assert previous.read_bytes() == b"previous session"
     assert list(working_dir.glob("*_AOF-Desk_Working_*.xlsx")) == [previous]
+
+
+
+def test_startup_asset_integrity_and_ocr_checks_run_in_background_task(monkeypatch):
+    import aofdesk.services.asset_integrity as integrity
+    import aofdesk.services.ocr as ocr
+
+    monkeypatch.setattr(integrity, "verify_asset_manifest", lambda: ["manifest mismatch"])
+    monkeypatch.setattr(ocr, "validate_bundled_ocr_assets", lambda: ["Urdu model missing"])
+    progress = []
+
+    result = make_startup_asset_check_task(frozen=True)(
+        lambda *args: progress.append(args), _Token()
+    )
+
+    assert result == {
+        "mode": "startup_assets",
+        "asset_errors": ["manifest mismatch"],
+        "ocr_warnings": ["Urdu model missing"],
+    }
+    assert len(progress) == 3
