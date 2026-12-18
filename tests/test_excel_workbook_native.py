@@ -1,6 +1,8 @@
 import sys
 import types
 
+import pytest
+
 from aofdesk.services.excel_workbook import (
     prepare_working_copy_with_excel,
     write_extraction_candidates_with_excel,
@@ -165,6 +167,25 @@ def test_native_excel_com_open_failure_is_classified_for_compatibility_fallback(
 
     install_fake_excel(monkeypatch, BrokenExcel())
 
-    import pytest
     with pytest.raises(ExcelAutomationUnavailable, match="compatibility mode"):
         prepare_working_copy_with_excel(source, tmp_path / "working")
+
+
+def test_excel_com_startup_failure_removes_temporary_copy(tmp_path, monkeypatch):
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"source")
+    client = types.ModuleType("win32com.client")
+
+    def fail_dispatch(_):
+        raise RuntimeError("Excel COM unavailable")
+
+    client.DispatchEx = fail_dispatch
+    package = types.ModuleType("win32com")
+    package.client = client
+    monkeypatch.setitem(sys.modules, "win32com", package)
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+
+    import pytest
+    with pytest.raises(ExcelAutomationUnavailable):
+        prepare_working_copy_with_excel(source, tmp_path / "working")
+    assert list((tmp_path / "working").glob("*")) == []
