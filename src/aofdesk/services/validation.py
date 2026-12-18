@@ -51,7 +51,8 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         return {"valid": False, "issues": ["Value is empty."], "normalized": ""}
 
     if (("cnic" in label and not any(token in label for token in ("issue", "expiry", "name")))
-            or "identity number" in label or "national identity" in label or kind == "cnic"):
+            or "identity number" in label or "identity no" in label
+            or "national identity" in label or kind == "cnic"):
         digits = _digits(text)
         if len(digits) != 13:
             issues.append("CNIC must contain exactly 13 digits.")
@@ -100,7 +101,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         else:
             normalized = compact
     elif any(token in label for token in (
-        "name", "father", "mother", "husband", "spouse", "guardian",
+        "name", "title of account", "account title", "father", "mother", "husband", "spouse", "guardian",
         "nominee", "employer", "beneficiary", "next of kin"
     )) or kind == "name":
         alphanumeric = [char for char in text if char.isalnum()]
