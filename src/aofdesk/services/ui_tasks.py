@@ -55,10 +55,15 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
                     com.CoUninitialize()
         else:
             working = prepare_working_copy(source_path, working_dir=folder)
-        cancel_token.raise_if_cancelled()
-        progress("Workbook inspection", 0, 0, None, "Reading workbook sheets and form structure…")
-        info = inspect_workbook(working)
-        cancel_token.raise_if_cancelled()
+        try:
+            cancel_token.raise_if_cancelled()
+            progress("Workbook inspection", 0, 0, None, "Reading workbook sheets and form structure…")
+            info = inspect_workbook(working)
+            cancel_token.raise_if_cancelled()
+        except Exception:
+            from .backup import delete_working_copy
+            delete_working_copy(working, folder)
+            raise
         cleanup_working_copies(folder, keep=working)
         progress("Workbook setup", 1, 1, 0, "Protected working copy is ready.")
         return {"mode": "workbook_setup", "source": str(source_path),
@@ -122,7 +127,11 @@ def make_new_customer_task(source, previous_copy=None, *, native=True, working_d
             except Exception:
                 delete_working_copy(working, folder)
                 raise
-        cancel_token.raise_if_cancelled()
+        try:
+            cancel_token.raise_if_cancelled()
+        except Exception:
+            delete_working_copy(working, folder)
+            raise
         cleanup_working_copies(folder, keep=working)
         if previous and previous != working.resolve():
             delete_working_copy(previous, folder)
