@@ -46,7 +46,17 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
             try:
                 com = _com_initialize()
                 from .excel_workbook import prepare_working_copy_with_excel
-                working = prepare_working_copy_with_excel(source_path, working_dir=folder)
+
+                def report_excel_progress(stage, percent, message):
+                    # Reserve the first/last portions for backup and inspection;
+                    # the Excel preparation itself reports real stage progress.
+                    mapped = 8 + round(percent * 0.78)
+                    progress(stage, mapped, 100, None, message)
+
+                working = prepare_working_copy_with_excel(
+                    source_path, working_dir=folder,
+                    progress_callback=report_excel_progress,
+                )
             except Exception as exc:
                 return {"mode": "workbook_setup", "native_error": str(exc),
                         "source": str(source_path), "backup": str(backup)}
@@ -57,7 +67,8 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
             working = prepare_working_copy(source_path, working_dir=folder)
         try:
             cancel_token.raise_if_cancelled()
-            progress("Workbook inspection", 0, 0, None, "Reading workbook sheets and form structure…")
+            progress("Workbook inspection", 90, 100, None,
+                     "Reading worksheet dimensions and form structure…")
             info = inspect_workbook(working)
             cancel_token.raise_if_cancelled()
         except Exception:
@@ -65,7 +76,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
             delete_working_copy(working, folder)
             raise
         cleanup_working_copies(folder, keep=working)
-        progress("Workbook setup", 1, 1, 0, "Protected working copy is ready.")
+        progress("Workbook setup", 100, 100, 0, "Protected working copy is ready.")
         return {"mode": "workbook_setup", "source": str(source_path),
                 "working_copy": str(working), "backup": str(backup),
                 "info": info, "native": bool(native)}
