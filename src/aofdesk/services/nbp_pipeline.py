@@ -70,6 +70,8 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     review_schema.extend([
         {"field": "Name on Debit Card", "pdf_label": "Name on Debit Card",
          "occurrence": 1, "value_type": "Text"},
+        {"field": "IBAN", "pdf_label": "IBAN",
+         "occurrence": 1, "value_type": "IBAN"},
         {"field": "Next of Kin CNIC", "pdf_label": "Next of Kin CNIC",
          "occurrence": 1, "value_type": "CNIC"},
         {"field": "Relationship (Next of Kin)", "pdf_label": "Relationship",
