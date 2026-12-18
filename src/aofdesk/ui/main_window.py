@@ -858,15 +858,19 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         self.refresh_backups()
         if self.batch_pdf_paths:
-            self.new_customer(confirm=False, preserve_batch=True)
+            self.new_customer(
+                confirm=False, preserve_batch=True, previous_batch_index=-1
+            )
         elif self.pdf_path:
             self.nav.setCurrentRow(1)
             self.run_extraction()
 
-    def _start_new_customer(self, *, native=True, preserve_batch=False):
+    def _start_new_customer(self, *, native=True, preserve_batch=False, previous_batch_index=None):
         source = self.workbook_path
         previous = self.active_workbook_path()
-        self._pending_new_customer_previous_batch_index = self.batch_pdf_index
+        self._pending_new_customer_previous_batch_index = (
+            self.batch_pdf_index if previous_batch_index is None else previous_batch_index
+        )
         self._pending_new_customer_preserve_batch = bool(preserve_batch)
         self._workflow_start(
             "Starting new customer",
@@ -887,7 +891,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             return False
         return True
 
-    def new_customer(self, confirm=True, preserve_batch=False):
+    def new_customer(self, confirm=True, preserve_batch=False, previous_batch_index=None):
         """Start a clean customer session without blocking the application window."""
         if not self.workbook_path or not self.workbook_path.is_file():
             QMessageBox.information(self, "Select workbook", "Choose the original Excel template first.")
@@ -904,7 +908,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             if answer != QMessageBox.StandardButton.Yes:
                 return False
         return self._start_new_customer(
-            native=bool(self.native_excel_mode), preserve_batch=preserve_batch
+            native=bool(self.native_excel_mode), preserve_batch=preserve_batch,
+            previous_batch_index=previous_batch_index,
         )
 
     def _finish_new_customer(self, payload):
@@ -1029,7 +1034,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         self.batch_continue_button.setEnabled(False)
         if self.workbook_path:
-            if not self.new_customer(confirm=True, preserve_batch=True):
+            if not self.new_customer(
+                confirm=True, preserve_batch=True, previous_batch_index=-1
+            ):
                 self.batch_pdf_paths = []
                 self.batch_pdf_index = -1
                 self.batch_status.setText("Batch not started. The previous customer session was kept.")
@@ -1058,8 +1065,11 @@ class MainWindow(MainWindowPages, QMainWindow):
                 f"All {completed} customer PDF(s) have been processed and saved separately.",
             )
             return
+        previous_index = self.batch_pdf_index
         self.batch_pdf_index = next_index
-        if not self.new_customer(confirm=False, preserve_batch=True):
+        if not self.new_customer(
+            confirm=False, preserve_batch=True, previous_batch_index=previous_index
+        ):
             self.batch_pdf_index = next_index - 1
             return
 
@@ -1201,6 +1211,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self._start_new_customer(
                         native=False,
                         preserve_batch=bool(getattr(self, "_pending_new_customer_preserve_batch", False)),
+                        previous_batch_index=getattr(
+                            self, "_pending_new_customer_previous_batch_index", self.batch_pdf_index
+                        ),
                     )
                 else:
                     self.batch_pdf_index = getattr(
