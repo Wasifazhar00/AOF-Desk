@@ -228,3 +228,50 @@ def test_candidate_decisions_do_not_allocate_three_buttons_per_row(qapp):
     window._set_row_decision(0, "Clear")
     assert window._row_decision(0) == "Clear"
     window.close()
+
+
+
+def test_manual_region_ocr_is_submitted_to_background_worker(qapp, monkeypatch):
+    from PySide6.QtWidgets import QDialog
+    import aofdesk.ui.extraction_actions as actions
+
+    window = MainWindow()
+    window.pdf_path = Path("sample.pdf")
+    window.candidates = [{"page": 1}]
+    window.candidate_table.setRowCount(1)
+    window.candidate_table.setCurrentCell(0, 0)
+
+    class RegionDialog:
+        def __init__(self, *args, **kwargs):
+            self.selection = {"page_index": 0, "rect": [1, 2, 30, 40]}
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(actions, "PDFRegionDialog", RegionDialog)
+    ocr_calls = []
+    monkeypatch.setattr(
+        actions, "ocr_pdf_region_data",
+        lambda *args: ocr_calls.append(args) or {
+            "text": "Verified value", "mean_word_confidence": 95,
+            "low_confidence_words": 0, "page_size": [600, 800],
+        },
+    )
+    submitted = []
+    monkeypatch.setattr(window.progress_controller, "start", submitted.append)
+
+    actions.select_pdf_region(window)
+
+    assert len(submitted) == 1
+    assert ocr_calls == []
+    assert window._background_mode == "manual_region_ocr"
+
+    class Token:
+        def raise_if_cancelled(self):
+            return None
+
+    payload = submitted[0](lambda *args: None, Token())
+    assert payload["mode"] == "manual_region_ocr"
+    assert payload["result"]["text"] == "Verified value"
+    assert len(ocr_calls) == 1
+    window.close()
