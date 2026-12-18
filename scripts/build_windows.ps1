@@ -67,6 +67,7 @@ $PyInstallerArgs = @(
     "--exclude-module", "IPython",
     "--exclude-module", "pytest",
     "--exclude-module", "ruff",
+    "--add-data", "assets;assets",
     "--hidden-import", "win32com.client",
     "src/aofdesk/__main__.py"
 )
@@ -90,6 +91,10 @@ if ($LASTEXITCODE -ne 0 -or ($LanguageCheckText -notmatch "(?i)\beng\b") -or ($L
 }
 python scripts/smoke_test_ocr.py
 if ($LASTEXITCODE -ne 0) { throw "Bundled Tesseract failed its real PDF OCR smoke test." }
+
+# Generate the manifest after every offline payload file has been copied.
+python scripts/write_asset_manifest.py --bundle-root "dist\AOF-Desk\_internal"
+if ($LASTEXITCODE -ne 0) { throw "Offline asset hash manifest generation failed." }
 
 choco install innosetup --yes --no-progress
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
