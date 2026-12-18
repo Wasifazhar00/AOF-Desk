@@ -20,7 +20,7 @@ from aofdesk.services.workbook_data import (read_extraction_schema, read_label_c
                                              read_data_extraction_schema)
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.form_field_discovery import find_data_fields_used_by_sheets
-from aofdesk.services.excel_export import export_sheets_to_pdf
+from aofdesk.services.pdf_export_task import make_native_pdf_export_task
 from aofdesk.services.excel_workbook import (ExcelAutomationUnavailable,
                                                 prepare_working_copy_with_excel,
                                                 write_extraction_candidates_with_excel,
@@ -635,51 +635,74 @@ class MainWindow(MainWindowPages, QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export selected forms", str(default), "PDF files (*.pdf)")
         if not path:
             return
-        self._workflow_start("PDF export", "Preparing the selected form sheets for PDF export. Native Excel layout is preferred.")
+        self._pending_pdf_export = {"source": source, "names": names, "path": Path(path)}
+        self._start_native_pdf_export()
+
+    def _start_native_pdf_export(self):
+        pending = self._pending_pdf_export
+        self._background_mode = "pdf_export"
+        self._workflow_start("PDF export", "Microsoft Excel is rendering the selected sheets in a background worker.")
+        self.workflow_panel.set_busy(
+            "PDF export", "Using Microsoft Excel's native print engine. The window remains responsive."
+        )
+        self._show_background_progress()
+        task = make_native_pdf_export_task(
+            pending["source"], pending["names"], pending["path"]
+        )
         try:
-            self.workflow_panel.set_busy("PDF export", "Microsoft Excel is rendering the selected sheets with their native print settings.")
-            try:
-                export_sheets_to_pdf(source, names, path)
-                self._workflow_complete("PDF exported", "Selected sheets were exported using Microsoft Excel native print settings.")
-                self.status.setText("Selected sheets exported using Microsoft Excel print engine")
-                QMessageBox.information(
-                    self, "PDF exported",
-                    "Saved " + str(len(names)) + " sheet(s) using Microsoft Excel's native print engine:\n"
-                    + path + "\n\nOriginal worksheet print areas, page setup and pagination were used."
-                )
-                return
-            except Exception as native_error:
-                answer = QMessageBox.question(
-                    self, "Native Excel export unavailable",
-                    "AOF Desk could not use Microsoft Excel's native PDF export.\n\n"
-                    + str(native_error) + "\n\n"
-                    "Do you want to create an APPROXIMATE PDF instead? It may not preserve "
-                    "complex objects, exact pagination or pixel-perfect layout.",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if answer != QMessageBox.StandardButton.Yes:
-                    self.status.setText("PDF export cancelled · reviewed Excel workbook remains safe")
-                    self.workflow_panel.show_step("PDF export cancelled", "No PDF was created. Your reviewed Excel workbook is still safe.")
-                    return
-            self.workflow_panel.set_busy("Approximate PDF export", "Reconstructing selected sheets. The final layout must be checked against Excel.")
-            document = QTextDocument()
-            document.setHtml(workbook_sheets_html(source, names))
-            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-            printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-            printer.setOutputFileName(path)
-            document.print(printer)
-            self._workflow_complete("Approximate PDF exported", "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.")
-            self.status.setText("Approximate PDF export completed")
-            QMessageBox.warning(
-                self, "Approximate PDF exported",
-                "Saved an approximate PDF for " + str(len(names)) + " sheet(s):\n" + path
-                + "\n\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
-                "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
-            )
-        except Exception as exc:
-            self._workflow_failed("PDF export", exc, "Confirm the workbook opens in Excel, close any PDF with the same output name, and retry. If native Excel export is unavailable, review the explicit approximate-export warning before continuing.")
-            QMessageBox.critical(self, "PDF export error", explain_error(exc, "PDF export"))
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _start_approximate_pdf_export(self):
+        pending = self._pending_pdf_export
+        self._background_mode = "pdf_export_approx"
+        self._workflow_start("Approximate PDF export", "Preparing the selected workbook sheets in a background worker.")
+        self.workflow_panel.set_busy(
+            "Approximate PDF export", "Reconstructing workbook content. The final layout must be checked against Excel."
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            html = workbook_sheets_html(pending["source"], pending["names"])
+            cancel_token.raise_if_cancelled()
+            progress("Approximate PDF", 1, 1, 0, "PDF content is ready for rendering.")
+            return {"mode": "pdf_export_approx", "html": html}
+
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _render_approximate_pdf_export(self, html):
+        pending = self._pending_pdf_export
+        document = QTextDocument()
+        document.setHtml(html)
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(pending["path"]))
+        document.print(printer)
+        if not pending["path"].is_file() or pending["path"].stat().st_size < 100:
+            raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
+        self._pending_pdf_export = None
+        self._background_mode = None
+        self._workflow_complete(
+            "Approximate PDF exported",
+            "The reconstructed PDF was created. Check its page breaks and layout against Excel before using it for banking submission.",
+        )
+        self.status.setText("Approximate PDF export completed")
+        QMessageBox.warning(
+            self, "Approximate PDF exported",
+            "Saved an approximate PDF for " + str(len(pending["names"])) + " sheet(s):\\n"
+            + str(pending["path"])
+            + "\\n\\nThis PDF was reconstructed from workbook cells and is NOT guaranteed "
+            "to match Excel's original print layout. For bank submission, use Excel's native PDF export."
+        )
 
     def print_selected_sheets(self):
         source = self.active_workbook_path()
@@ -1101,6 +1124,58 @@ class MainWindow(MainWindowPages, QMainWindow):
                 return
             self._finish_reviewed_save(result)
             return
+        if payload.get("mode") == "pdf_export":
+            self._hide_background_progress()
+            if payload.get("native_error"):
+                pending = self._pending_pdf_export
+                answer = QMessageBox.question(
+                    self, "Native Excel export unavailable",
+                    "AOF Desk could not use Microsoft Excel's native PDF export.\\n\\n"
+                    + payload["native_error"] + "\\n\\n"
+                    "Do you want to create an APPROXIMATE PDF instead? It may not preserve "
+                    "complex objects, exact pagination or pixel-perfect layout.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self._start_approximate_pdf_export()
+                else:
+                    self._pending_pdf_export = None
+                    self._background_mode = None
+                    self.status.setText("PDF export cancelled · reviewed Excel workbook remains safe")
+                    self.workflow_panel.show_step(
+                        "PDF export cancelled", "No PDF was created. Your reviewed Excel workbook is still safe."
+                    )
+                    self.cancel_operation_button.show()
+                return
+            pending = self._pending_pdf_export
+            self._pending_pdf_export = None
+            self._background_mode = None
+            self._workflow_complete(
+                "PDF exported", "Selected sheets were exported using Microsoft Excel native print settings."
+            )
+            self.status.setText("Selected sheets exported using Microsoft Excel print engine")
+            self.cancel_operation_button.show()
+            QMessageBox.information(
+                self, "PDF exported",
+                "Saved " + str(len(pending["names"])) + " sheet(s) using Microsoft Excel's native print engine:\\n"
+                + str(pending["path"]) + "\\n\\nOriginal worksheet print areas, page setup and pagination were used."
+            )
+            return
+        if payload.get("mode") == "pdf_export_approx":
+            self._hide_background_progress()
+            try:
+                self._render_approximate_pdf_export(payload["html"])
+            except Exception as exc:
+                self._background_mode = None
+                self._pending_pdf_export = None
+                self.cancel_operation_button.show()
+                self._workflow_failed(
+                    "Approximate PDF export", exc,
+                    "Check the destination folder and close any PDF using the same filename, then retry.",
+                )
+                QMessageBox.critical(self, "PDF export error", explain_error(exc, "rendering the approximate PDF"))
+            return
         if payload.get("mode") == "preview":
             self._hide_background_progress()
             self._background_mode = None
@@ -1127,6 +1202,19 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
+            mode = self._background_mode
+            self._hide_background_progress()
+            self._background_mode = None
+            self.cancel_operation_button.show()
+            if mode == "pdf_export":
+                self._pending_pdf_export = None
+            self._workflow_failed(
+                "PDF export", RuntimeError(detail),
+                "Check that the workbook and output folder are accessible, and close any PDF using the same filename before retrying.",
+            )
+            QMessageBox.critical(self, "PDF export error", explain_error(RuntimeError(detail), "exporting selected sheets"))
+            return
         if getattr(self, "_background_mode", None) == "preview":
             self._hide_background_progress()
             self.cancel_operation_button.show()
@@ -1157,6 +1245,13 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_cancelled(self):
         self._hide_background_progress()
+        if getattr(self, "_background_mode", None) in ("pdf_export", "pdf_export_approx"):
+            self._background_mode = None
+            self._pending_pdf_export = None
+            self.cancel_operation_button.show()
+            self.status.setText("PDF export cancelled · workbook unchanged")
+            self.workflow_panel.show_step("PDF export cancelled", "No workbook data was changed.")
+            return
         if getattr(self, "_background_mode", None) == "preview":
             self._background_mode = None
             self.cancel_operation_button.show()
