@@ -12,7 +12,7 @@ This is a layout-specific path. The four synthetic fixtures exercise the four ro
 
 Worker runs a callable on QThreadPool and communicates only through Qt signals. A thread-safe CancelToken is checked between safe work units. ProgressController coalesces progress events at 20 Hz and estimates ETA with an exponential moving average. UI slots receive immutable ProgressEvent objects. The NBP PDF parsing, table pairing, Urdu crop OCR, and schema mapping run on the worker thread; only reviewed candidates are installed in the UI. No QApplication.processEvents() calls are used.
 
-The remaining legacy extraction and workbook save/render paths are being moved to this worker abstraction separately. Do not assume every button action is already non-blocking.
+Reviewed workbook saves also run on this worker abstraction. Native Excel COM is initialized and uninitialized inside the worker thread; if Excel automation is unavailable, the worker returns a typed fallback request and the UI asks for explicit operator confirmation before starting a separate compatibility save. In-flight COM saves are intentionally not cancellable. The app-owned working copy is deleted only after the save worker reports success. Some legacy extraction, workbook preview rendering, and export paths may still perform synchronous work; do not assume every button action is non-blocking.
 
 ## Data safety
 
