@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "method": "isotonic_regression_pava",
+  "status": "uncalibrated",
+  "sample_count": 0,
+  "calibration_points": [],
+  "field_thresholds": {
+    "account_number": 0.98,
+    "iban": 0.98,
+    "cnic": 0.98,
+    "date": 0.97,
+    "amount": 0.98,
+    "name": 0.9,
+    "default": 0.9
+  },
+  "note": "No labeled NBP validation set has been supplied. Scores are raw/un-calibrated until scripts/calibrate.py is run on operator-labeled data. Low-confidence values remain review-gated."
+}
