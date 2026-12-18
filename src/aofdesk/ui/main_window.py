@@ -1018,6 +1018,36 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not self.pdf_path:
             QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
             return
+        pdf_path = str(self.pdf_path)
+        workbook_path = self.active_workbook_path()
+        form_scope = self.current_form_scope().strip()
+        learning_store = self.learning
+        self._workflow_start(
+            "PDF extraction",
+            "Checking the digital NBP text/table layout. Urdu recognition is restricted to label crops.",
+        )
+        self._show_background_progress()
+
+        def task(progress, cancel_token):
+            if not workbook_path or not is_nbp_aof_pdf(pdf_path):
+                return {"mode": "legacy"}
+            result = run_nbp_extraction(
+                pdf_path, workbook_path, form_scope=form_scope,
+                learning_store=learning_store, progress_cb=progress,
+                cancel_token=cancel_token,
+            )
+            return {"mode": "nbp", "result": result}
+
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _run_extraction_legacy(self):
+        if not self.pdf_path:
+            QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
+            return
         self._workflow_start("PDF extraction", "Reading PDF text and checking pages that need local English/Urdu OCR.")
         try:
             pages = extract_pdf(self.pdf_path)
