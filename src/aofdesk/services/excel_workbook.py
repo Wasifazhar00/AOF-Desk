@@ -107,10 +107,13 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
             backup_file(target)
         os.replace(temporary, target)
         return source_backup
+    except (ValueError, FileNotFoundError):
+        raise
     except Exception as exc:
-        raise RuntimeError(
+        raise ExcelAutomationUnavailable(
             "Excel could not safely apply the approved changes to the new workbook copy. "
-            "The original workbook remains unchanged. Details: " + str(exc)
+            "The original workbook remains unchanged. You can retry using the explicitly warned "
+            "compatibility save. Technical cause: " + str(exc)
         ) from exc
     finally:
         if workbook is not None:
@@ -328,10 +331,14 @@ def write_extraction_candidates_with_excel(path: str | Path,
         workbook = None
         saved = True
         return target
+    except (ValueError, FileNotFoundError):
+        raise
     except Exception as exc:
-        raise RuntimeError(
+        raise ExcelAutomationUnavailable(
             "Excel could not update the app-owned extraction review sheet. "
-            "The original source workbook remains unchanged. Details: " + str(exc)
+            "The original source workbook remains unchanged. AOF Desk can offer a compatibility "
+            "write if you accept the possible loss of complex workbook objects. Technical cause: "
+            + str(exc)
         ) from exc
     finally:
         if workbook is not None:
