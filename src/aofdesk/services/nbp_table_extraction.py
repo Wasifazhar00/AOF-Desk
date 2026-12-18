@@ -177,7 +177,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
 
 def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
                              progress_cb: Callable | None = None,
-                             cancel_token=None) -> list[dict]:
+                             cancel_token=None, diagnostics: dict | None = None) -> list[dict]:
     """Extract bilingual table fields without ever OCRing an entire page.
 
     Progress callback receives (stage, current, total, eta_seconds, message).
@@ -190,7 +190,10 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             if cancel_token and cancel_token.is_cancelled():
                 break
             page_no = page_index + 1
+            # Structured native text is the source of truth; no full-page OCR.
+            page_dict = page.get_text("dict")
             page_text = page.get_text("text", sort=True)
+            page_field_start = len(results)
             # This domain profile excludes the known NBP declaration page and
             # known running header/footer strings; page 4 remains eligible.
             if page_no == 3 and ("declaration" in page_text.casefold()
@@ -210,7 +213,19 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 row_bbox = _union(b for _, b in cells if b)
                 if not row_bbox:
                     continue
+                if row_bbox[1] < 24 or row_bbox[3] > page.rect.height - 24:
+                    continue
                 results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=ocr_reader))
+            page_fields = results[page_field_start:]
+            used_urdu_ocr = any(item["source_urdu"] == "ocr" for item in page_fields)
+            if diagnostics is not None:
+                diagnostics.setdefault("pages", []).append({
+                    "page": page_no,
+                    "provenance": "mixed" if used_urdu_ocr else "text_layer",
+                    "native_text_blocks": len(page_dict.get("blocks", [])),
+                    "fields": len(page_fields),
+                    "urdu_ocr_fields": sum(item["source_urdu"] == "ocr" for item in page_fields),
+                })
             if progress_cb:
                 progress_cb("text layer", page_no, total_pages, None,
                             f"Read page {page_no} of {total_pages}")
