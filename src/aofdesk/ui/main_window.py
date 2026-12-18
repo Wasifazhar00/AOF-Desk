@@ -887,6 +887,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         except RuntimeError as exc:
             self._background_mode = None
             self._hide_background_progress()
+            self.cancel_operation_button.show()
             QMessageBox.information(self, "Operation already running", str(exc))
             return False
         return True
@@ -1194,6 +1195,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                         "Workbook import cancelled",
                         "No working copy was created. The original workbook remains unchanged.",
                     )
+                    self.cancel_operation_button.show()
                 return
             self._finish_workbook_setup(payload)
             return
