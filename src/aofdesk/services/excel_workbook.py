@@ -14,7 +14,8 @@ class ExcelAutomationUnavailable(RuntimeError):
 
 
 def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
-                                 updates: list[dict]) -> Path:
+                                 updates: list[dict], backup_dir: str | Path | None = None,
+                                 backup_reference: str | Path | None = None) -> Path:
     """Copy a workbook and apply approved cell changes through Microsoft Excel.
 
     Excel edits the copy in place, preserving workbook-native objects and VBA
@@ -56,7 +57,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
     saved = False
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        source_backup = backup_file(source_path)
+        source_backup = backup_file(backup_reference or source_path, backup_dir)
         temp_handle = tempfile.NamedTemporaryFile(
             prefix=target.stem + "_AOFDesk_",
             suffix=target.suffix,
@@ -105,7 +106,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         workbook = None
         saved = True
         if target.exists():
-            backup_file(target)
+            backup_file(target, backup_dir)
         os.replace(temporary, target)
         return source_backup
     except (ValueError, FileNotFoundError, OSError):
