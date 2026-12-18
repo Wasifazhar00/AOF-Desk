@@ -13,7 +13,7 @@ from typing import Callable, Iterable
 import fitz
 
 URDU_RANGES = ((0x0600, 0x06FF), (0x0750, 0x077F), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF))
-INLINE_PATTERN = re.compile(r"^(?P<eng>.*?):\\s*(?P<val>.*?)\\((?P<urd>[^)]*)\\)\\s*$")
+INLINE_PATTERN = re.compile(r"^(?P<eng>.*?):\s*(?P<val>.*?)\((?P<urd>[^)]*)\)\s*$")
 
 
 def is_urdu_char(char: str) -> bool:
@@ -86,7 +86,7 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
 def _cell_text(page: fitz.Page, cell) -> str:
     if not cell:
         return ""
-    return re.sub(r"\\s+", " ", page.get_text("text", clip=fitz.Rect(cell), sort=True)).strip()
+    return re.sub(r"\s+", " ", page.get_text("text", clip=fitz.Rect(cell), sort=True)).strip()
 
 
 def _table_rows(page: fitz.Page):
