@@ -34,3 +34,13 @@ def test_excel_com_failure_has_specific_guidance_not_file_lock_assumption():
     assert "AOF-EXCEL-001" in message
     assert "even when the workbook is not open" in message
     assert "compatibility-copy route" in message
+
+
+def test_raw_pywintypes_com_error_gets_excel_recovery_code():
+    class com_error(Exception):
+        pass
+
+    com_error.__module__ = "pywintypes"
+    message = explain_error(com_error("Automation interface unavailable"), "workbook loading")
+    assert "AOF-EXCEL-001" in message
+    assert "compatibility-copy route" in message
