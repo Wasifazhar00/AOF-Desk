@@ -1,9 +1,11 @@
 name: AOF Desk — Windows Validation Build
 
 on:
-  # Deliberately manual: batch validation after implementation is complete.
-  # The release workflow is triggered separately by release/FINAL_VERSION.txt.
+  # Explicit final-build marker: ordinary code edits do not start packaging.
   workflow_dispatch:
+  push:
+    branches: [feature/nbp-p0-extraction]
+    paths: [release/FINAL_VERSION.txt]
 
 concurrency:
   group: aof-desk-validation-${{ github.ref }}
