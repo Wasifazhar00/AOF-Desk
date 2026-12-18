@@ -33,7 +33,7 @@ def test_iban_validation_checks_length_country_and_mod97():
 
 def test_nbp_account_number_must_be_ten_digits():
     assert validate_candidate_value("Account Number", "1234567890")["valid"]
-    assert not validate_candidate_value("Account Number", "123456789")[ "valid"]
+    assert not validate_candidate_value("Account Number", "123456789")["valid"]
 
 
 def test_name_and_amount_sanity_checks():
@@ -41,6 +41,12 @@ def test_name_and_amount_sanity_checks():
     assert not validate_candidate_value("Customer Name", "123456789")["valid"]
     assert validate_candidate_value("Monthly Income", "Rs. 125,000.50")["normalized"] == "125000.50"
     assert not validate_candidate_value("Monthly Income", "unknown")["valid"]
+
+
+def test_name_as_per_cnic_and_cnic_dates_use_the_correct_validators():
+    assert validate_candidate_value("Name as per CNIC", "Wasif Azhar")["valid"]
+    assert validate_candidate_value("CNIC Issue Date", "01/01/2020")["valid"]
+    assert validate_candidate_value("CNIC Expiry Date", "01/01/2030")["valid"]
 
 
 def test_related_dob_age_and_cnic_dates():
