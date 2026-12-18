@@ -190,8 +190,19 @@ def _parts_from_text(text: str):
     return eng, urd, "", "A"
 
 
+def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -> CellParts:
+    key = tuple(round(float(value), 1) for value in bbox) if bbox else None
+    if parts_cache is not None and key in parts_cache:
+        return parts_cache[key]
+    parts = split_cell_scripts(page, bbox) if bbox else CellParts()
+    if parts_cache is not None and key is not None:
+        parts_cache[key] = parts
+    return parts
+
+
 def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tuple | None]],
-                   row_bbox, *, ocr_reader: Callable | None = None) -> list[dict]:
+                   row_bbox, *, ocr_reader: Callable | None = None,
+                   parts_cache: dict | None = None) -> list[dict]:
     """Pair one detected row using NBP Patterns A-D; retain blank value cells."""
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
@@ -209,7 +220,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
                                 match.group("urd").strip())
         if not english or english.casefold() in {"account opening form"}:
             return []
-        parts = split_cell_scripts(page, _bbox) if _bbox else CellParts()
+        parts = _cached_cell_parts(page, _bbox, parts_cache)
         ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
@@ -240,7 +251,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         value_text = cells[value_index][0] if value_index is not None else ""
         if not label_text:
             continue
-        parts = split_cell_scripts(page, label_bbox) if label_bbox else CellParts()
+        parts = _cached_cell_parts(page, label_bbox, parts_cache)
         english = parts.english or "".join(c for c in label_text if not is_urdu_char(c)).strip()
         if not english or not re.search(r"[A-Za-z]", english):
             continue
@@ -268,6 +279,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
 
 
 def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
+                             ocr_urdu_labels: bool = False,
                              progress_cb: Callable | None = None,
                              cancel_token=None, diagnostics: dict | None = None) -> list[dict]:
     """Extract bilingual table fields without ever OCRing an entire page.
@@ -275,7 +287,11 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     Progress callback receives (stage, current, total, eta_seconds, message).
     Page 3 declaration prose and header/footer rows are excluded conservatively.
     """
-    if ocr_reader is None:
+    # English label/value extraction is native-PDF based. Urdu OCR is an
+    # optional verification pass, not a prerequisite for mapping English
+    # workbook fields. Running two or three Tesseract passes for every Urdu
+    # label made an otherwise text-based PDF unnecessarily slow.
+    if ocr_reader is None and ocr_urdu_labels:
         from aofdesk.services.urdu_bbox_ocr import ocr_urdu_bbox
 
         def ocr_reader(page_index, bbox, hint=""):
@@ -311,27 +327,32 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 continue
             rows = _table_rows(page)
             rows.extend(_inline_rows_from_page(page, page_dict, rows))
+            # Cache per-cell character geometry. The old implementation split
+            # every label cell once to count Urdu OCR work and then split it a
+            # second time during pairing.
+            parts_cache: dict = {}
             ocr_total = 0
-            for candidate_row in rows:
-                candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
-                if len(candidate_cells) == 2:
-                    label_indexes = [0]
-                elif len(candidate_cells) >= 3:
-                    label_indexes = [0, 2]
-                elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
-                    label_indexes = [0]
-                else:
-                    label_indexes = []  # Pattern D and non-field lines are skipped.
-                for label_index in label_indexes:
-                    label_text, label_bbox = candidate_cells[label_index]
-                    if not label_text or not label_bbox:
-                        continue
-                    if re.match(r"^(?:CUSTOMER INFORMATION|ACCOUNT INFORMATION|"
-                                r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
-                                label_text, re.I):
-                        continue
-                    if split_cell_scripts(page, label_bbox).urdu_bbox:
-                        ocr_total += 1
+            if ocr_reader is not None:
+                for candidate_row in rows:
+                    candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
+                    if len(candidate_cells) == 2:
+                        label_indexes = [0]
+                    elif len(candidate_cells) >= 3:
+                        label_indexes = [0, 2]
+                    elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
+                        label_indexes = [0]
+                    else:
+                        label_indexes = []
+                    for label_index in label_indexes:
+                        label_text, label_bbox = candidate_cells[label_index]
+                        if not label_text or not label_bbox:
+                            continue
+                        if re.match(r"^(?:CUSTOMER INFORMATION|ACCOUNT INFORMATION|"
+                                    r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
+                                    label_text, re.I):
+                            continue
+                        if _cached_cell_parts(page, label_bbox, parts_cache).urdu_bbox:
+                            ocr_total += 1
             ocr_done = 0
 
             def page_ocr_reader(page_index, bbox, hint="", _ocr_total=ocr_total, _page_no=page_no):
@@ -357,7 +378,11 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     continue
                 if row_bbox[1] < 24 or row_bbox[3] > page.rect.height - 24:
                     continue
-                results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=page_ocr_reader))
+                results.extend(pair_table_row(
+                    page, page_no, cells, row_bbox,
+                    ocr_reader=page_ocr_reader if ocr_reader is not None else None,
+                    parts_cache=parts_cache,
+                ))
                 if progress_cb:
                     progress_cb("pairing", row_index, len(rows), None,
                                 f"Pairing row {row_index} of {len(rows)} on page {page_no}")
