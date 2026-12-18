@@ -8,6 +8,7 @@ from aofdesk.services.ui_tasks import (
     make_form_discovery_task,
     make_candidate_write_task,
     make_legacy_extraction_task,
+    make_read_corrections_task,
 )
 
 
@@ -152,3 +153,25 @@ def test_legacy_extraction_task_runs_pdf_ocr_and_mapping_in_worker(tmp_path, mon
     assert result["result"]["candidates"][0]["value"] == "Example"
     assert result["result"]["ocr_pages"] == 0
     assert progress
+
+
+
+def test_verified_correction_read_task_reads_only_explicit_column_j_values(tmp_path):
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+    setup = make_workbook_setup_task(
+        source, native=False, working_dir=tmp_path / "working"
+    )(lambda *args: None, _Token())
+    working = Path(setup["working_copy"])
+    workbook = load_workbook(working)
+    workbook["AOF_Extraction"]["C2"] = "E1"
+    workbook["AOF_Extraction"]["J2"] = "Verified English Name"
+    workbook.save(working)
+    workbook.close()
+
+    result = make_read_corrections_task(working)(lambda *args: None, _Token())
+
+    assert result == {
+        "mode": "load_corrections",
+        "corrections": {"E1": "Verified English Name"},
+    }
