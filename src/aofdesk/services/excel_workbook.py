@@ -238,10 +238,14 @@ def prepare_working_copy_with_excel(source: str | Path,
         saved = True
         os.replace(temporary, target)
         return target
+    except (ValueError, FileNotFoundError):
+        raise
     except Exception as exc:
-        raise RuntimeError(
-            "Excel could not prepare the isolated working copy without risking the source workbook. "
-            "The original remains unchanged. Details: " + str(exc)
+        raise ExcelAutomationUnavailable(
+            "Microsoft Excel could not prepare the isolated working copy. This can happen when "
+            "Excel COM automation is unavailable or misconfigured even when the workbook is not "
+            "open elsewhere. You can continue with the explicitly warned compatibility mode. "
+            "The source workbook remains unchanged. Technical cause: " + str(exc)
         ) from exc
     finally:
         if workbook is not None:
@@ -331,6 +335,55 @@ def write_extraction_candidates_with_excel(path: str | Path,
         if workbook is not None:
             try:
                 workbook.Close(SaveChanges=saved)
+            except Exception:
+                pass
+        try:
+            excel.Quit()
+        except Exception:
+            pass
+
+
+def clear_customer_values_with_excel(path: str | Path, cells: list[str]) -> Path:
+    """Clear only Data destination cells in an app-owned working copy."""
+    target = Path(path).expanduser().resolve()
+    if not target.is_file():
+        raise FileNotFoundError(target)
+    import re
+    unique_cells = list(dict.fromkeys(str(cell).strip().upper() for cell in cells if str(cell).strip()))
+    if any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell) for cell in unique_cells):
+        raise ValueError("A customer reset contains an invalid Data destination cell.")
+    excel = _create_excel_application()
+    workbook = None
+    try:
+        workbook = excel.Workbooks.Open(
+            str(target), UpdateLinks=0, ReadOnly=False,
+            IgnoreReadOnlyRecommended=True, AddToMru=False,
+        )
+        if workbook.ReadOnly:
+            raise RuntimeError("Excel opened the working copy as read-only.")
+        names = {
+            str(workbook.Worksheets(index).Name)
+            for index in range(1, workbook.Worksheets.Count + 1)
+        }
+        if "Data" not in names:
+            raise ValueError("The Data master sheet is missing; customer reset was not performed.")
+        ws = workbook.Worksheets("Data")
+        for address in unique_cells:
+            cell = ws.Range(address)
+            if bool(cell.HasFormula):
+                raise ValueError(f"Data destination {address} contains a formula and cannot be reset as a customer value.")
+        for address in unique_cells:
+            ws.Range(address).ClearContents()
+        workbook.ForceFullCalculation = True
+        excel.CalculateFullRebuild()
+        workbook.Save()
+        workbook.Close(SaveChanges=False)
+        workbook = None
+        return target
+    finally:
+        if workbook is not None:
+            try:
+                workbook.Close(SaveChanges=False)
             except Exception:
                 pass
         try:
