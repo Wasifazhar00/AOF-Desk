@@ -11,7 +11,7 @@ def explain_error(error: Exception, operation: str = "operation") -> str:
         code = "AOF-FILE-002"
         what = "AOF Desk could not access or save a file."
         cause = "Windows denied access. This can be caused by folder permissions, security software, a read-only drive, or a genuine file lock."
-        fix = "Check the folder's write permissions and Windows security prompts. If the workbook is open elsewhere, close it; otherwise choose a writable local folder."
+        fix = "Close the workbook in Excel if it is actually open. If it is not open elsewhere, check folder write permissions and Windows security prompts, or choose a writable local folder."
         next_step = "Retry the same action. Your original source workbook is not overwritten."
     elif isinstance(error, FileNotFoundError):
         code = "AOF-FILE-001"
