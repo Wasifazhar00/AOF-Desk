@@ -1225,14 +1225,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "If the PDF is a scan, check the OCR language pack and page quality. "
                     "You can still use How to use for a step-by-step guide.")
                 self.status.setText("No fields detected · source files unchanged")
-            if self.applicant_review.get("blocked"):
-            QMessageBox.critical(
-                self, "Applicant structure incomplete",
-                "Saving is blocked because the selected joint/minor account template does not have "
-                "separate required applicant fields. " + " ".join(self.applicant_review.get("issues", []))
-            )
-            return
-        if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
+            if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
                 summary_text += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get("reason", "Customer identity could not be reconciled.") + " Start New customer before processing another customer."
             if self.applicant_review.get("issues"):
                 summary_text += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(self.applicant_review["issues"])
@@ -1266,6 +1259,13 @@ class MainWindow(MainWindowPages, QMainWindow):
     def save_reviewed_workbook(self):
         if not self.workbook_path or not self.candidates:
             QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
+            return
+        if self.applicant_review.get("blocked"):
+            QMessageBox.critical(
+                self, "Applicant structure incomplete",
+                "Saving is blocked because the selected joint/minor account template does not have "
+                "separate required applicant fields. " + " ".join(self.applicant_review.get("issues", []))
+            )
             return
         if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
             QMessageBox.critical(
