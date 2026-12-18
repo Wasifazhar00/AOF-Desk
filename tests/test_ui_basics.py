@@ -196,3 +196,19 @@ def test_cancelled_single_pdf_picker_does_not_discard_batch_queue(qapp, monkeypa
     window.choose_pdf()
     assert len(window.batch_pdf_paths) == 1
     window.close()
+
+
+
+def test_background_progress_stays_indeterminate_when_total_is_unknown(qapp):
+    from aofdesk.services.worker import ProgressEvent
+
+    window = MainWindow()
+    window._show_background_progress()
+    window._on_background_progress(
+        ProgressEvent("OCR setup", 0, 0, None, "Checking OCR resources…")
+    )
+
+    assert window.progress_bar.minimum() == 0
+    assert window.progress_bar.maximum() == 0
+    assert "Working" in window.workflow_panel.percent.text()
+    window.close()
