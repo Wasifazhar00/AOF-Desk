@@ -1,3 +1,5 @@
+from copy import copy
+
 from openpyxl import Workbook
 from aofdesk.services.workbook_render import workbook_sheets_html
 
@@ -9,9 +11,12 @@ def test_selected_sheet_render_includes_values_and_basic_formatting(tmp_path):
     ws.title = "AOF"
     ws["A1"] = "Customer Name"
     ws["B1"] = "Sample Person"
-    ws["A1"].font = ws["A1"].font.copy(bold=True)
+    font = copy(ws["A1"].font)
+    font.bold = True
+    ws["A1"].font = font
     wb.create_sheet("Data")["A1"] = "Private helper"
     wb.save(path)
+    wb.close()
 
     html = workbook_sheets_html(path, ["AOF"])
     assert "Customer Name" in html
@@ -31,6 +36,7 @@ def test_render_respects_print_area_and_merged_cells(tmp_path):
     ws["A8"] = "Outside print area"
     ws.print_area = "A1:B3"
     wb.save(path)
+    wb.close()
 
     html = workbook_sheets_html(path, ["Form"])
     assert 'colspan="2"' in html
@@ -48,6 +54,7 @@ def test_urdu_script_in_formula_output_is_suppressed_but_static_label_remains(tm
     ws["A1"] = "اردو لیبل / English Label"
     ws["B1"] = "=Data!B2"
     wb.save(path)
+    wb.close()
 
     original_load = workbook_render.load_workbook
 
