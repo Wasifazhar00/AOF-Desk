@@ -1,0 +1,34 @@
+from aofdesk.services.applicants import applicant_role_for_field, review_applicant_structure
+
+
+def test_applicant_roles_are_inferred_from_explicit_schema_labels():
+    assert applicant_role_for_field("Applicant 1 CNIC") == "Primary Applicant"
+    assert applicant_role_for_field("Joint Applicant 2 Name") == "Joint Applicant 2"
+    assert applicant_role_for_field("Legal Guardian Name") == "Guardian / Parent"
+
+
+def test_joint_account_requires_separate_applicant_destinations():
+    result = review_applicant_structure(
+        [{"field": "Account Holder Name"}],
+        form_scope="Joint Savings",
+    )
+    assert result["blocked"]
+    assert "separately identified joint-applicant fields" in result["issues"][0]
+
+
+def test_minor_account_requires_guardian_fields():
+    result = review_applicant_structure(
+        [{"field": "Minor Applicant Name"}],
+        form_scope="Minor Savings",
+    )
+    assert result["blocked"]
+    assert "guardian/parent fields" in result["issues"][0]
+
+
+def test_minor_account_accepts_explicit_guardian_fields():
+    result = review_applicant_structure(
+        [{"field": "Minor Applicant Name"}, {"field": "Guardian Father Name"}],
+        form_scope="Minor Savings",
+    )
+    assert not result["blocked"]
+    assert "Guardian / Parent" in result["roles"]
