@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import shutil
 
 from .backup import backup_file
@@ -15,6 +16,7 @@ def make_backup_task(source: str | Path):
         cancel_token.raise_if_cancelled()
         progress("Create backup", 0, 0, None, "Preparing a safe workbook backup…")
         target = backup_file(source_path)
+        cancel_token.raise_if_cancelled()
         progress("Create backup", 1, 1, 0, "Backup file created and verified.")
         return {"mode": "backup", "path": str(target)}
 
@@ -41,7 +43,20 @@ def make_restore_task(source: str | Path, destination: str | Path):
         # has been backed up but before the destination is replaced.
         cancel_token.raise_if_cancelled()
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, destination)
+        temporary = destination.with_name(destination.name + ".aofdesk-restore.tmp")
+        try:
+            shutil.copy2(source, temporary)
+            if temporary.stat().st_size != source.stat().st_size:
+                raise OSError("The temporary restored workbook failed its size verification.")
+            cancel_token.raise_if_cancelled()
+            # Atomic replacement prevents a failed copy from leaving a partial
+            # workbook at the destination. The old destination is already backed up.
+            os.replace(temporary, destination)
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
         progress("Restore backup", 1, 1, 0, "Backup restored successfully.")
         return {"mode": "restore", "path": str(destination)}
 
