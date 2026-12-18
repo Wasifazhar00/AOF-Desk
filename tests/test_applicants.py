@@ -51,3 +51,12 @@ def test_minor_account_applicant_one_is_classified_as_minor():
     )
     assert not result["blocked"]
     assert "Minor Applicant" in result["roles"]
+
+
+def test_minor_account_recognizes_father_husband_field_as_guardian():
+    result = review_applicant_structure(
+        [{"field": "Applicant 1 CNIC"}, {"field": "Father / Husband Name"}],
+        form_scope="Minor Savings",
+    )
+    assert not result["blocked"]
+    assert "Guardian / Parent" in result["roles"]
