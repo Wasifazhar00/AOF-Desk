@@ -1274,12 +1274,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                     return
                 catalog = read_label_catalog(active_workbook)
                 self.workflow_panel.set_busy("Matching PDF fields", f"Comparing PDF text with {len(schema)} authoritative Data fields.")
-                        self.candidates = extract_from_workbook_schema(
+                self.candidates = extract_from_workbook_schema(
                     pages, schema, catalog, self.learning, self.current_form_scope())
             else:
                 self.schema = []
                 self.workflow_panel.set_busy("Matching PDF fields", "Matching extracted PDF labels against available field rules.")
-                        self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
+                self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
             # Compare subsequent PDFs with the first identified customer in this
             # session. Existing Data values are intentionally not a baseline:
             # they may be stale values from a previous customer.
