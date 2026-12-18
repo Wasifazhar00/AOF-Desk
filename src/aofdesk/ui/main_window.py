@@ -12,7 +12,7 @@ from aofdesk.services.ocr import ocr_pdf_pages_data, ocr_pdf_region_data, valida
 from aofdesk.services.field_extract import extract_labeled_candidates, extract_from_workbook_schema, normalize_candidate_value, is_suspicious_value, contains_urdu, detect_form_scope
 from aofdesk.services.workbook import (inspect_workbook, save_cell_updates, prepare_working_copy, write_extraction_candidates, read_extraction_corrections, clear_customer_values_compat)
 from aofdesk.services.learning import LabelLearningStore, normalize_label
-from aofdesk.services.backup import backup_file, list_backups, restore_backup
+from aofdesk.services.backup import backup_file, list_backups, restore_backup, cleanup_working_copies
 from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_data import (read_extraction_schema, read_label_catalog,
                                              read_urdu_character_map, normalize_urdu_text,
@@ -1184,6 +1184,7 @@ class MainWindow(QMainWindow):
                 QApplication.processEvents()
                 working_copy = prepare_working_copy(source_path, working_dir=working_dir)
                 self.native_excel_mode = False
+            cleanup_working_copies(working_dir, keep=working_copy)
             self.workflow_panel.set_busy("Inspecting workbook", "Reading sheet names, dimensions, and the Data master-field layout.")
             QApplication.processEvents()
             info = inspect_workbook(working_copy)
@@ -1273,6 +1274,7 @@ class MainWindow(QMainWindow):
             else:
                 working = prepare_working_copy(source, working_dir=working_dir)
                 clear_customer_values_compat(working, cells)
+            cleanup_working_copies(working_dir, keep=working)
             self.output_workbook_path = working
             self.pdf_path = None
             self.pages = []
