@@ -221,8 +221,9 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 # "Customer Type" is not an account mandate; "Contact No" on
                 # this form belongs to the Next-of-Kin block, not an alternate
                 # customer contact number.
-                normalized_field = " ".join(label_text.casefold().split())
-                normalized_hint = " ".join(pdf_label.casefold().split())
+                from .learning import normalize_label
+                normalized_field = normalize_label(label_text)
+                normalized_hint = normalize_label(pdf_label)
                 if normalized_field == "mandate of account" and normalized_hint == "customer type":
                     pdf_label = "Account Operation Mode"
                 elif normalized_field in ("contact no (other)", "contact no other") and normalized_hint == "contact no":
