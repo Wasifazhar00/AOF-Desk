@@ -108,10 +108,10 @@ def _table_rows(page: fitz.Page):
     return output
 
 
-def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox):
+def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = ""):
     if not ocr_reader or not bbox:
         return "", 0.0
-    result = ocr_reader(page_number - 1, bbox)
+    result = ocr_reader(page_number - 1, bbox, hint)
     if isinstance(result, dict):
         return str(result.get("text", "")).strip(), float(result.get("confidence") or 0)
     return str(result or "").strip(), 0.0
@@ -150,7 +150,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         ocr_conf = 0.0
         source_urdu = "text" if urdu else "none"
         if parts.urdu_bbox and ocr_reader:
-            urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox)
+            urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox, parts.urdu)
             source_urdu = "ocr" if urdu else "none"
         return [ExtractedField(english, urdu, value, "text",
                                source_urdu, "text",
@@ -191,6 +191,12 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     Progress callback receives (stage, current, total, eta_seconds, message).
     Page 3 declaration prose and header/footer rows are excluded conservatively.
     """
+    if ocr_reader is None:
+        from aofdesk.services.urdu_bbox_ocr import ocr_urdu_bbox
+
+        ocr_reader = lambda page_index, bbox, hint="": ocr_urdu_bbox(
+            pdf_path, page_index, bbox, normalized_urdu_hint=hint
+        )
     results = []
     with fitz.open(pdf_path) as document:
         total_pages = len(document)
@@ -204,6 +210,15 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             # This domain profile excludes the known NBP declaration page and
             # known running header/footer strings; page 4 remains eligible.
             if page_no == 3:
+                if diagnostics is not None:
+                    diagnostics.setdefault("pages", []).append({
+                        "page": page_no,
+                        "provenance": "text_layer",
+                        "native_text_blocks": len(page_dict.get("blocks", [])),
+                        "fields": 0,
+                        "urdu_ocr_fields": 0,
+                        "excluded": "NBP declaration page",
+                    })
                 if progress_cb:
                     progress_cb("text layer", page_no, total_pages, None,
                                 f"Skipped declaration page {page_no}")
