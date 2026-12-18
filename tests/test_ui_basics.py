@@ -212,3 +212,19 @@ def test_background_progress_stays_indeterminate_when_total_is_unknown(qapp):
     assert window.progress_bar.maximum() == 0
     assert "Working" in window.workflow_panel.percent.text()
     window.close()
+
+
+
+def test_candidate_decisions_do_not_allocate_three_buttons_per_row(qapp):
+    window = MainWindow()
+    table = window.candidate_table
+    table.setRowCount(1)
+    window._install_decision_buttons(0, "Keep")
+
+    assert table.cellWidget(0, 8) is None
+    assert table.item(0, 8).text() == "Keep"
+    window._set_row_decision(0, "Update")
+    assert window._row_decision(0) == "Update"
+    window._set_row_decision(0, "Clear")
+    assert window._row_decision(0) == "Clear"
+    window.close()
