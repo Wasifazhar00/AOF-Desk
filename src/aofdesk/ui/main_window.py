@@ -1384,7 +1384,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                 and self.identity_reconciliation.get("blocked") else
                 "Not applicable" if item.get("not_applicable") else
                 "Not found" if item.get("not_found") else
-                "Ambiguous label" if item.get("ambiguous") else "Review"
+                "Ambiguous label" if item.get("ambiguous") else
+                "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
             )
             target_display = (
                 item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
@@ -1394,6 +1395,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             urdu_label = item.get("source_urdu_label", "")
             if urdu_label:
                 source_label = f"{source_label} · {urdu_label}"
+            if item.get("urdu_disagreement"):
+                alternatives = " / ".join(item.get("urdu_alternates") or [])
+                source_label = f"{source_label} · OCR alternate: {alternatives}"
             confidence_parts = []
             if item.get("english_confidence") is not None:
                 confidence_parts.append(f"Text {item['english_confidence'] * 100:.0f}%")
@@ -1742,6 +1746,13 @@ class MainWindow(MainWindowPages, QMainWindow):
                 QMessageBox.warning(
                     self, "No PDF value found",
                     f"{candidate['field']} was not found in the PDF. Keep it unchanged or enter a verified English value before Update.")
+                return
+            if decision == "update" and candidate.get("urdu_disagreement") and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Urdu OCR disagreement",
+                    f"{candidate['field']} has different Urdu label readings across OCR layout passes. "
+                    "Compare the displayed alternatives with the PDF and edit/retype the candidate value to mark it manually verified before Update."
+                )
                 return
             if decision == "update" and confidence_requires_review(candidate.get("source"), candidate.get("confidence"), candidate.get("low_confidence_words", 0)) and not candidate.get("manual_verified"):
                 QMessageBox.warning(
