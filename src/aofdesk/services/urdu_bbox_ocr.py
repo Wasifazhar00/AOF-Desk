@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-import tempfile
 import threading
 
 import fitz
