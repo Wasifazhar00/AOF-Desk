@@ -21,14 +21,20 @@ def test_pattern_c_regex_and_section_pattern_d():
 
 
 def test_split_cell_uses_character_script_not_spaces():
-    doc = fitz.open()
-    page = doc.new_page()
-    page.insert_text((30, 40), "AccountNumberاکاؤنٹ نمبر", fontsize=12)
-    parts = split_cell_scripts(page, (20, 20, 260, 55))
+    class ScriptPage:
+        def get_text(self, mode, **kwargs):
+            assert mode == "rawdict"
+            text = "AccountNumberاکاؤنٹ نمبر"
+            chars = [
+                {"c": char, "bbox": (30 + index * 4, 27, 34 + index * 4, 44)}
+                for index, char in enumerate(text)
+            ]
+            return {"blocks": [{"lines": [{"spans": [{"chars": chars}]}]}]}
+
+    parts = split_cell_scripts(ScriptPage(), (20, 20, 260, 55))
     assert "AccountNumber" in parts.english
     assert "اکاؤنٹ" in parts.urdu
     assert parts.urdu_bbox is not None
-    doc.close()
 
 
 def test_acroform_reader_returns_empty_for_pdf_without_widgets(tmp_path):
