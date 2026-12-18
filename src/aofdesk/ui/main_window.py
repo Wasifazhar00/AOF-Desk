@@ -32,6 +32,11 @@ from aofdesk.services.practice import create_practice_files
 from aofdesk.services.worker import ProgressController
 from aofdesk.services.reviewed_save import make_reviewed_save_task
 from aofdesk.services.file_tasks import make_backup_task, make_restore_task
+from aofdesk.services.ui_tasks import (
+    make_workbook_setup_task, make_new_customer_task,
+    make_form_discovery_task, make_candidate_write_task,
+    make_legacy_extraction_task, make_approximate_pdf_render_task,
+)
 from aofdesk.services.asset_integrity import verify_asset_manifest
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
 from aofdesk.services.diagnostics import write_redacted_diagnostics
@@ -515,7 +520,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.update_forms_summary()
 
     def discover_form_fields(self):
-        """Inspect selected output sheets and report their direct Data dependencies."""
+        """Inspect selected form dependencies in a worker and apply results on the UI thread."""
         source = self.active_workbook_path()
         if not source or not source.is_file():
             QMessageBox.information(self, "Select workbook", "Choose an Excel workbook first.")
@@ -524,62 +529,85 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not names:
             QMessageBox.information(self, "Select form sheets", "Tick one or more output sheets first.")
             return
+        schema = getattr(self, "schema", None) or read_data_extraction_schema(
+            source, read_extraction_schema(source)
+        )
+        if not schema:
+            QMessageBox.information(
+                self, "No Data fields",
+                "No required fields were detected on the Data master sheet.",
+            )
+            return
+        self._workflow_start(
+            "Find relevant form fields",
+            "Scanning selected form sheets in the background. You can keep using the app.",
+        )
+        self._show_background_progress()
+        self._background_mode = "form_discovery"
         try:
-            schema = getattr(self, "schema", None) or read_data_extraction_schema(
-                source, read_extraction_schema(source)
+            self.progress_controller.start(
+                make_form_discovery_task(source, names, schema)
             )
-            if not schema:
-                raise ValueError("No required fields were detected on the Data master sheet.")
-            result = find_data_fields_used_by_sheets(source, names, schema)
-            self.form_field_discovery = result
-            relevant_targets = {
-                str(item.get("target_cell", "")).replace("$", "").upper()
-                for item in (result["fields"] if result["has_direct_links"] else schema)
-            }
-            for row, candidate in enumerate(self.candidates):
-                target = str(candidate.get("target_cell", "")).replace("$", "").upper()
-                candidate["selected_form_relevant"] = bool(target and target in relevant_targets)
-                if hasattr(self, "candidate_table") and row < self.candidate_table.rowCount():
-                    status_item = self.candidate_table.item(row, 6)
-                    if status_item:
-                        suffix = " · selected-form linked" if candidate["selected_form_relevant"] else " · other Data field (kept)"
-                        status_item.setText(status_item.text().split(" · selected-form", 1)[0]
-                                             .split(" · other Data field", 1)[0] + suffix)
-            shown_fields = result["fields"] if result["has_direct_links"] else schema
-            self.form_discovery_table.setRowCount(len(shown_fields))
-            for row, field in enumerate(shown_fields):
-                destination = str(field.get("target_sheet") or "Data") + "!" + str(field.get("target_cell") or "")
-                values = [field.get("field", ""), destination, field.get("pdf_label", "")]
-                for column, value in enumerate(values):
-                    self.form_discovery_table.setItem(row, column, QTableWidgetItem(str(value)))
-            if result["has_direct_links"]:
-                self.form_discovery_summary.setText(
-                    f"Found {result['matched_fields']} of {result['all_fields']} Data fields directly "
-                    f"referenced by {len(names)} selected sheet(s), across {result['formula_count']} formulas. "
-                    "These are dependency hints; AOF Desk still keeps every Data field available for review "
-                    "so indirect or manually entered fields are not silently missed."
-                )
-                if result["unmatched_data_references"]:
-                    self.form_discovery_summary.setText(
-                        self.form_discovery_summary.text() + "\nUnmapped Data references: "
-                        + ", ".join(result["unmatched_data_references"][:20])
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            self._background_mode = None
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _apply_form_discovery_result(self, payload):
+        result = payload["result"]
+        schema = payload["schema"]
+        self.form_field_discovery = result
+        relevant_targets = {
+            str(item.get("target_cell", "")).replace("$", "").upper()
+            for item in (result["fields"] if result["has_direct_links"] else schema)
+        }
+        for row, candidate in enumerate(self.candidates):
+            target = str(candidate.get("target_cell", "")).replace("$", "").upper()
+            candidate["selected_form_relevant"] = bool(target and target in relevant_targets)
+            if row < self.candidate_table.rowCount():
+                status_item = self.candidate_table.item(row, 6)
+                if status_item:
+                    suffix = (
+                        " · selected-form linked" if candidate["selected_form_relevant"]
+                        else " · other Data field (kept)"
                     )
-            else:
-                self.form_discovery_summary.setText(
-                    "No direct Data-cell formulas were found. " + result["unresolved_reason"]
-                    + f" Showing all {len(schema)} authoritative Data fields; no fields have been excluded."
+                    status_item.setText(
+                        status_item.text().split(" · selected-form", 1)[0]
+                        .split(" · other Data field", 1)[0] + suffix
+                    )
+        shown_fields = result["fields"] if result["has_direct_links"] else schema
+        self.form_discovery_table.setRowCount(len(shown_fields))
+        for row, field in enumerate(shown_fields):
+            destination = str(field.get("target_sheet") or "Data") + "!" + str(field.get("target_cell") or "")
+            for column, value in enumerate([
+                field.get("field", ""), destination, field.get("pdf_label", "")
+            ]):
+                self.form_discovery_table.setItem(row, column, QTableWidgetItem(str(value)))
+        if result["has_direct_links"]:
+            detail = (
+                f"Found {result['matched_fields']} of {result['all_fields']} Data fields directly "
+                f"referenced by {len(result['selected_sheets'])} selected sheet(s), across "
+                f"{result['formula_count']} formulas. All Data fields remain available for review."
+            )
+            if result["unmatched_data_references"]:
+                detail += "\nUnmapped Data references: " + ", ".join(
+                    result["unmatched_data_references"][:20]
                 )
-            self._workflow_complete(
-                "Form field scan complete",
-                f"Inspected {len(names)} selected form sheet(s). {len(shown_fields)} relevant field row(s) are shown."
+        else:
+            detail = (
+                "No direct Data-cell formulas were found. " + result["unresolved_reason"]
+                + f" Showing all {len(schema)} authoritative Data fields; no fields were excluded."
             )
-        except Exception as exc:
-            self._workflow_failed(
-                "Find relevant form fields", exc,
-                "Confirm the selected sheets still exist and that the working workbook is accessible. "
-                "If the workbook uses macros or named ranges, continue with the complete Data field list."
-            )
-            QMessageBox.critical(self, "Form field scan error", explain_error(exc, "finding form fields"))
+        self.form_discovery_summary.setText(detail)
+        self._background_mode = None
+        self._hide_background_progress()
+        self.cancel_operation_button.show()
+        self._workflow_complete(
+            "Form field scan complete",
+            f"Inspected {len(result['selected_sheets'])} selected form sheet(s). "
+            f"{len(shown_fields)} relevant field row(s) are shown.",
+        )
+
 
     def refresh_preview(self):
         source = self.active_workbook_path()
