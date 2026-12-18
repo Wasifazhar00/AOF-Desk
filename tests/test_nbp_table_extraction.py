@@ -185,3 +185,25 @@ def test_three_column_row_keeps_unpaired_final_label_as_blank():
     assert fields[1]["english_label"] == "No. of years in Employment"
     assert fields[1]["value"] == ""
     assert fields[1]["page"] == 2
+
+
+def test_garbled_urdu_font_run_isolated_even_without_arabic_unicode():
+    from aofdesk.services.nbp_table_extraction import split_cell_scripts
+
+    class FontRunPage:
+        def get_text(self, mode, **kwargs):
+            assert mode == "rawdict"
+            def chars(text, x):
+                return [
+                    {"c": char, "bbox": (x + index * 4, 20, x + index * 4 + 4, 34)}
+                    for index, char in enumerate(text)
+                ]
+            return {"blocks": [{"lines": [{"spans": [
+                {"font": "Helvetica", "chars": chars("Account Number", 10)},
+                {"font": "Arial", "chars": chars("garbled Urdu glyphs", 90)},
+            ]}]}]}
+
+    parts = split_cell_scripts(FontRunPage(), (0, 0, 220, 40))
+    assert parts.english == "Account Number"
+    assert parts.urdu == "garbled Urdu glyphs"
+    assert parts.urdu_bbox is not None
