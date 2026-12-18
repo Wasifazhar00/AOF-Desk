@@ -20,3 +20,5 @@ Runtime offline-policy AST guard and final NBP fixes included · 2026-12-18
 Conditional business-field safety and runtime offline policy guard included · 2026-12-18
 
 - Extract reviewed-save worker task into a separately unit-tested service; verify COM cleanup and compatibility fallback behavior.
+
+- Move workbook preview HTML generation off the UI thread; keep QTextDocument installation on the UI thread.
