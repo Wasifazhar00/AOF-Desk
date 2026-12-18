@@ -50,7 +50,7 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
 
     output = write_manifest(bundle)
     raw = output.read_bytes()
-    assert raw.endswith(b"\\n")
+    assert raw.endswith(b"\n")
     manifest = json.loads(raw.decode("utf-8"))
     paths = {entry["path"] for entry in manifest["files"]}
     assert "assets/urdu_wordlist.txt" in paths
