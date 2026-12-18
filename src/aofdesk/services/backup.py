@@ -37,7 +37,7 @@ def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90,
 def re_backup_name(name: str) -> bool:
     """Match timestamped backups produced by this module, not arbitrary files."""
     import re
-    return bool(re.fullmatch(r".+_\d{8}-\d{6}-\d{6}\.(?:xlsx|xlsm)", name, re.IGNORECASE))
+    return bool(re.fullmatch(r".+_\d{8}-\d{6}-\d{6}(?:-\d+)?\.(?:xlsx|xlsm)", name, re.IGNORECASE))
 
 
 def cleanup_working_copies(directory: str | Path, older_than_days: int = 30,
@@ -72,6 +72,10 @@ def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Pat
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     destination = folder / f"{src.stem}_{stamp}{src.suffix}"
+    collision = 1
+    while destination.exists():
+        destination = folder / f"{src.stem}_{stamp}-{collision}{src.suffix}"
+        collision += 1
     shutil.copy2(src, destination)
     prune_backups(folder, prefix=f"{src.stem}_")
     return destination
