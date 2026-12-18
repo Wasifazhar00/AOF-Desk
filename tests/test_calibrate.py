@@ -39,3 +39,13 @@ def test_calibration_output_is_valid_json_with_real_trailing_newline(tmp_path):
     assert raw.endswith(b"\n")
     assert json.loads(raw.decode("utf-8"))["sample_count"] == 20
     assert result["status"] == "calibrated"
+
+
+
+def test_calibration_rejects_string_boolean_values():
+    import pytest
+
+    from scripts.calibrate import fit_isotonic
+
+    with pytest.raises(ValueError, match="boolean correct"):
+        fit_isotonic([{"confidence": 90, "correct": "false"}])
