@@ -376,10 +376,35 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     catalog = label_catalog or {}
     prepared = []
     alias_owners: dict[str, set[str]] = {}
+    context_text = " ".join(
+        str(field.get("value", ""))
+        for field in fields
+        if normalize_label(field.get("english_label", "")) in {
+            "consumersegment", "occupation", "workingas", "natureofbusiness"
+        }
+    ).casefold()
+    business_context = any(token in context_text for token in (
+        "business", "self employed", "self-employed", "sole proprietor",
+        "soleproprietor", "trader", "merchant", "proprietor", "shop owner",
+    ))
     for item in schema:
         target = str(item.get("target_cell", "")).strip().upper()
-        aliases = [str(item.get("field", "")).strip(),
-                   str(item.get("pdf_label", "")).strip()]
+        value_type = str(item.get("value_type", "")).casefold()
+        if value_type == "businessname" and not business_context:
+            prepared.append((item, [], set(), True))
+            continue
+        if value_type == "businessnature":
+            # The workbook's current "Employer Name" hint is only a guess;
+            # never copy an employer/business name into a nature-of-business
+            # field. Require an explicit printed Nature of Business label.
+            aliases = [
+                str(item.get("field", "")).strip(),
+                "Nature of Business",
+                "Business Nature",
+            ]
+        else:
+            aliases = [str(item.get("field", "")).strip(),
+                       str(item.get("pdf_label", "")).strip()]
         for label in tuple(aliases):
             aliases.extend(catalog.get(label, []))
         if learning_store:
@@ -392,10 +417,32 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         normalized = {normalize_label(alias) for alias in aliases if normalize_label(alias)}
         for alias in normalized:
             alias_owners.setdefault(alias, set()).add(target)
-        prepared.append((item, aliases, normalized))
+        prepared.append((item, aliases, normalized, False))
 
     results = []
-    for item, aliases, normalized in prepared:
+    for item, aliases, normalized, not_applicable in prepared:
+        if not_applicable:
+            target = str(item.get("target_cell", "")).strip().upper()
+            results.append({
+                "field": item.get("field", target),
+                "value": "",
+                "page": "—",
+                "source": "Not applicable for this customer",
+                "source_label": item.get("pdf_label", item.get("field", "")),
+                "source_urdu_label": "",
+                "source_line": "",
+                "target_cell": target,
+                "target_sheet": item.get("target_sheet") or "Data",
+                "confidence": None,
+                "pairing_confidence": None,
+                "needs_review": False,
+                "not_found": False,
+                "not_applicable": True,
+                "ambiguous": False,
+                "value_type": item.get("value_type", "Text"),
+                "suspicious_value": False,
+            })
+            continue
         matches = []
         for field in fields:
             label = normalize_label(field.get("english_label", ""))
