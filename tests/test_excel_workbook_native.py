@@ -119,7 +119,7 @@ def test_native_prepare_preserves_source_and_validates_review_sheet(tmp_path, mo
     assert output.is_file()
     assert source.read_bytes() == b"original workbook"
     assert workbook.saved and workbook.closed
-    assert excel.recalculated and excel.quit
+    assert not excel.recalculated and excel.quit
 
 
 def test_native_review_sheet_write_preserves_operator_corrections(tmp_path, monkeypatch):
