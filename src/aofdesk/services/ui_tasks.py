@@ -1,0 +1,402 @@
+"""Background tasks for workbook setup, extraction and review support.
+
+The task factories in this module contain no Qt widget access. They return plain
+Python data so the GUI thread can apply results safely after completion.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+
+
+def _com_initialize():
+    try:
+        import pythoncom
+    except ImportError as exc:
+        from .excel_workbook import ExcelAutomationUnavailable
+        raise ExcelAutomationUnavailable(
+            "Microsoft Excel automation is unavailable. Install pywin32 and Microsoft Excel, "
+            "or choose the explicitly warned compatibility mode."
+        ) from exc
+    pythoncom.CoInitialize()
+    return pythoncom
+
+
+def _working_directory():
+    import os
+    return Path(os.environ.get(
+        "LOCALAPPDATA", str(Path.home() / "AppData" / "Local")
+    )) / "AOFDesk" / "Working"
+
+
+def make_workbook_setup_task(source, *, native=True, working_dir=None):
+    """Back up, copy and inspect a workbook away from the GUI thread."""
+    source_path = Path(source).expanduser().resolve()
+    folder = Path(working_dir) if working_dir else _working_directory()
+
+    def task(progress, cancel_token):
+        from .backup import backup_file, cleanup_working_copies
+        from .workbook import inspect_workbook, prepare_working_copy
+
+        cancel_token.raise_if_cancelled()
+        progress("Workbook setup", 0, 0, None, "Creating a safety backup of the selected original…")
+        backup = backup_file(source_path)
+        cancel_token.raise_if_cancelled()
+        if native:
+            com = None
+            try:
+                com = _com_initialize()
+                from .excel_workbook import prepare_working_copy_with_excel
+                working = prepare_working_copy_with_excel(source_path, working_dir=folder)
+            except Exception as exc:
+                return {"mode": "workbook_setup", "native_error": str(exc),
+                        "source": str(source_path), "backup": str(backup)}
+            finally:
+                if com is not None:
+                    com.CoUninitialize()
+        else:
+            working = prepare_working_copy(source_path, working_dir=folder)
+        cancel_token.raise_if_cancelled()
+        progress("Workbook inspection", 0, 0, None, "Reading workbook sheets and form structure…")
+        info = inspect_workbook(working)
+        cleanup_working_copies(folder, keep=working)
+        progress("Workbook setup", 1, 1, 0, "Protected working copy is ready.")
+        return {"mode": "workbook_setup", "source": str(source_path),
+                "working_copy": str(working), "backup": str(backup),
+                "info": info, "native": bool(native)}
+
+    return task
+
+
+def make_new_customer_task(source, previous_copy=None, *, native=True, working_dir=None):
+    """Create a fresh customer copy and clear only Data destination cells."""
+    source_path = Path(source).expanduser().resolve()
+    previous = Path(previous_copy).expanduser().resolve() if previous_copy else None
+    folder = Path(working_dir) if working_dir else _working_directory()
+
+    def task(progress, cancel_token):
+        from .backup import cleanup_working_copies, delete_working_copy
+        from .workbook import (
+            prepare_working_copy, clear_customer_values_compat,
+        )
+        from .workbook_data import read_data_extraction_schema, read_extraction_schema
+
+        cancel_token.raise_if_cancelled()
+        progress("New customer setup", 0, 0, None, "Reading the Data master-field destinations…")
+        schema = read_data_extraction_schema(
+            source_path, read_extraction_schema(source_path)
+        )
+        cells = list(dict.fromkeys(
+            str(item.get("target_cell", "")).strip().upper()
+            for item in schema if item.get("target_cell")
+        ))
+        if not cells:
+            raise ValueError(
+                "No Data destination cells were found. The current customer session was not changed."
+            )
+        cancel_token.raise_if_cancelled()
+        if native:
+            working = None
+            com = None
+            try:
+                com = _com_initialize()
+                from .excel_workbook import (
+                    prepare_working_copy_with_excel, clear_customer_values_with_excel,
+                )
+                working = prepare_working_copy_with_excel(source_path, working_dir=folder)
+                clear_customer_values_with_excel(working, cells)
+            except Exception as exc:
+                if working:
+                    from .backup import delete_working_copy
+                    delete_working_copy(working, folder)
+                return {"mode": "new_customer", "native_error": str(exc),
+                        "source": str(source_path), "previous_copy": str(previous or ""),
+                        "schema": schema, "cells": cells}
+            finally:
+                if com is not None:
+                    com.CoUninitialize()
+        else:
+            working = prepare_working_copy(source_path, working_dir=folder)
+            try:
+                clear_customer_values_compat(working, cells)
+            except Exception:
+                delete_working_copy(working, folder)
+                raise
+        cancel_token.raise_if_cancelled()
+        cleanup_working_copies(folder, keep=working)
+        if previous and previous != working.resolve():
+            delete_working_copy(previous, folder)
+        progress("New customer setup", 1, 1, 0,
+                 f"Fresh working copy ready; cleared {len(cells)} Data value cell(s).")
+        return {"mode": "new_customer", "source": str(source_path),
+                "working_copy": str(working), "schema": schema,
+                "cells": cells, "native": bool(native)}
+
+    return task
+
+
+def make_form_discovery_task(workbook_path, selected_sheets, schema):
+    """Inspect workbook formula dependencies away from the GUI thread."""
+    source = str(Path(workbook_path).expanduser().resolve())
+    names = list(selected_sheets)
+    fields = [dict(item) for item in schema]
+
+    def task(progress, cancel_token):
+        from .form_field_discovery import find_data_fields_used_by_sheets
+        cancel_token.raise_if_cancelled()
+        progress("Form dependency scan", 0, 0, None,
+                 f"Scanning formulas in {len(names)} selected form sheet(s)…")
+        result = find_data_fields_used_by_sheets(source, names, fields)
+        cancel_token.raise_if_cancelled()
+        progress("Form dependency scan", 1, 1, 0,
+                 f"Inspected {result['formula_count']} formulas.")
+        return {"mode": "form_discovery", "result": result, "schema": fields}
+
+    return task
+
+
+def make_candidate_write_task(workbook_path, candidates, *, native=True):
+    """Mirror extracted candidates into the app-owned review sheet in a worker."""
+    source = str(Path(workbook_path).expanduser().resolve())
+    snapshot = [dict(item) for item in candidates]
+
+    def task(progress, cancel_token):
+        cancel_token.raise_if_cancelled()
+        progress("Review workbook sync", 0, 0, None,
+                 "Saving the review evidence sheet in the working copy…")
+        if native:
+            com = None
+            try:
+                com = _com_initialize()
+                from .excel_workbook import write_extraction_candidates_with_excel
+                write_extraction_candidates_with_excel(source, snapshot)
+            except Exception as exc:
+                return {"mode": "candidate_write", "native_error": str(exc)}
+            finally:
+                if com is not None:
+                    com.CoUninitialize()
+        else:
+            from .workbook import write_extraction_candidates
+            write_extraction_candidates(source, snapshot)
+        cancel_token.raise_if_cancelled()
+        progress("Review workbook sync", 1, 1, 0,
+                 "Review evidence sheet updated; Data values remain unchanged.")
+        return {"mode": "candidate_write", "saved": True}
+
+    return task
+
+
+def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
+                                learning_store, identity_baseline, *,
+                                native_workbook=True):
+    """Run the legacy PDF/OCR/mapping path and review-sheet sync in a worker."""
+    pdf = str(Path(pdf_path).expanduser().resolve())
+    workbook = str(Path(workbook_path).expanduser().resolve()) if workbook_path else None
+    selected_scope = str(form_scope or "*").strip()
+    available_scopes = list(scopes)
+    baseline = dict(identity_baseline or {})
+
+    def task(progress, cancel_token):
+        from .pdf_reader import extract_pdf
+        from .ocr import ocr_pdf_pages_data, ocr_pdf_region_data
+        from .field_extract import (
+            extract_labeled_candidates, extract_from_workbook_schema,
+            is_suspicious_value, detect_form_scope,
+        )
+        from .workbook_data import (
+            read_urdu_character_map, normalize_urdu_text, read_extraction_schema,
+            read_data_extraction_schema, read_label_catalog,
+        )
+        from .learning import normalize_label
+        from .reconcile import candidates_to_identity, compare_identity
+        from .applicants import review_applicant_structure
+        from .validation import confidence_requires_review
+
+        cancel_token.raise_if_cancelled()
+        progress("PDF text extraction", 0, 0, None, "Reading native PDF text and checking scanned pages…")
+        pages = extract_pdf(pdf)
+        cancel_token.raise_if_cancelled()
+        pending_ocr = [index for index, page in enumerate(pages) if page.is_scanned]
+        ocr_errors = []
+
+        def report_ocr_progress(done, total, page_index, succeeded):
+            cancel_token.raise_if_cancelled()
+            state = "read" if succeeded else "needs manual review"
+            progress("Offline page OCR", done, total, None,
+                     f"Page {page_index + 1} {state} · {done} of {total} scanned pages.")
+
+        ocr_results, ocr_failures = ocr_pdf_pages_data(
+            pdf, pending_ocr, max_workers=2, progress_callback=report_ocr_progress,
+        )
+        ocr_pages = 0
+        for index in pending_ocr:
+            cancel_token.raise_if_cancelled()
+            if index in ocr_results:
+                result = ocr_results[index]
+                pages[index].ocr_text = result["text"]
+                pages[index].ocr_confidence = result["mean_word_confidence"]
+                pages[index].low_confidence_words = result.get("low_confidence_words", 0)
+                ocr_pages += 1
+            else:
+                ocr_errors.append(
+                    "Page " + str(index + 1) + ": " + ocr_failures.get(index, "OCR failed")
+                )
+
+        detected_scope = "*"
+        schema = []
+        if workbook:
+            progress("Workbook schema matching", 0, 0, None,
+                     "Loading the authoritative Data fields and label catalogue…")
+            detected_scope = detect_form_scope(pages, available_scopes)
+            char_map = read_urdu_character_map(workbook)
+            for page in pages:
+                page.text = normalize_urdu_text(page.text, char_map)
+                page.ocr_text = normalize_urdu_text(page.ocr_text, char_map)
+            schema = read_data_extraction_schema(
+                workbook, read_extraction_schema(workbook)
+            )
+            if not schema:
+                return {"mode": "legacy_result", "result": {
+                    "pages": pages, "schema": [], "candidates": [], "fields": [],
+                    "master_identity": {}, "ocr_pages": ocr_pages,
+                    "ocr_errors": ocr_errors, "no_schema": True,
+                    "detected_scope": detected_scope,
+                }}
+            catalog = read_label_catalog(workbook)
+            candidates = extract_from_workbook_schema(
+                pages, schema, catalog, learning_store, selected_scope
+            )
+        else:
+            candidates = extract_labeled_candidates(pages, learning_store, selected_scope)
+
+        cancel_token.raise_if_cancelled()
+        incoming = candidates_to_identity([
+            item for item in candidates
+            if not confidence_requires_review(
+                item.get("source"), item.get("confidence"),
+                item.get("low_confidence_words", 0),
+            )
+        ])
+        identity_keys = ("account_number", "cif", "cnic")
+        reconciliation = None
+        new_baseline = baseline
+        if baseline:
+            reconciliation = compare_identity(baseline, incoming)
+        elif any(incoming.get(key) for key in identity_keys):
+            new_baseline = incoming
+
+        active_scope = selected_scope
+        rule_warnings = []
+        for rule in list(getattr(learning_store, "rules", [])):
+            cancel_token.raise_if_cancelled()
+            anchor = rule.get("region_anchor")
+            if (not anchor or active_scope in ("", "*")
+                    or rule.get("form", "*") != active_scope):
+                continue
+            target_cell = str(rule.get("target_cell", "")).strip().upper()
+            candidate = next((item for item in candidates
+                              if str(item.get("target_cell", "")).strip().upper() == target_cell
+                              and target_cell), None)
+            if candidate is None:
+                continue
+            try:
+                region_page = int(anchor.get("page_index", 0))
+                if region_page < 0 or region_page >= len(pages):
+                    continue
+                expected_alias = normalize_label(rule.get("alias", ""))
+                page_evidence = normalize_label(
+                    pages[region_page].text + " " + pages[region_page].ocr_text
+                )
+                if expected_alias and expected_alias not in page_evidence:
+                    continue
+                region_rect = tuple(anchor.get("rect", []))
+                region_result = ocr_pdf_region_data(pdf, region_page, region_rect)
+                expected_size = anchor.get("page_size", [])
+                actual_size = region_result.get("page_size", [])
+                if expected_size and (
+                    len(expected_size) != 2 or len(actual_size) != 2
+                    or any(
+                        abs(float(a) - float(b)) / max(float(a), 1.0) > 0.03
+                        for a, b in zip(expected_size, actual_size, strict=True)
+                    )
+                ):
+                    continue
+                value = " ".join(str(region_result.get("text", "")).split()).strip()
+                if value:
+                    candidate["value"] = value
+                    candidate["page"] = region_page + 1
+                    candidate["source"] = "Learned region OCR"
+                    candidate["confidence"] = region_result.get("mean_word_confidence")
+                    candidate["not_found"] = False
+                    candidate["suspicious_value"] = is_suspicious_value(value)
+                    candidate["region_anchor"] = anchor
+            except Exception as exc:
+                rule_warnings.append(str(exc))
+
+        applicant_review = review_applicant_structure(candidates, selected_scope)
+        cancel_token.raise_if_cancelled()
+        write_warning = ""
+        if workbook:
+            if native_workbook:
+                com = None
+                try:
+                    com = _com_initialize()
+                    from .excel_workbook import write_extraction_candidates_with_excel
+                    write_extraction_candidates_with_excel(workbook, candidates)
+                except Exception as exc:
+                    write_warning = (
+                        "Could not mirror review candidates through Excel: " + str(exc)
+                    )
+                finally:
+                    if com is not None:
+                        com.CoUninitialize()
+            else:
+                try:
+                    from .workbook import write_extraction_candidates
+                    write_extraction_candidates(workbook, candidates)
+                except Exception as exc:
+                    write_warning = "Could not update the AOF_Extraction sheet: " + str(exc)
+
+        cancel_token.raise_if_cancelled()
+        progress("Review preparation", len(candidates), max(len(candidates), 1), 0,
+                 f"Prepared {len(candidates)} candidate field(s) for operator review.")
+        return {"mode": "legacy_result", "result": {
+            "pages": pages, "schema": schema, "candidates": candidates,
+            "fields": [], "master_identity": {}, "ocr_pages": ocr_pages,
+            "ocr_errors": ocr_errors, "detected_scope": detected_scope,
+            "identity_reconciliation": reconciliation,
+            "customer_identity_baseline": new_baseline,
+            "applicant_review": applicant_review,
+            "rule_warnings": rule_warnings, "write_warning": write_warning,
+            "no_schema": False,
+        }}
+
+    return task
+
+
+def make_approximate_pdf_render_task(html, destination, sheet_count):
+    """Render the explicitly approximate HTML preview to PDF away from the UI."""
+    output = Path(destination).expanduser().resolve()
+    markup = str(html)
+
+    def task(progress, cancel_token):
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtPrintSupport import QPrinter
+
+        cancel_token.raise_if_cancelled()
+        progress("Approximate PDF rendering", 0, 0, None,
+                 "Rendering the reconstructed workbook pages…")
+        document = QTextDocument()
+        document.setHtml(markup)
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(str(output))
+        document.print(printer)
+        cancel_token.raise_if_cancelled()
+        if not output.is_file() or output.stat().st_size < 100:
+            raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
+        progress("Approximate PDF rendering", 1, 1, 0,
+                 f"Rendered {int(sheet_count)} selected sheet(s).")
+        return {"mode": "pdf_export_approx", "path": str(output)}
+
+    return task
