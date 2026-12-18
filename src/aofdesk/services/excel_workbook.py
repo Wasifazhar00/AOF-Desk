@@ -50,20 +50,21 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
             + str(exc)
         ) from exc
 
-    target.parent.mkdir(parents=True, exist_ok=True)
-    source_backup = backup_file(source_path)
-    temp_handle = tempfile.NamedTemporaryFile(
-        prefix=target.stem + "_AOFDesk_",
-        suffix=target.suffix,
-        dir=target.parent,
-        delete=False,
-    )
-    temporary = Path(temp_handle.name)
-    temp_handle.close()
-
     workbook = None
+    temporary = None
+    source_backup = None
     saved = False
     try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source_backup = backup_file(source_path)
+        temp_handle = tempfile.NamedTemporaryFile(
+            prefix=target.stem + "_AOFDesk_",
+            suffix=target.suffix,
+            dir=target.parent,
+            delete=False,
+        )
+        temporary = Path(temp_handle.name)
+        temp_handle.close()
         shutil.copy2(source_path, temporary)
         excel.Visible = False
         excel.DisplayAlerts = False
@@ -107,7 +108,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
             backup_file(target)
         os.replace(temporary, target)
         return source_backup
-    except (ValueError, FileNotFoundError):
+    except (ValueError, FileNotFoundError, OSError):
         raise
     except Exception as exc:
         raise ExcelAutomationUnavailable(
@@ -126,7 +127,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 excel.Quit()
             except Exception:
                 pass
-        if temporary.exists():
+        if temporary is not None and temporary.exists():
             try:
                 temporary.unlink()
             except OSError:
