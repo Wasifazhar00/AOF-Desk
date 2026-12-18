@@ -188,7 +188,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             source_urdu = "ocr" if urdu else "none"
         return [ExtractedField(english, urdu, value, "text",
                                source_urdu, "text",
-                               page_number, row_bbox, min(0.99, 0.75 + ocr_conf / 400)).to_dict()]
+                               page_number, row_bbox, 0.98, urdu_confidence=ocr_conf if source_urdu == "ocr" else None).to_dict()]
     pairs = [(0, 1)] if len(cells) == 2 else ([(0, 1), (2, 3)] if len(cells) >= 4 else [])
     output = []
     for label_index, value_index in pairs:
@@ -213,7 +213,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), "text",
             source_urdu, "text", page_number, row_bbox,
-            min(0.99, 0.75 + ocr_conf / 400)).to_dict())
+            0.95, urdu_confidence=ocr_conf if source_urdu == "ocr" else None).to_dict())
     return output
 
 
