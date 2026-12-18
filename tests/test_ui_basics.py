@@ -301,3 +301,47 @@ def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
     assert window.candidate_table.cellWidget(499, 8) is None
     assert window._row_decision(499) == "Keep"
     window.close()
+
+
+
+def test_workbook_import_is_submitted_to_worker(qapp, tmp_path, monkeypatch):
+    source = tmp_path / "master.xlsx"
+    source.write_bytes(b"placeholder workbook")
+    window = MainWindow()
+    submitted = []
+    monkeypatch.setattr(window.progress_controller, "start", submitted.append)
+
+    assert window.load_workbook_path(source) is True
+    assert len(submitted) == 1
+    assert window._background_mode == "workbook_setup"
+    window.close()
+
+
+def test_form_dependency_scan_is_submitted_to_worker(qapp, tmp_path, monkeypatch):
+    source = tmp_path / "working.xlsx"
+    source.write_bytes(b"placeholder workbook")
+    window = MainWindow()
+    monkeypatch.setattr(window, "active_workbook_path", lambda: source)
+    monkeypatch.setattr(window, "selected_form_names", lambda: ["Account Form"])
+    submitted = []
+    monkeypatch.setattr(window.progress_controller, "start", submitted.append)
+
+    window.discover_form_fields()
+
+    assert len(submitted) == 1
+    assert window._background_mode == "form_discovery"
+    window.close()
+
+
+def test_approximate_pdf_render_task_produces_pdf(qapp, tmp_path):
+    from aofdesk.services.ui_tasks import make_approximate_pdf_render_task
+
+    output = tmp_path / "approximate.pdf"
+    result = make_approximate_pdf_render_task(
+        "<html><body><h1>AOF Desk test</h1><p>Rendered off the UI thread.</p></body></html>",
+        output, 1,
+    )(lambda *args: None, type("Token", (), {"raise_if_cancelled": lambda self: None})())
+
+    assert result["mode"] == "pdf_export_approx"
+    assert output.is_file()
+    assert output.read_bytes().startswith(b"%PDF")
