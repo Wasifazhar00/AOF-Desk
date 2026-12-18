@@ -624,7 +624,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_start("PDF export", "Preparing the selected form sheets for PDF export. Native Excel layout is preferred.")
         try:
             self.workflow_panel.set_busy("PDF export", "Microsoft Excel is rendering the selected sheets with their native print settings.")
-                try:
+            try:
                 export_sheets_to_pdf(source, names, path)
                 self._workflow_complete("PDF exported", "Selected sheets were exported using Microsoft Excel native print settings.")
                 self.status.setText("Selected sheets exported using Microsoft Excel print engine")
