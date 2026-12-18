@@ -1,0 +1,75 @@
+"""Background-safe NBP AOF extraction orchestration; never performs page-wide OCR."""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+
+import fitz
+
+from aofdesk.services.pdf_reader import ExtractedPage
+from aofdesk.services.nbp_table_extraction import (
+    extract_nbp_table_fields, map_nbp_fields_to_schema,
+)
+from aofdesk.services.workbook_data import (
+    read_data_extraction_schema, read_extraction_schema, read_label_catalog,
+)
+
+
+def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
+    """Identify the known four-page digitally generated NBP AOF profile."""
+    with fitz.open(pdf_path) as document:
+        if len(document) != 4:
+            return False
+        first_page = document[0].get_text("text", sort=True)
+        return bool(re.search(r"\\bNBP\\b|National Bank of Pakistan", first_page, re.I))
+
+
+def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
+                       form_scope: str = "*", learning_store=None,
+                       progress_cb=None, cancel_token=None) -> dict:
+    """Read exact English PDF text, OCR only Urdu label crops, and map to Data."""
+    pdf_path = Path(pdf_path).expanduser().resolve()
+    workbook_path = Path(workbook_path).expanduser().resolve()
+    pages = []
+    with fitz.open(pdf_path) as document:
+        total_pages = len(document)
+        for index, page in enumerate(document):
+            if cancel_token and cancel_token.is_cancelled():
+                return {"cancelled": True}
+            text = page.get_text("text", sort=True) or ""
+            word_count = len(page.get_text("words"))
+            pages.append(ExtractedPage(index + 1, text, False, word_count))
+            if progress_cb:
+                progress_cb("text layer", index + 1, total_pages, None,
+                            f"Text layer: page {index + 1} of {total_pages}")
+
+    diagnostics = {}
+    fields = extract_nbp_table_fields(
+        str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
+        diagnostics=diagnostics,
+    )
+    if cancel_token and cancel_token.is_cancelled():
+        return {"cancelled": True}
+
+    configured = read_extraction_schema(workbook_path)
+    schema = read_data_extraction_schema(workbook_path, configured)
+    if not schema:
+        raise ValueError(
+            "The Data sheet contains no recognized field labels and destination cells. "
+            "AOF Desk will not use PDF_Extractor as a substitute."
+        )
+    catalog = read_label_catalog(workbook_path)
+    candidates = map_nbp_fields_to_schema(
+        fields, schema, catalog, learning_store, form_scope,
+    )
+    if progress_cb:
+        progress_cb("validation", len(candidates), len(candidates), 0,
+                    f"Prepared {len(candidates)} Data-sheet review candidates")
+    return {
+        "cancelled": False,
+        "pages": pages,
+        "fields": fields,
+        "schema": schema,
+        "candidates": candidates,
+        "diagnostics": diagnostics,
+    }
