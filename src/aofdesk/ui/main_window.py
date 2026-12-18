@@ -1512,22 +1512,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             QMessageBox.critical(self, "Print error", explain_error(RuntimeError(detail), "printing"))
             return
-        if mode == "load_corrections":
-            self._background_mode = None
-            self.status.setText("Correction-sheet read cancelled")
-            self.workflow_panel.show_step(
-                "Correction read cancelled",
-                "The current review values remain unchanged.",
-            )
-            return
-        if mode == "print_render":
-            self._background_mode = None
-            self.status.setText("Print rendering cancelled")
-            self.workflow_panel.show_step(
-                "Print cancelled",
-                "The print rendering did not finish. Check the printer queue before retrying.",
-            )
-            return
         if mode == "form_discovery":
             self._background_mode = None
             self._workflow_failed(
@@ -1621,12 +1605,13 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "The operation stopped at a safe boundary. The original workbook and previous working session remain available.",
             )
             return
-        if mode == "form_discovery":
+        if mode in ("form_discovery", "load_corrections"):
             self._background_mode = None
-            self.status.setText("Form dependency scan cancelled")
+            label = "Form dependency scan" if mode == "form_discovery" else "Correction-sheet read"
+            self.status.setText(label + " cancelled")
             self.workflow_panel.show_step(
-                "Form scan cancelled",
-                "No fields were excluded. The complete Data field list remains available.",
+                label + " cancelled",
+                "The current review values remain unchanged. No Data fields were excluded or modified.",
             )
             return
         if mode == "candidate_write":
