@@ -218,3 +218,11 @@ def test_target_specific_learned_alias_does_not_leak_to_duplicate_data_label(tmp
     by_target = {item["target_cell"]: item for item in results}
     assert by_target["E20"]["value"] == "03001234567"
     assert by_target["E21"]["not_found"] is True
+
+
+def test_detects_minor_savings_form_scope():
+    from aofdesk.services.field_extract import detect_form_scope
+    from aofdesk.services.pdf_reader import ExtractedPage
+
+    pages = [ExtractedPage(1, "Minor Savings Account opening form", False, 5)]
+    assert detect_form_scope(pages, ["Individual Savings", "Minor Savings"]) == "Minor Savings"
