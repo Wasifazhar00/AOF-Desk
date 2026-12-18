@@ -1060,6 +1060,33 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_progress(event.stage, event.message, event.percent)
 
     def _on_background_finished(self, payload):
+        if payload.get("mode") == "save":
+            self._hide_background_progress()
+            result = payload.get("result", {})
+            if result.get("native_error"):
+                answer = QMessageBox.question(
+                    self, "Excel-native workbook editing unavailable",
+                    result["native_error"] + "\n\n"
+                    "Compatibility saving uses a Python workbook library. It preserves cell values, "
+                    "formulas and common formatting, but may not preserve every Excel drawing, shape, "
+                    "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self.native_excel_mode = False
+                    self._start_reviewed_save(native=False)
+                else:
+                    self._pending_save = None
+                    self._background_mode = None
+                    self.workflow_panel.show_step(
+                        "Save cancelled",
+                        "No approved changes were written. Your source workbook and working copy remain unchanged.",
+                    )
+                    self.cancel_operation_button.show()
+                return
+            self._finish_reviewed_save(result)
+            return
         if payload.get("mode") == "legacy":
             self._hide_background_progress()
             self._run_extraction_legacy()
@@ -1076,6 +1103,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         QTimer.singleShot(1500, self._hide_background_progress)
 
     def _on_background_failed(self, detail):
+        if getattr(self, "_background_mode", None) == "save":
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            self._background_mode = None
+            self._workflow_failed(
+                "Save workbook", RuntimeError(detail),
+                "The output was not committed. Your original workbook and app working copy are retained. Check that the destination is writable and retry.",
+            )
+            QMessageBox.critical(self, "Save error", explain_error(RuntimeError(detail), "saving the reviewed workbook"))
+            return
         self._hide_background_progress()
         self._workflow_failed(
             "PDF extraction", RuntimeError(detail),
@@ -1086,6 +1123,16 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_cancelled(self):
         self._hide_background_progress()
+        if getattr(self, "_background_mode", None) == "save":
+            self._background_mode = None
+            self._pending_save = None
+            self.cancel_operation_button.show()
+            self.status.setText("Save cancelled before writing · source workbook unchanged")
+            self.workflow_panel.show_step(
+                "Save cancelled",
+                "The save did not start. Your source workbook and working copy remain unchanged.",
+            )
+            return
         self.status.setText("Extraction cancelled · no customer values were approved")
         self.workflow_panel.show_step(
             "Extraction cancelled",
@@ -1521,17 +1568,17 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.information(self, "No changes", "No Update or Clear decisions were selected.")
             return
         source = self.active_workbook_path()
-        working_copy_before_save = source
-        backup_dir = self.workbook_path.parent / "AOF-Desk Backups"
-        suffix = source.suffix.lower()
+        if not source or not source.is_file():
+            QMessageBox.warning(self, "Workbook unavailable", "The active working workbook cannot be found. No changes were saved.")
+            return
         original = self.workbook_path or source
+        suffix = source.suffix.lower()
         path, _ = QFileDialog.getSaveFileName(
             self, "Save reviewed workbook as a new file",
             str(original.with_name(original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer") + "_reviewed" + suffix)),
             "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
-        self._workflow_start("Saving approved changes", "Validating the output path and writing only the approved Update/Clear decisions to a new workbook.")
         try:
             selected_output = Path(path).resolve()
             protected_paths = {source.resolve()}
@@ -1541,77 +1588,104 @@ class MainWindow(MainWindowPages, QMainWindow):
                 raise ValueError("Choose a new output filename. The original workbook and AOF Desk working copy are protected.")
             if selected_output.suffix.casefold() != suffix:
                 raise ValueError("Keep the same workbook file type as the source (" + suffix + ").")
-            self.workflow_panel.set_busy(
-                "Saving approved changes",
-                f"Applying {len(updates)} approved change(s) to a separate output file. This can take a little while.",
-            )
-            native_excel_save = self.native_excel_mode
-            if native_excel_save:
+        except Exception as exc:
+            QMessageBox.warning(self, "Invalid output path", str(exc))
+            return
+        self._pending_save = {
+            "source": str(source),
+            "output": str(selected_output),
+            "updates": updates,
+            "backup_dir": str(self.workbook_path.parent / "AOF-Desk Backups"),
+            "backup_reference": str(self.workbook_path),
+            "working_copy": str(source),
+            "native": bool(self.native_excel_mode),
+        }
+        self._start_reviewed_save(native=self._pending_save["native"])
+
+    def _start_reviewed_save(self, *, native):
+        pending = self._pending_save
+        self._background_mode = "save"
+        self._workflow_start(
+            "Saving approved changes",
+            "Writing only the approved Update/Clear decisions to a new workbook in the background. The original workbook remains protected.",
+        )
+        self.workflow_panel.set_busy(
+            "Saving approved changes",
+            f"Applying {len(pending['updates'])} approved change(s). You can continue using the window.",
+        )
+        self._show_background_progress()
+        self.cancel_operation_button.hide()  # An in-flight Excel COM save is not safely interruptible.
+        def task(progress, cancel_token):
+            cancel_token.raise_if_cancelled()
+            if native:
+                import pythoncom
+                pythoncom.CoInitialize()
                 try:
-                    backup = save_cell_updates_with_excel(
-                        source, path, updates,
-                        backup_dir=backup_dir, backup_reference=self.workbook_path,
-                    )
-                except ExcelAutomationUnavailable as native_error:
-                    answer = QMessageBox.question(
-                        self, "Excel-native workbook editing unavailable",
-                        str(native_error) + "\n\n"
-                        "Compatibility saving uses a Python workbook library. It preserves cell values, "
-                        "formulas and common formatting, but may not preserve every Excel drawing, shape, "
-                        "ActiveX object or workbook-specific feature. Continue with compatibility saving?",
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.No,
-                    )
-                    if answer != QMessageBox.StandardButton.Yes:
-                        self.workflow_panel.show_step("Save cancelled", "No approved changes were written. Your source workbook remains unchanged.")
-                        return
-                    self.workflow_panel.set_busy("Saving workbook", "Writing the approved values to the new compatibility copy.")
-                    native_excel_save = False
-                    self.native_excel_mode = False
-                    backup = save_cell_updates(
-                        source, path, updates,
-                        backup_dir=backup_dir, backup_reference=self.workbook_path,
-                    )
+                    try:
+                        backup = save_cell_updates_with_excel(
+                            pending["source"], pending["output"], pending["updates"],
+                            backup_dir=pending["backup_dir"],
+                            backup_reference=pending["backup_reference"],
+                        )
+                    except ExcelAutomationUnavailable as exc:
+                        return {"mode": "save", "native_error": str(exc)}
+                finally:
+                    pythoncom.CoUninitialize()
             else:
                 backup = save_cell_updates(
-                    source, path, updates,
-                    backup_dir=backup_dir, backup_reference=self.workbook_path,
+                    pending["source"], pending["output"], pending["updates"],
+                    backup_dir=pending["backup_dir"],
+                    backup_reference=pending["backup_reference"],
                 )
-            self.output_workbook_path = Path(path)
-            working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
-            delete_working_copy(working_copy_before_save, working_dir)
-            self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
-            self.status.setText("Reviewed output workbook saved · preview now uses this copy")
-            save_note = (
-                "Microsoft Excel edited the copied workbook directly; original workbook objects and VBA were preserved."
-                if native_excel_save else
-                "Compatibility save was used because Microsoft Excel automation was unavailable. Complex drawings or objects may not be preserved; inspect the workbook carefully before using it."
-            )
-            QMessageBox.information(
-                self, "Saved safely",
-                f"New workbook:\n{path}\n\nSource backup:\n{backup}\n\n{save_note}"
-            )
-            if self.batch_pdf_paths:
-                next_index = self.batch_pdf_index + 1
-                if next_index < len(self.batch_pdf_paths):
-                    self.batch_status.setText(
-                        f"Customer {self.batch_pdf_index + 1} saved. {len(self.batch_pdf_paths) - next_index} PDF(s) remain."
-                    )
-                    self.batch_continue_button.setEnabled(True)
-                    answer = QMessageBox.question(
-                        self, "Continue batch?",
-                        "This customer was saved. Start the next customer in a fresh working copy?",
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        QMessageBox.StandardButton.Yes,
-                    )
-                    if answer == QMessageBox.StandardButton.Yes:
-                        self.continue_batch()
-                else:
-                    self.continue_batch()
-        except Exception as exc:
-            self._workflow_failed("Save workbook", exc, "Choose a new filename in a folder where you have write permission. Close the destination workbook if it is open in Excel, and keep the original file extension.")
-            QMessageBox.critical(self, "Save error", explain_error(exc, "saving the reviewed workbook"))
+            progress("Workbook save", 1, 1, 0, "Verified output file has been written.")
+            return {"mode": "save", "backup": str(backup), "native": native}
+        try:
+            self.progress_controller.start(task)
+        except RuntimeError as exc:
+            self._hide_background_progress()
+            self.cancel_operation_button.show()
+            self._background_mode = None
+            QMessageBox.information(self, "Operation already running", str(exc))
 
+    def _finish_reviewed_save(self, payload):
+        pending = self._pending_save
+        output = Path(pending["output"])
+        backup = payload["backup"]
+        self.output_workbook_path = output
+        working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
+        delete_working_copy(Path(pending["working_copy"]), working_dir)
+        self._pending_save = None
+        self._background_mode = None
+        self._hide_background_progress()
+        self.cancel_operation_button.show()
+        self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
+        self.status.setText("Reviewed output workbook saved · preview now uses this copy")
+        save_note = (
+            "Microsoft Excel edited the copied workbook directly; original workbook objects and VBA were preserved."
+            if payload["native"] else
+            "Compatibility save was used because Microsoft Excel automation was unavailable. Complex drawings or objects may not be preserved; inspect the workbook carefully before using it."
+        )
+        QMessageBox.information(
+            self, "Saved safely",
+            f"New workbook:\n{output}\n\nSource backup:\n{backup}\n\n{save_note}"
+        )
+        if self.batch_pdf_paths:
+            next_index = self.batch_pdf_index + 1
+            if next_index < len(self.batch_pdf_paths):
+                self.batch_status.setText(
+                    f"Customer {self.batch_pdf_index + 1} saved. {len(self.batch_pdf_paths) - next_index} PDF(s) remain."
+                )
+                self.batch_continue_button.setEnabled(True)
+                answer = QMessageBox.question(
+                    self, "Continue batch?",
+                    "This customer was saved. Start the next customer in a fresh working copy?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.Yes,
+                )
+                if answer == QMessageBox.StandardButton.Yes:
+                    self.continue_batch()
+            else:
+                self.continue_batch()
 
     def refresh_rules_list(self):
         if not hasattr(self, "rules_list"):
