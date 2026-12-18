@@ -425,20 +425,28 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             })
             continue
         value = str(selected.get("value", "") or "")
+        pairing_confidence = float(selected.get("pairing_confidence") or 0)
+        english_confidence = float(selected.get("english_confidence", 1.0))
+        value_confidence = float(selected.get("value_confidence", 1.0))
+        confidence = round(min(pairing_confidence, english_confidence, value_confidence) * 100, 1)
+        field_key = normalize_label(item.get("field", ""))
+        strict = any(token in field_key for token in ("account number", "iban", "cnic", "identity no", "date", "amount"))
+        confidence_threshold = 98.0 if strict else 90.0
         results.append({
             "field": item.get("field", target),
             "value": value,
             "page": selected.get("page", "—"),
-            "source": "Native PDF text",
+            "source": "AcroForm" if selected.get("source_value") == "acroform" else "Native PDF text",
             "source_label": selected.get("english_label", ""),
             "source_urdu_label": selected.get("urdu_label", ""),
             "source_line": f"{selected.get('english_label', '')}: {value}",
             "target_cell": target,
             "target_sheet": target_sheet,
-            "confidence": 100.0,
-            "pairing_confidence": selected.get("pairing_confidence"),
-            "english_confidence": selected.get("english_confidence", 1.0),
-            "value_confidence": selected.get("value_confidence", 1.0),
+            "confidence": confidence,
+            "confidence_threshold": confidence_threshold,
+            "pairing_confidence": pairing_confidence,
+            "english_confidence": english_confidence,
+            "value_confidence": value_confidence,
             "urdu_confidence": selected.get("urdu_confidence"),
             "source_english": selected.get("source_english", "text"),
             "source_urdu": selected.get("source_urdu", "none"),
