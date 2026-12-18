@@ -99,11 +99,8 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 cell.Value = value
             elif decision != "keep":
                 raise ValueError("Unknown review decision: " + decision)
-        # No full calculation is needed here: the source values/formulas have
-        # not been edited. Excel will calculate normally when the user opens
-        # the working copy. Avoiding CalculateFullRebuild is a major win for
-        # templates containing many linked/formula-heavy form sheets.
-        report("Saving working copy", 88, "Saving the prepared workbook…")
+        workbook.ForceFullCalculation = True
+        excel.CalculateFullRebuild()
         workbook.Save()
         workbook.Close(SaveChanges=False)
         workbook = None
@@ -260,8 +257,10 @@ def prepare_working_copy_with_excel(source: str | Path,
                     "A sheet named AOF_Extraction already exists with a different layout. "
                     "Rename it in the working copy; AOF Desk will not overwrite it."
                 )
-        workbook.ForceFullCalculation = True
-        excel.CalculateFullRebuild()
+        # Import only adds helper metadata; it does not change customer values.
+        # Avoid a full dependency rebuild across every form sheet here. Excel
+        # will calculate normally when the user opens the working copy.
+        report("Saving working copy", 88, "Saving the prepared workbook…")
         workbook.Save()
         workbook.Close(SaveChanges=False)
         workbook = None
