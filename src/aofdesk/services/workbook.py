@@ -181,3 +181,30 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         return corrections
     finally:
         wb.close()
+
+
+def clear_customer_values_compat(path: str | Path, cells: list[str]) -> Path:
+    """Clear only the supplied Data value cells in an app-owned compatibility copy."""
+    import re
+    target = Path(path).expanduser().resolve()
+    unique_cells = list(dict.fromkeys(str(cell).strip().upper() for cell in cells if str(cell).strip()))
+    if any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell) for cell in unique_cells):
+        raise ValueError("A customer reset contains an invalid Data destination cell.")
+    wb = load_workbook(target, keep_vba=target.suffix.casefold() == ".xlsm")
+    try:
+        if "Data" not in wb.sheetnames:
+            raise ValueError("The Data master sheet is missing; customer reset was not performed.")
+        ws = wb["Data"]
+        for address in unique_cells:
+            if ws[address].data_type == "f":
+                raise ValueError(f"Data destination {address} contains a formula and cannot be reset as a customer value.")
+        for address in unique_cells:
+            ws[address] = None
+        if getattr(wb, "calculation", None) is not None:
+            wb.calculation.calcMode = "auto"
+            wb.calculation.fullCalcOnLoad = True
+            wb.calculation.forceFullCalc = True
+        wb.save(target)
+    finally:
+        wb.close()
+    return target
