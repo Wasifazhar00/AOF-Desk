@@ -1044,6 +1044,61 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._hide_background_progress()
             QMessageBox.information(self, "Operation already running", str(exc))
 
+    def _show_background_progress(self):
+        for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
+                       self.cancel_operation_button):
+            widget.show()
+        self.progress_bar.setValue(0)
+        self.progress_stage.setText("Starting")
+        self.progress_eta.setText("")
+
+    def _hide_background_progress(self):
+        for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
+                       self.cancel_operation_button):
+            widget.hide()
+
+    def _on_background_progress(self, event):
+        self.progress_stage.setText(event.stage)
+        self.progress_bar.setValue(event.percent)
+        self.progress_eta.setText(
+            f"~{round(event.eta_seconds)}s remaining"
+            if event.eta_seconds is not None and event.total > event.current else ""
+        )
+        self._workflow_progress(event.stage, event.message, event.percent)
+
+    def _on_background_finished(self, payload):
+        if payload.get("mode") == "legacy":
+            self._hide_background_progress()
+            self._run_extraction_legacy()
+            return
+        result = payload.get("result", {})
+        if result.get("cancelled"):
+            self._on_background_cancelled()
+            return
+        self._apply_nbp_extraction_result(result)
+        self.progress_bar.setValue(100)
+        self.progress_stage.setText("Complete ✓")
+        self.progress_eta.setText("")
+        self.cancel_operation_button.hide()
+        QTimer.singleShot(1500, self._hide_background_progress)
+
+    def _on_background_failed(self, detail):
+        self._hide_background_progress()
+        self._workflow_failed(
+            "PDF extraction", RuntimeError(detail),
+            "Check the PDF, the Data sheet field layout, and the bundled Urdu OCR assets. "
+            "No customer values are written until you approve them.",
+        )
+        QMessageBox.critical(self, "Extraction error", detail)
+
+    def _on_background_cancelled(self):
+        self._hide_background_progress()
+        self.status.setText("Extraction cancelled · no customer values were approved")
+        self.workflow_panel.show_step(
+            "Extraction cancelled",
+            "The background operation stopped at its next safe work boundary.",
+        )
+
     def _run_extraction_legacy(self):
         if not self.pdf_path:
             QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
