@@ -1,0 +1,41 @@
+"""Write SHA-256 manifest for the complete offline distribution payload."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+
+def build_manifest(bundle_root: Path) -> dict:
+    files = []
+    roots = [
+        (bundle_root / "assets", Path("assets")),
+        (bundle_root.parent / "tesseract", Path("../tesseract")),
+    ]
+    for source_root, relative_root in roots:
+        if not source_root.is_dir():
+            raise FileNotFoundError(f"Required bundle directory missing: {source_root}")
+        for path in sorted(item for item in source_root.rglob("*") if item.is_file()):
+            relative = relative_root / path.relative_to(source_root)
+            files.append({
+                "path": relative.as_posix(),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "size": path.stat().st_size,
+            })
+    if not any(item["path"].endswith("urd.traineddata") for item in files):
+        raise FileNotFoundError("Bundled urd.traineddata is missing.")
+    if not any(item["path"].endswith("eng.traineddata") for item in files):
+        raise FileNotFoundError("Bundled eng.traineddata is missing.")
+    return {"schema_version": 1, "algorithm": "sha256", "files": files}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bundle-root", type=Path, required=True,
+                        help="PyInstaller _internal directory")
+    args = parser.parse_args()
+    manifest = build_manifest(args.bundle_root.resolve())
+    output = args.bundle_root / "asset_manifest.json"
+    output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+    print(f"Verified manifest created: {output} ({len(manifest['files'])} files)")
