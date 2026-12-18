@@ -986,6 +986,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         self._show_background_progress()
         self._background_mode = "candidate_write"
+        self.cancel_operation_button.hide()
         try:
             self.progress_controller.start(
                 make_candidate_write_task(
@@ -1443,6 +1444,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.cancel_operation_button.show()
                 return
             self._background_mode = "pdf_export_approx_render"
+            self.cancel_operation_button.hide()
             try:
                 self.progress_controller.start(
                     make_approximate_pdf_render_task(
@@ -2109,11 +2111,13 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._workflow_start("Create backup", "Creating a timestamped backup in the background. AOF Desk remains responsive.")
         self._show_background_progress()
         self._background_mode = "backup"
+        self.cancel_operation_button.hide()
         try:
             self.progress_controller.start(make_backup_task(source))
         except RuntimeError as exc:
             self._hide_background_progress()
             self._background_mode = None
+            self.cancel_operation_button.show()
             QMessageBox.information(self, "Operation already running", str(exc))
 
     def refresh_backups(self):
