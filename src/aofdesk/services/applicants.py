@@ -10,7 +10,7 @@ def applicant_role_for_field(field: str, minor_context: bool = False) -> str:
         return "Guardian / Parent"
     if "minor" in label or "child applicant" in label:
         return "Minor Applicant"
-    if minor_context and any(token in label for token in ("account holder", "customer name", "name as per cnic", "applicant name", "cnic number")):
+    if minor_context and any(token in label for token in ("account holder", "customer name", "name as per cnic", "applicant name", "cnic number", "applicant 1")):
         return "Minor Applicant"
     if "joint applicant" in label:
         return "Joint Applicant 2"
@@ -46,6 +46,11 @@ def review_applicant_structure(candidates: list[dict], form_scope: str = "*") ->
             "Joint account selected, but the Data schema must identify both a primary applicant "
             "and at least one separate joint applicant destination. Add distinct applicant-specific "
             "Data labels and destinations before saving."
+        )
+    if minor_context and "Minor Applicant" not in roles:
+        issues.append(
+            "Minor account detected, but no separate minor-applicant identity fields were identified. "
+            "Add the minor applicant's own details to the Data schema."
         )
     if minor_context and "Guardian / Parent" not in roles:
         issues.append(
