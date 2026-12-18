@@ -108,6 +108,28 @@ def _table_rows(page: fitz.Page):
     return output
 
 
+def _inline_rows_from_page(page: fitz.Page, page_dict: dict, existing_rows: list) -> list:
+    """Find wide single-cell Pattern C/D lines missed by grid table detection."""
+    existing = {" ".join(text for text, _ in row).strip()
+                for row in existing_rows}
+    discovered = []
+    for block in page_dict.get("blocks", []):
+        for line in block.get("lines", []):
+            spans = line.get("spans", [])
+            text = "".join(span.get("text", "") for span in spans).strip()
+            if not text or text in existing:
+                continue
+            is_inline = INLINE_PATTERN.match(text) is not None
+            is_section = re.match(r"^[A-Z0-9 /&-]{3,}\\s*\\([^)]*\\)\\s*$", text) is not None
+            if not (is_inline or is_section):
+                continue
+            bbox = _union(tuple(float(value) for value in line.get("bbox", ())))
+            if bbox:
+                discovered.append([(text, bbox)])
+                existing.add(text)
+    return discovered
+
+
 def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = ""):
     if not ocr_reader or not bbox:
         return "", 0.0
@@ -224,6 +246,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                 f"Skipped declaration page {page_no}")
                 continue
             rows = _table_rows(page)
+            rows.extend(_inline_rows_from_page(page, page_dict, rows))
             for row_index, row in enumerate(rows, start=1):
                 if cancel_token and cancel_token.is_cancelled():
                     return results
