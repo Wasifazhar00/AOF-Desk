@@ -21,3 +21,21 @@ def test_calibration_requires_sufficient_labeled_samples(tmp_path):
     source.write_text('[{"confidence": 90, "correct": true}]', encoding="utf-8")
     with pytest.raises(ValueError, match="At least 20"):
         calibrate(source, tmp_path / "calibration.json")
+
+
+
+def test_calibration_output_is_valid_json_with_real_trailing_newline(tmp_path):
+    import json
+    from scripts.calibrate import calibrate
+
+    source = tmp_path / "samples.json"
+    source.write_text(json.dumps([
+        {"confidence": index * 5, "correct": index >= 10}
+        for index in range(20)
+    ]), encoding="utf-8")
+    output = tmp_path / "calibration.json"
+    result = calibrate(source, output)
+    raw = output.read_bytes()
+    assert raw.endswith(b"\n")
+    assert json.loads(raw.decode("utf-8"))["sample_count"] == 20
+    assert result["status"] == "calibrated"
