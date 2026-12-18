@@ -139,3 +139,34 @@ def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
     assert candidates[2]["not_found"] is False
     assert [item["page"] for item in candidates[0]["source_occurrences"]] == [1, 4]
     assert candidates[0]["source_urdu"] == "ocr"
+
+
+def test_pairing_confidence_is_independent_from_urdu_ocr_score():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    page = FakeTablePage()
+    fields = pair_table_row(
+        page, 1,
+        [("Account Numberاکاؤنٹ نمبر", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
+        (0, 0, 200, 20),
+        ocr_reader=lambda *_: {"text": "اکاؤنٹ نمبر", "confidence": 32},
+    )
+    assert fields[0]["pairing_confidence"] == 0.95
+    assert fields[0]["urdu_confidence"] == 32
+
+
+def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
+    from scripts.generate_nbp_fixtures import generate_fixtures
+    from aofdesk.services.nbp_table_extraction import split_cell_scripts
+
+    fixture = generate_fixtures(tmp_path)[2]
+    with fitz.open(fixture) as document:
+        page = document[0]
+        blocks = page.get_text("dict")["blocks"]
+        line = next(
+            line for block in blocks for line in block.get("lines", [])
+            if "Account Type:" in "".join(span.get("text", "") for span in line.get("spans", []))
+        )
+        parts = split_cell_scripts(page, line["bbox"])
+    assert parts.english == "Account Type"
+    assert parts.value == "Current"
