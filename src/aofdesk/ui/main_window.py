@@ -1127,8 +1127,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if payload.get("mode") == "pdf_export":
             self._hide_background_progress()
             if payload.get("native_error"):
-                pending = self._pending_pdf_export
-                answer = QMessageBox.question(
+                    answer = QMessageBox.question(
                     self, "Native Excel export unavailable",
                     "AOF Desk could not use Microsoft Excel's native PDF export.\\n\\n"
                     + payload["native_error"] + "\\n\\n"
@@ -1207,8 +1206,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._hide_background_progress()
             self._background_mode = None
             self.cancel_operation_button.show()
-            if mode == "pdf_export":
-                self._pending_pdf_export = None
+            self._pending_pdf_export = None
             self._workflow_failed(
                 "PDF export", RuntimeError(detail),
                 "Check that the workbook and output folder are accessible, and close any PDF using the same filename before retrying.",
