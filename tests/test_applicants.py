@@ -42,3 +42,12 @@ def test_joint_account_accepts_primary_and_separate_joint_fields():
     assert not result["blocked"]
     assert "Primary Applicant" in result["roles"]
     assert "Joint Applicant 2" in result["roles"]
+
+
+def test_minor_account_applicant_one_is_classified_as_minor():
+    result = review_applicant_structure(
+        [{"field": "Applicant 1 CNIC"}, {"field": "Guardian Name"}],
+        form_scope="Minor Savings",
+    )
+    assert not result["blocked"]
+    assert "Minor Applicant" in result["roles"]
