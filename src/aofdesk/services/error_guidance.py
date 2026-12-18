@@ -25,7 +25,7 @@ def explain_error(error: Exception, operation: str = "operation") -> str:
         cause = "The file may be damaged, incomplete, password-protected, or have the wrong extension."
         fix = "Open it in Excel, use Save As to create a fresh .xlsx or .xlsm copy, then select that copy."
         next_step = "Keep the original file and its backup until the new copy opens successfully."
-    elif "excel" in message and any(token in message for token in ("com", "automation", "could not prepare", "dispatch", "workbook")):
+    elif "excel" in message and any(token in message for token in ("com", "automation", "could not prepare", "could not update", "approved changes", "dispatch", "workbook")):
         code = "AOF-EXCEL-001"
         what = "Microsoft Excel automation could not prepare or update the working copy."
         cause = "Excel's Windows automation interface can fail even when the workbook is not open in another application. This is different from a normal file-lock error."
