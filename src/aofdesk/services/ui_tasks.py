@@ -248,6 +248,10 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             progress("Workbook schema matching", 0, 0, None,
                      "Loading the authoritative Data fields and label catalogue…")
             detected_scope = detect_form_scope(pages, available_scopes)
+            effective_scope = (
+                detected_scope if selected_scope in ("", "*") and detected_scope != "*"
+                else selected_scope
+            )
             char_map = read_urdu_character_map(workbook)
             for page in pages:
                 page.text = normalize_urdu_text(page.text, char_map)
@@ -264,10 +268,11 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
                 }}
             catalog = read_label_catalog(workbook)
             candidates = extract_from_workbook_schema(
-                pages, schema, catalog, learning_store, selected_scope
+                pages, schema, catalog, learning_store, effective_scope
             )
         else:
-            candidates = extract_labeled_candidates(pages, learning_store, selected_scope)
+            effective_scope = selected_scope
+            candidates = extract_labeled_candidates(pages, learning_store, effective_scope)
 
         cancel_token.raise_if_cancelled()
         incoming = candidates_to_identity([
@@ -285,7 +290,7 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
         elif any(incoming.get(key) for key in identity_keys):
             new_baseline = incoming
 
-        active_scope = selected_scope
+        active_scope = effective_scope
         rule_warnings = []
         for rule in list(getattr(learning_store, "rules", [])):
             cancel_token.raise_if_cancelled()
@@ -333,7 +338,7 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             except Exception as exc:
                 rule_warnings.append(str(exc))
 
-        applicant_review = review_applicant_structure(candidates, selected_scope)
+        applicant_review = review_applicant_structure(candidates, effective_scope)
         cancel_token.raise_if_cancelled()
         write_warning = ""
         if workbook:
@@ -364,6 +369,7 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             "pages": pages, "schema": schema, "candidates": candidates,
             "fields": [], "master_identity": {}, "ocr_pages": ocr_pages,
             "ocr_errors": ocr_errors, "detected_scope": detected_scope,
+            "effective_scope": effective_scope,
             "identity_reconciliation": reconciliation,
             "customer_identity_baseline": new_baseline,
             "applicant_review": applicant_review,
