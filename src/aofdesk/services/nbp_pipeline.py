@@ -8,7 +8,7 @@ import fitz
 
 from aofdesk.services.pdf_reader import ExtractedPage
 from aofdesk.services.nbp_table_extraction import (
-    extract_nbp_table_fields, map_nbp_fields_to_schema,
+    extract_acroform_fields, extract_nbp_table_fields, map_nbp_fields_to_schema,
 )
 from aofdesk.services.workbook_data import (
     read_data_extraction_schema, read_extraction_schema, read_label_catalog,
@@ -50,6 +50,31 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     )
     if cancel_token and cancel_token.is_cancelled():
         return {"cancelled": True}
+
+    # AcroForm widgets are authoritative when present; read them directly and
+    # merge by widget name without OCR or page rendering.
+    widgets = extract_acroform_fields(str(pdf_path))
+    for widget in widgets:
+        widget_name = str(widget.get("name", "")).strip()
+        widget_value = str(widget.get("value", "") or "")
+        if not widget_name:
+            continue
+        fields.append({
+            "english_label": widget_name,
+            "urdu_label": "",
+            "value": widget_value,
+            "source_english": "acroform",
+            "source_urdu": "none",
+            "source_value": "acroform",
+            "page": widget.get("page", 1),
+            "row_bbox": widget.get("bbox"),
+            "pairing_confidence": 1.0,
+            "english_confidence": 1.0,
+            "value_confidence": 1.0,
+            "urdu_confidence": None,
+        })
+    if widgets:
+        diagnostics["acroform_fields"] = len(widgets)
 
     configured = read_extraction_schema(workbook_path)
     schema = read_data_extraction_schema(workbook_path, configured)
