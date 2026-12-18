@@ -282,6 +282,100 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     return results
 
 
+def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
+                             label_catalog: dict | None = None,
+                             learning_store=None, form: str = "*") -> list[dict]:
+    """Map paired English PDF labels to Data destinations without order guessing."""
+    from aofdesk.services.learning import normalize_label
+    from aofdesk.services.field_extract import is_suspicious_value
+
+    catalog = label_catalog or {}
+    prepared = []
+    alias_owners: dict[str, set[str]] = {}
+    for item in schema:
+        target = str(item.get("target_cell", "")).strip().upper()
+        aliases = [str(item.get("field", "")).strip(),
+                   str(item.get("pdf_label", "")).strip()]
+        for label in tuple(aliases):
+            aliases.extend(catalog.get(label, []))
+        if learning_store:
+            for rule in learning_store.rules:
+                rule_target = str(rule.get("target_cell", "")).strip().upper()
+                if (rule_target == target and rule.get("form", "*") in ("*", form)
+                        and rule.get("alias")):
+                    aliases.append(str(rule["alias"]).strip())
+        aliases = list(dict.fromkeys(alias for alias in aliases if alias))
+        normalized = {normalize_label(alias) for alias in aliases if normalize_label(alias)}
+        for alias in normalized:
+            alias_owners.setdefault(alias, set()).add(target)
+        prepared.append((item, aliases, normalized))
+
+    results = []
+    for item, aliases, normalized in prepared:
+        matches = []
+        for field in fields:
+            label = normalize_label(field.get("english_label", ""))
+            if label and label in normalized:
+                matches.append(field)
+        matches.sort(key=lambda field: (int(field.get("page", 0)), field.get("row_bbox", ())))
+        occurrence = max(1, int(item.get("occurrence") or 1))
+        selected = matches[occurrence - 1] if occurrence <= len(matches) else None
+        target = str(item.get("target_cell", "")).strip().upper()
+        target_sheet = item.get("target_sheet") or "Data"
+        ambiguous = any(
+            len(alias_owners.get(normalize_label(alias), set())) > 1
+            for alias in aliases if normalize_label(alias)
+        )
+        if selected is None:
+            results.append({
+                "field": item.get("field", target),
+                "value": "",
+                "page": "—",
+                "source": "Not found in PDF",
+                "source_label": item.get("pdf_label", item.get("field", "")),
+                "source_urdu_label": "",
+                "source_line": "",
+                "target_cell": target,
+                "target_sheet": target_sheet,
+                "confidence": None,
+                "pairing_confidence": None,
+                "needs_review": True,
+                "not_found": True,
+                "ambiguous": ambiguous,
+                "value_type": item.get("value_type", "Text"),
+                "suspicious_value": False,
+            })
+            continue
+        value = str(selected.get("value", "") or "")
+        results.append({
+            "field": item.get("field", target),
+            "value": value,
+            "page": selected.get("page", "—"),
+            "source": "Native PDF text",
+            "source_label": selected.get("english_label", ""),
+            "source_urdu_label": selected.get("urdu_label", ""),
+            "source_line": f"{selected.get('english_label', '')}: {value}",
+            "target_cell": target,
+            "target_sheet": target_sheet,
+            "confidence": 100.0,
+            "pairing_confidence": selected.get("pairing_confidence"),
+            "source_english": selected.get("source_english", "text"),
+            "source_urdu": selected.get("source_urdu", "none"),
+            "source_value": selected.get("source_value", "text"),
+            "source_bbox": selected.get("row_bbox"),
+            "source_occurrences": [
+                {"page": field.get("page"), "value": field.get("value", "")}
+                for field in matches
+            ],
+            "needs_review": True,
+            "not_found": False,
+            "ambiguous": ambiguous,
+            "value_type": item.get("value_type", "Text"),
+            "suspicious_value": is_suspicious_value(value),
+        })
+    return results
+
+
 def extract_acroform_fields(pdf_path: str) -> list[dict]:
     """Read AcroForm widget values directly; no OCR is involved."""
     output = []
