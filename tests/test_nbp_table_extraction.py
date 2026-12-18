@@ -207,3 +207,50 @@ def test_garbled_urdu_font_run_isolated_even_without_arabic_unicode():
     assert parts.english == "Account Number"
     assert parts.urdu == "έΑϣϧ"
     assert parts.urdu_bbox is not None
+
+
+def test_table_rows_collapses_repeated_colspan_geometry_without_losing_blank_value():
+    from types import SimpleNamespace
+    from aofdesk.services.nbp_table_extraction import _table_rows
+
+    label = (10.0, 10.0, 100.0, 30.0)
+    wide_value = (100.0, 10.0, 300.0, 30.0)
+
+    class Table:
+        rows = [SimpleNamespace(cells=[label, wide_value, wide_value, wide_value])]
+
+        def extract(self):
+            return [["Account Number", "", "", ""]]
+
+    class Page:
+        def find_tables(self):
+            return SimpleNamespace(tables=[Table()])
+
+    rows = _table_rows(Page())
+    assert rows == [[("Account Number", label), ("", wide_value)]]
+
+
+def test_table_rows_preserves_two_independent_label_value_pairs():
+    from types import SimpleNamespace
+    from aofdesk.services.nbp_table_extraction import _table_rows
+
+    rects = [
+        (0.0, 0.0, 50.0, 20.0),
+        (50.0, 0.0, 100.0, 20.0),
+        (100.0, 0.0, 150.0, 20.0),
+        (150.0, 0.0, 200.0, 20.0),
+    ]
+
+    class Table:
+        rows = [SimpleNamespace(cells=rects)]
+
+        def extract(self):
+            return [["Name", "Ali", "Mobile", "03001234567"]]
+
+    class Page:
+        def find_tables(self):
+            return SimpleNamespace(tables=[Table()])
+
+    rows = _table_rows(Page())
+    assert [text for text, _ in rows[0]] == ["Name", "Ali", "Mobile", "03001234567"]
+    assert [bbox for _, bbox in rows[0]] == rects
