@@ -608,7 +608,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         value_error = _semantic_value_error(item, value) if value else ""
         validation_error = semantic_error or value_error
         if ambiguous:
-            validation_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
+            collision_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
+            validation_error = f"{validation_error} {collision_error}".strip()
         # Keep the source evidence for correction, but do not prefill a value
         # when the label collision or banking-field validation is unsafe.
         if validation_error:
