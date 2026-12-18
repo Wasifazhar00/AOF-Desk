@@ -1152,7 +1152,10 @@ class MainWindow(MainWindowPages, QMainWindow):
             and not item.get("ambiguous")
             and not item.get("not_found")
             and item.get("confidence") is not None
-            and item.get("confidence", 0) >= item.get("confidence_threshold", 90)
+            # Identity comparison is a safety gate, not an approval to write.
+            # Include high-quality native-text identifiers even when their
+            # stricter save threshold (e.g. account/CNIC 98%) requires review.
+            and item.get("confidence", 0) >= 90
         ]
         incoming_identity = candidates_to_identity(identity_candidates)
         master_identity = result.get("master_identity") or {}
