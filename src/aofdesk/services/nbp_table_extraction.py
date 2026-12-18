@@ -199,11 +199,19 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         return [ExtractedField(english, urdu, value, "text",
                                source_urdu, "text",
                                page_number, row_bbox, 0.98, urdu_confidence=ocr_conf if source_urdu == "ocr" else None).to_dict()]
-    pairs = [(0, 1)] if len(cells) == 2 else ([(0, 1), (2, 3)] if len(cells) >= 4 else [])
+    if len(cells) == 2:
+        pairs = [(0, 1)]
+    elif len(cells) == 3:
+        # A final label with no rendered value cell is still a real field.
+        pairs = [(0, 1), (2, None)]
+    elif len(cells) >= 4:
+        pairs = [(0, 1), (2, 3)]
+    else:
+        pairs = []
     output = []
     for label_index, value_index in pairs:
         label_text, label_bbox = cells[label_index]
-        value_text, _value_bbox = cells[value_index]
+        value_text = cells[value_index][0] if value_index is not None else ""
         if not label_text:
             continue
         parts = split_cell_scripts(page, label_bbox) if label_bbox else CellParts()
