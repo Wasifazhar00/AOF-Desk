@@ -3,7 +3,7 @@ from openpyxl import Workbook, load_workbook
 import pytest
 
 from aofdesk.services.backup import backup_file, cleanup_working_copies, delete_working_copy
-from aofdesk.services.workbook import clear_customer_values_compat
+from aofdesk.services.workbook import clear_customer_values_compat, save_cell_updates
 
 
 def test_customer_reset_clears_only_data_destination_cells(tmp_path):
@@ -84,3 +84,32 @@ def test_delete_working_copy_refuses_user_output_and_source_files(tmp_path):
     assert not delete_working_copy(outside, folder)
     assert user_output.exists()
     assert outside.exists()
+
+
+def test_customer_save_backs_up_original_template_not_transient_working_copy(tmp_path):
+    original = tmp_path / "bank_template.xlsx"
+    working = tmp_path / "bank_template_AOF-Desk_Working_20261218-100000.xlsx"
+    output = tmp_path / "customer_one_reviewed.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb["Data"]["E6"] = "old"
+    wb.save(original)
+    wb.close()
+    original.replace(working)
+    # Keep an independent original-template file for the backup reference.
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb["Data"]["E6"] = "template"
+    wb.save(original)
+    wb.close()
+
+    backup_dir = tmp_path / "AOF-Desk Backups"
+    backup = save_cell_updates(
+        working, output,
+        [{"sheet": "Data", "cell": "E6", "decision": "update", "value": "new"}],
+        backup_dir=backup_dir,
+        backup_reference=original,
+    )
+
+    assert backup.name.startswith("bank_template_")
+    assert backup.parent == backup_dir
