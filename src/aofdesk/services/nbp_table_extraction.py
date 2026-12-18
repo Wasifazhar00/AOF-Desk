@@ -67,13 +67,24 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
     for block in raw.get("blocks", []):
         for line in block.get("lines", []):
             for span in line.get("spans", []):
-                for char in span.get("chars", []):
+                chars = span.get("chars", [])
+                font_name = str(span.get("font", "")).casefold()
+                span_text = "".join(item.get("c", "") for item in chars)
+                # Some NBP PDFs have a broken ToUnicode map: Urdu glyphs are
+                # emitted as Greek/Latin symbols even though their visual font
+                # is the separate Arial Urdu run. Use that font boundary only
+                # as a fallback when non-ASCII glyphs occur.
+                urdu_font_run = (
+                    "arial" in font_name
+                    and any(ord(value) > 127 for value in span_text)
+                )
+                for char in chars:
                     c = char.get("c", "")
                     box = tuple(float(v) for v in char.get("bbox", ()))
                     if not c:
                         continue
                     raw_chars.append(c)
-                    if is_urdu_char(c):
+                    if is_urdu_char(c) or urdu_font_run:
                         urdu_chars.append(c)
                         if len(box) == 4:
                             urdu_boxes.append(box)
