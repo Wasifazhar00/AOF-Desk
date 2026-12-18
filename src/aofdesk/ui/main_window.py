@@ -1062,7 +1062,7 @@ class MainWindow(MainWindowPages, QMainWindow):
     def _on_background_finished(self, payload):
         if payload.get("mode") == "save":
             self._hide_background_progress()
-            result = payload.get("result", {})
+            result = payload
             if result.get("native_error"):
                 answer = QMessageBox.question(
                     self, "Excel-native workbook editing unavailable",
@@ -1645,6 +1645,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._hide_background_progress()
             self.cancel_operation_button.show()
             self._background_mode = None
+            self._pending_save = None
             QMessageBox.information(self, "Operation already running", str(exc))
 
     def _finish_reviewed_save(self, payload):
