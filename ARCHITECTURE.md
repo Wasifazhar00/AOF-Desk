@@ -9,3 +9,6 @@ Workbook preview HTML generation, native Excel PDF export, and the data preparat
 ## Data safety
 
 The original workbook is never written. AOF Desk creates an isolated working copy and writes only operator-approved Update/Clear decisions to a separate output. Low-confidence or ambiguous candidates remain review-gated. CNIC, NBP account number, Pakistan IBAN mod-97, mobile, amount, name, date, and related DOB/age/CNIC issue/expiry checks run before approved updates are saved. Cross-field checks apply when the related values are approved together. Diagnostics must remain redacted and must never contain customer field values, CNICs, account numbers, or document text.
+
+
+Urdu OCR uses independent Tesseract PSM 7 and PSM 6 layout passes, with PSM 13 as a recovery pass when both primary passes are weak. Differing recognized Urdu strings are carried into the review row, shown as alternatives, and block Update until the operator manually verifies the associated value. The review queue prioritizes conflicting and lowest-confidence candidates.
