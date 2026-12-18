@@ -127,6 +127,54 @@ def _parts_from_text(text: str):
     return eng, urd, "", "A"
 
 
+def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tuple | None]],
+                   row_bbox, *, ocr_reader: Callable | None = None) -> list[dict]:
+    """Pair one detected row using NBP Patterns A-D; retain blank value cells."""
+    cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
+    if not cells or not row_bbox:
+        return []
+    joined = " ".join(text for text, _ in cells).casefold()
+    if any(token in joined for token in
+           ("© nbp", "print date & time", "officer name", "branch manager")):
+        return []
+    if len(cells) == 1:
+        text, _bbox = cells[0]
+        match = INLINE_PATTERN.match(text)
+        if not match:
+            return []  # Pattern D / section heading, not a field.
+        english, value, urdu = (match.group("eng").strip(), match.group("val").strip(),
+                                match.group("urd").strip())
+        if not english or english.casefold() in {"account opening form"}:
+            return []
+        return [ExtractedField(english, urdu, value, "text",
+                               "ocr" if urdu else "none", "text",
+                               page_number, row_bbox, 0.98).to_dict()]
+    pairs = [(0, 1)] if len(cells) == 2 else ([(0, 1), (2, 3)] if len(cells) >= 4 else [])
+    output = []
+    for label_index, value_index in pairs:
+        label_text, label_bbox = cells[label_index]
+        value_text, _value_bbox = cells[value_index]
+        if not label_text:
+            continue
+        parts = split_cell_scripts(page, label_bbox) if label_bbox else CellParts()
+        english = parts.english or "".join(c for c in label_text if not is_urdu_char(c)).strip()
+        if not english or not re.search(r"[A-Za-z]", english):
+            continue
+        if english.casefold().strip(" :") in {
+            "section", "account opening form", "specimen signature card"
+        }:
+            continue
+        urdu = parts.urdu or "".join(c for c in label_text if is_urdu_char(c)).strip()
+        ocr_conf = 0.0
+        if parts.urdu_bbox:
+            urdu, ocr_conf = _ocr_label(ocr_reader, page_number, parts.urdu_bbox)
+        output.append(ExtractedField(
+            english.strip(" :"), urdu, value_text.strip(), "text",
+            "ocr" if urdu else "none", "text", page_number, row_bbox,
+            min(0.99, 0.75 + ocr_conf / 400)).to_dict())
+    return output
+
+
 def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
                              progress_cb: Callable | None = None,
                              cancel_token=None) -> list[dict]:
@@ -162,56 +210,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 row_bbox = _union(b for _, b in cells if b)
                 if not row_bbox:
                     continue
-                joined = " ".join(t for t, _ in cells).casefold()
-                if any(token in joined for token in
-                       ("© nbp", "print date & time", "officer name", "branch manager")):
-                    continue
-                # Pattern C: one wide cell containing English: value (Urdu).
-                if len(cells) == 1:
-                    text, bbox = cells[0]
-                    match = INLINE_PATTERN.match(text)
-                    if match:
-                        english, value, urdu = (match.group("eng").strip(),
-                                                match.group("val").strip(),
-                                                match.group("urd").strip())
-                        if not english or english.casefold() in {"account opening form"}:
-                            continue
-                        results.append(ExtractedField(
-                            english, urdu, value, "text", "ocr" if urdu else "none",
-                            "text", page_no, row_bbox, 0.98).to_dict())
-                    # Pattern D: section title only; no colon/value.
-                    continue
-                # Pattern A: bilingual label cell followed by a colspan value cell.
-                # Pattern B: four cells, paired (0,1) and (2,3).
-                pairs = []
-                if len(cells) == 2:
-                    pairs.append((0, 1))
-                elif len(cells) >= 4:
-                    pairs.extend(((0, 1), (2, 3)))
-                for label_index, value_index in pairs:
-                    label_text, label_bbox = cells[label_index]
-                    value_text, value_bbox = cells[value_index]
-                    english, urdu, inline_value, pattern = _parts_from_text(label_text)
-                    if not english or not re.search(r"[A-Za-z]", english):
-                        continue
-                    if english.casefold().strip(" :") in {
-                        "section", "account opening form", "specimen signature card"
-                    }:
-                        continue
-                    # For concatenated label cells, use the Urdu character bbox,
-                    # then OCR that crop only. Empty value cells are valid results.
-                    parts = split_cell_scripts(page, label_bbox) if label_bbox else CellParts()
-                    if parts.english:
-                        english = parts.english
-                    if parts.urdu_bbox:
-                        urdu, ocr_conf = _ocr_label(ocr_reader, page_no, parts.urdu_bbox)
-                    else:
-                        ocr_conf = 0.0
-                    value = inline_value or value_text.strip()
-                    results.append(ExtractedField(
-                        english.strip(" :"), urdu, value, "text",
-                        "ocr" if urdu else "none", "text", page_no,
-                        row_bbox, min(0.99, 0.75 + ocr_conf / 400)).to_dict())
+                results.extend(pair_table_row(page, page_no, cells, row_bbox, ocr_reader=ocr_reader))
             if progress_cb:
                 progress_cb("text layer", page_no, total_pages, None,
                             f"Read page {page_no} of {total_pages}")
