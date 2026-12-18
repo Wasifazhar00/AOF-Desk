@@ -35,3 +35,5 @@ Conditional business-field safety and runtime offline policy guard included · 2
 - Move approximate print preparation and native/approximate PDF export preparation off the UI thread; keep Qt printing on the UI thread.
 - Cache PDF fingerprints across Urdu label crops and test cache invalidation.
 - Final validation must run against this exact branch head. Gold-set OCR/pairing accuracy, disconnected-machine smoke test, and PyMuPDF distribution licensing remain explicit release gates.
+
+- Include dual-pass Urdu OCR conflict review, related banking validation, fingerprint caching, and strict calibration input checks in the final validation head.
