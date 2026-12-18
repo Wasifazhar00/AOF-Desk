@@ -92,7 +92,9 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     elif any(token in label for token in (
         "amount", "balance", "monthly income", "annual income", "income amount", "salary", "turnover", "deposit", "withdrawal"
     )) or kind == "amount":
-        compact = re.sub(r"(?i)\b(?:PKR|Rs\.?|Rupees?)\b", "", text).replace(",", "").strip()
+        compact = re.sub(r"(?i)^(?:PKR|Rs\.?|Rupees?)\s*", "", text)
+        compact = re.sub(r"(?i)\s*(?:PKR|Rs\.?|Rupees?)$", "", compact)
+        compact = compact.replace(",", "").strip()
         if not re.fullmatch(r"\d+(?:\.\d{1,2})?", compact):
             issues.append("Amount must be a non-negative number with up to two decimal places.")
         else:
