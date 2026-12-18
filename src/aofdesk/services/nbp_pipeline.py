@@ -156,7 +156,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None) -> dict:
-    """Read exact English PDF text, OCR only Urdu label crops, and map to Data."""
+    """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
     stage_timings = {}
@@ -168,7 +168,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
             if cancel_token and cancel_token.is_cancelled():
                 return {"cancelled": True}
             text = page.get_text("text", sort=True) or ""
-            word_count = len(page.get_text("words"))
+            # The text layer has already been extracted; avoid asking MuPDF
+            # to parse the same page a second time just to count words.
+            word_count = len(text.split())
             pages.append(ExtractedPage(index + 1, text, False, word_count))
             if progress_cb:
                 progress_cb("text layer", index + 1, total_pages, None,
