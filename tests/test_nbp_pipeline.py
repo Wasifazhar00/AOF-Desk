@@ -90,7 +90,7 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
     from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
 
     fields = _branch_header_fields(
-        "SPECIMEN SIGNATURE CARD\\n\\nBranch: 1894 - CHOWK AZAM-LAYYAH ROAD     Date: 09-12-2026",
+        "SPECIMEN SIGNATURE CARD\n\nBranch: 1894 - CHOWK AZAM-LAYYAH ROAD     Date: 09-12-2026",
         4,
     )
     assert [(item["english_label"], item["value"]) for item in fields] == [
