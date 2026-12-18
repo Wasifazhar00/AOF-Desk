@@ -1,10 +1,8 @@
 from datetime import datetime, timedelta
-from pathlib import Path
-
 from openpyxl import Workbook, load_workbook
 import pytest
 
-from aofdesk.services.backup import backup_file, cleanup_working_copies, prune_backups
+from aofdesk.services.backup import backup_file, cleanup_working_copies
 from aofdesk.services.workbook import clear_customer_values_compat
 
 
