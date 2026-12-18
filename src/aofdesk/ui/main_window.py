@@ -1129,8 +1129,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             if payload.get("native_error"):
                 answer = QMessageBox.question(
                     self, "Native Excel export unavailable",
-                    "AOF Desk could not use Microsoft Excel's native PDF export.\\n\\n"
-                    + payload["native_error"] + "\\n\\n"
+                    "AOF Desk could not use Microsoft Excel's native PDF export.\n\n"
+                    + payload["native_error"] + "\n\n"
                     "Do you want to create an APPROXIMATE PDF instead? It may not preserve "
                     "complex objects, exact pagination or pixel-perfect layout.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -1157,8 +1157,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.cancel_operation_button.show()
             QMessageBox.information(
                 self, "PDF exported",
-                "Saved " + str(len(pending["names"])) + " sheet(s) using Microsoft Excel's native print engine:\\n"
-                + str(pending["path"]) + "\\n\\nOriginal worksheet print areas, page setup and pagination were used."
+                "Saved " + str(len(pending["names"])) + " sheet(s) using Microsoft Excel's native print engine:\n"
+                + str(pending["path"]) + "\n\nOriginal worksheet print areas, page setup and pagination were used."
             )
             return
         if payload.get("mode") == "pdf_export_approx":
