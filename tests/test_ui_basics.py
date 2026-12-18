@@ -165,3 +165,33 @@ def test_help_centre_includes_progress_guidance(qapp):
     assert dialog.topics.item(0).text() == "Progress and step navigation"
     assert "not that customer values are verified" in dialog.viewer.toPlainText()
     dialog.close()
+
+
+def test_batch_mode_queues_multiple_pdfs_for_separate_customer_reviews(qapp, monkeypatch):
+    window = MainWindow()
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileNames",
+        lambda *args, **kwargs: (["first_customer.pdf", "second_customer.pdf"], "PDF files (*.pdf)"),
+    )
+    window.choose_batch_pdfs()
+    assert len(window.batch_pdf_paths) == 2
+    assert window.batch_pdf_index == 0
+    assert window.pdf_path.name == "first_customer.pdf"
+    assert "1 of 2" in window.pdf_label.text()
+    assert not window.batch_continue_button.isEnabled()
+    window.close()
+
+
+def test_cancelled_single_pdf_picker_does_not_discard_batch_queue(qapp, monkeypatch):
+    window = MainWindow()
+    window.batch_pdf_paths = [__import__("pathlib").Path("queued.pdf")]
+    window.batch_pdf_index = 0
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        lambda *args, **kwargs: ("", "PDF files (*.pdf)"),
+    )
+    window.choose_pdf()
+    assert len(window.batch_pdf_paths) == 1
+    window.close()
