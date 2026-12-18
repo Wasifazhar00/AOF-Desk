@@ -10,3 +10,5 @@ NBP P0 final validation request — 18 December 2026
 - This validation does not certify >=95% production pairing accuracy or grant PyMuPDF redistribution rights.
 
 - Move the reviewed workbook save and native Excel COM operation into the Qt worker pool; retain UI-thread-only compatibility confirmation and cleanup after a verified save.
+
+Final validation request refreshed after the COM save-thread safety fix.
