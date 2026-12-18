@@ -775,6 +775,13 @@ class MainWindow(MainWindowPages, QMainWindow):
                 f"Safety backup of original:\n{backup}\n\n"
                 "All app-generated sheets and changes stay in the working copy.")
             self.refresh_backups()
+            if self.batch_pdf_paths:
+                if not self.new_customer(confirm=False, preserve_batch=True):
+                    return False
+                self.pdf_path = self.batch_pdf_paths[self.batch_pdf_index]
+                self.pdf_label.setText(
+                    f"{self.pdf_path.name} · batch {self.batch_pdf_index + 1} of {len(self.batch_pdf_paths)}"
+                )
             if self.pdf_path:
                 self.nav.setCurrentRow(1)
                 self.run_extraction()
@@ -918,6 +925,12 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         self.batch_continue_button.setEnabled(False)
         if self.workbook_path:
+            if not self.new_customer(confirm=False, preserve_batch=True):
+                return
+            self.pdf_path = self.batch_pdf_paths[0]
+            self.pdf_label.setText(
+                f"{self.pdf_path.name} · batch 1 of {len(self.batch_pdf_paths)}"
+            )
             self.nav.setCurrentRow(1)
             self.run_extraction()
         else:
