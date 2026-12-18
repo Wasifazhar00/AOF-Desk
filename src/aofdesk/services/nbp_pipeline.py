@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import time
 
 import fitz
 
@@ -30,7 +31,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     """Read exact English PDF text, OCR only Urdu label crops, and map to Data."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
+    stage_timings = {}
     pages = []
+    stage_started = time.perf_counter()
     with fitz.open(pdf_path) as document:
         total_pages = len(document)
         for index, page in enumerate(document):
@@ -43,11 +46,18 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                 progress_cb("text layer", index + 1, total_pages, None,
                             f"Text layer: page {index + 1} of {total_pages}")
 
-    diagnostics = {}
+    stage_timings["native_text_seconds"] = round(time.perf_counter() - stage_started, 4)
+    diagnostics = {"stage_timings": stage_timings}
+    stage_started = time.perf_counter()
     fields = extract_nbp_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
         diagnostics=diagnostics,
     )
+    stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
+        time.perf_counter() - stage_started, 4
+    )
+    from aofdesk.services.urdu_bbox_ocr import cache_stats
+    diagnostics["urdu_ocr_cache"] = cache_stats()
     if cancel_token and cancel_token.is_cancelled():
         return {"cancelled": True}
 
@@ -76,6 +86,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     if widgets:
         diagnostics["acroform_fields"] = len(widgets)
 
+    stage_started = time.perf_counter()
     configured = read_extraction_schema(workbook_path)
     schema = read_data_extraction_schema(workbook_path, configured)
     if not schema:
@@ -87,6 +98,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
+    stage_timings["schema_mapping_seconds"] = round(time.perf_counter() - stage_started, 4)
+    diagnostics["candidate_count"] = len(candidates)
+    diagnostics["paired_field_count"] = len(fields)
     if progress_cb:
         progress_cb("validation", len(candidates), len(candidates), 0,
                     f"Prepared {len(candidates)} Data-sheet review candidates")
