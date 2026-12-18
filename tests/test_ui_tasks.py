@@ -175,3 +175,57 @@ def test_verified_correction_read_task_reads_only_explicit_column_j_values(tmp_p
         "mode": "load_corrections",
         "corrections": {"E1": "Verified English Name"},
     }
+
+
+
+class _CancelOnCall:
+    def __init__(self, number):
+        self.number = number
+        self.calls = 0
+
+    def raise_if_cancelled(self):
+        from aofdesk.services.worker import OperationCancelled
+        self.calls += 1
+        if self.calls == self.number:
+            raise OperationCancelled("cancelled")
+
+
+def test_workbook_setup_cancellation_removes_uncommitted_working_copy(tmp_path):
+    from aofdesk.services.worker import OperationCancelled
+
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+    working_dir = tmp_path / "working"
+    try:
+        make_workbook_setup_task(
+            source, native=False, working_dir=working_dir
+        )(lambda *args: None, _CancelOnCall(3))
+    except OperationCancelled:
+        pass
+    else:
+        raise AssertionError("Expected cancellation before workbook inspection")
+
+    assert list(working_dir.glob("*_AOF-Desk_Working_*.xlsx")) == []
+    assert list((tmp_path / "AOF-Desk Backups").glob("master_*.xlsx"))
+
+
+def test_new_customer_cancellation_keeps_previous_session_and_removes_new_copy(tmp_path):
+    from aofdesk.services.worker import OperationCancelled
+
+    source = tmp_path / "master.xlsx"
+    _make_template(source)
+    working_dir = tmp_path / "working"
+    working_dir.mkdir()
+    previous = working_dir / "old_AOF-Desk_Working_20261218-000000-000001.xlsx"
+    previous.write_bytes(b"previous session")
+    try:
+        make_new_customer_task(
+            source, previous, native=False, working_dir=working_dir
+        )(lambda *args: None, _CancelOnCall(3))
+    except OperationCancelled:
+        pass
+    else:
+        raise AssertionError("Expected cancellation before committing the new session")
+
+    assert previous.read_bytes() == b"previous session"
+    assert list(working_dir.glob("*_AOF-Desk_Working_*.xlsx")) == [previous]
