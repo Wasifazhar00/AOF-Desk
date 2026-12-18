@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import re
 import unicodedata
+import time
 from typing import Callable, Iterable
 
 import fitz
@@ -268,6 +269,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             if cancel_token and cancel_token.is_cancelled():
                 break
             page_no = page_index + 1
+            page_started = time.perf_counter()
             # Structured native text is the source of truth; no full-page OCR.
             page_dict = page.get_text("dict")
             page_field_start = len(results)
@@ -342,10 +344,19 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     "native_text_blocks": len(page_dict.get("blocks", [])),
                     "fields": len(page_fields),
                     "urdu_ocr_fields": sum(item["source_urdu"] == "ocr" for item in page_fields),
+                    "duration_seconds": round(time.perf_counter() - page_started, 4),
                 })
             if progress_cb:
                 progress_cb("text layer", page_no, total_pages, None,
                             f"Read page {page_no} of {total_pages}")
+    if diagnostics is not None:
+        scores = [float(item.get("pairing_confidence") or 0) for item in results]
+        diagnostics["pairing_confidence"] = {
+            "count": len(scores),
+            "minimum": min(scores) if scores else None,
+            "mean": round(sum(scores) / len(scores), 4) if scores else None,
+            "maximum": max(scores) if scores else None,
+        }
     return results
 
 
