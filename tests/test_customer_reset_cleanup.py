@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from openpyxl import Workbook, load_workbook
 import pytest
 
-from aofdesk.services.backup import backup_file, cleanup_working_copies
+from aofdesk.services.backup import backup_file, cleanup_working_copies, delete_working_copy
 from aofdesk.services.workbook import clear_customer_values_compat
 
 
@@ -67,3 +67,20 @@ def test_working_copy_cleanup_only_removes_old_app_working_files(tmp_path):
     assert removed == [old]
     assert recent.exists()
     assert unrelated.exists()
+
+
+def test_delete_working_copy_refuses_user_output_and_source_files(tmp_path):
+    folder = tmp_path / "Working"
+    folder.mkdir()
+    owned = folder / "template_AOF-Desk_Working_20261218-100000.xlsx"
+    user_output = folder / "customer_reviewed.xlsx"
+    outside = tmp_path / "source_AOF-Desk_Working_20261218-100000.xlsx"
+    for item in (owned, user_output, outside):
+        item.write_bytes(b"data")
+
+    assert delete_working_copy(owned, folder)
+    assert not owned.exists()
+    assert not delete_working_copy(user_output, folder)
+    assert not delete_working_copy(outside, folder)
+    assert user_output.exists()
+    assert outside.exists()
