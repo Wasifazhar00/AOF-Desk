@@ -1126,27 +1126,35 @@ class MainWindow(MainWindowPages, QMainWindow):
         workbook_path = self.active_workbook_path()
         form_scope = self.current_form_scope().strip()
         learning_store = self.learning
+        scopes = [
+            self.form_scope_combo.itemText(i)
+            for i in range(1, self.form_scope_combo.count())
+        ]
+        baseline = dict(self.customer_identity_baseline or {})
         self._workflow_start(
             "PDF extraction",
-            "Checking the digital NBP text/table layout. Urdu recognition is restricted to label crops.",
+            "Reading PDF text, running offline OCR where required, matching Data fields and preparing review rows.",
         )
         self._show_background_progress()
-
-        def task(progress, cancel_token):
-            if not workbook_path or not is_nbp_aof_pdf(pdf_path):
-                return {"mode": "legacy"}
-            result = run_nbp_extraction(
-                pdf_path, workbook_path, form_scope=form_scope,
-                learning_store=learning_store, progress_cb=progress,
-                cancel_token=cancel_token,
+        if workbook_path and is_nbp_aof_pdf(pdf_path):
+            def task(progress, cancel_token):
+                result = run_nbp_extraction(
+                    pdf_path, workbook_path, form_scope=form_scope,
+                    learning_store=learning_store, progress_cb=progress,
+                    cancel_token=cancel_token,
+                )
+                return {"mode": "nbp", "result": result}
+        else:
+            task = make_legacy_extraction_task(
+                pdf_path, workbook_path, form_scope, scopes, learning_store,
+                baseline, native_workbook=bool(self.native_excel_mode),
             )
-            return {"mode": "nbp", "result": result}
-
         try:
             self.progress_controller.start(task)
         except RuntimeError as exc:
             self._hide_background_progress()
             QMessageBox.information(self, "Operation already running", str(exc))
+
 
     def _show_background_progress(self):
         for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
@@ -1565,261 +1573,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             "NBP extraction ready",
             f"Prepared {len(self.candidates)} Data review rows from native text and Urdu label crops.",
         )
-
-    def _run_extraction_legacy(self):
-        if not self.pdf_path:
-            QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
-            return
-        self._workflow_start("PDF extraction", "Reading PDF text and checking pages that need local English/Urdu OCR.")
-        try:
-            pages = extract_pdf(self.pdf_path)
-            self._workflow_progress("PDF extraction", "PDF opened. Checking scanned pages and OCR requirements.", 20)
-            ocr_pages = 0
-            ocr_errors = []
-            # OCR only scanned/garbled pages, with a hard cap of two workers.
-            # Completion callbacks are delivered on this UI thread so progress
-            # remains responsive without touching Qt widgets from worker threads.
-            pending_ocr = [index for index, page in enumerate(pages) if page.is_scanned]
-            self._workflow_progress(
-                "PDF extraction",
-                f"PDF opened · {len(pending_ocr)} scanned page(s) need offline OCR.",
-                20,
-            )
-            if pending_ocr:
-                self.workflow_panel.set_busy(
-                    "Offline OCR",
-                    f"Processing 0 of {len(pending_ocr)} scanned pages. Progress will update as each page finishes.",
-                )
-        
-            def report_ocr_progress(done, total, page_index, succeeded):
-                percent = 20 + round(50 * done / max(total, 1))
-                state = "read" if succeeded else "needs manual review"
-                self._workflow_progress(
-                    "PDF extraction",
-                    f"OCR page {page_index + 1} {state} · {done} of {total} scanned pages completed.",
-                    percent,
-                )
-
-            ocr_results, ocr_failures = ocr_pdf_pages_data(
-                self.pdf_path, pending_ocr, max_workers=2,
-                progress_callback=report_ocr_progress,
-            )
-            if not pending_ocr:
-                self._workflow_progress(
-                    "PDF extraction", "No scanned pages found · native PDF text is ready.", 70
-                )
-            for index in pending_ocr:
-                if index in ocr_results:
-                    result = ocr_results[index]
-                    pages[index].ocr_text = result["text"]
-                    pages[index].ocr_confidence = result["mean_word_confidence"]
-                    pages[index].low_confidence_words = result.get("low_confidence_words", 0)
-                    ocr_pages += 1
-                else:
-                    ocr_errors.append("Page " + str(index + 1) + ": " + ocr_failures.get(index, "OCR failed"))
-            self.pages = pages
-            self._workflow_progress("PDF extraction", "PDF text and OCR are ready. Preparing the Data master-field matching rules.", 72)
-            active_workbook = self.active_workbook_path()
-            if active_workbook:
-                scopes = [self.form_scope_combo.itemText(i)
-                          for i in range(1, self.form_scope_combo.count())]
-                selected_scope = self.current_form_scope().strip()
-                detected_scope = detect_form_scope(pages, scopes)
-                # Auto-detect only while the operator leaves the selector at "*".
-                # Never overwrite an explicit selection when extraction is rerun.
-                if selected_scope in ("", "*") and detected_scope != "*":
-                    self.form_scope_combo.setCurrentText(detected_scope)
-                char_map = read_urdu_character_map(active_workbook)
-                for extracted_page in pages:
-                    extracted_page.text = normalize_urdu_text(extracted_page.text, char_map)
-                    extracted_page.ocr_text = normalize_urdu_text(extracted_page.ocr_text, char_map)
-                configured_schema = read_extraction_schema(active_workbook)
-                # Data is the authoritative field list. PDF_Extractor contributes
-                # only the known printed label / type for the same target cell.
-                schema = read_data_extraction_schema(active_workbook, configured_schema)
-                # Data is mandatory and authoritative. Never silently switch to
-                # PDF_Extractor's shorter list if Data layout detection fails.
-                self.schema = schema
-                if not schema:
-                    self.candidates = []
-                    self._loading_candidates = True
-                    self.candidate_table.setRowCount(0)
-                    self._loading_candidates = False
-                    self.pdf_summary.setText(
-                        "NO DATA FIELD LABELS WERE RECOGNISED. If AOF Desk created a blank Data setup sheet, add your required English labels and destination cells there. "
-                        "Nothing has been changed. AOF Desk will not fall back to the shorter PDF_Extractor list. "
-                        "Check that Data contains English field labels in cells immediately left of their destination values (D/E, G/H, or J/K), "
-                        "then choose Re-run extraction."
-                    )
-                    self.status.setText("Data field layout not recognised · no updates allowed")
-                    self.workflow_panel.failed(
-                        "Data fields not recognised",
-                        "AOF Desk could not identify the required fields in the Excel Data sheet. No customer values were written.",
-                        "Open the Data sheet in the working copy. Put each English field label immediately beside its destination value cell in the supported D/E, G/H, or J/K blocks. Save the workbook, then re-run extraction. Do not use PDF_Extractor as a replacement for the Data field list.",
-                    )
-                    return
-                catalog = read_label_catalog(active_workbook)
-                self.workflow_panel.set_busy("Matching PDF fields", f"Comparing PDF text with {len(schema)} authoritative Data fields.")
-                self.candidates = extract_from_workbook_schema(
-                    pages, schema, catalog, self.learning, self.current_form_scope())
-            else:
-                self.schema = []
-                self.workflow_panel.set_busy("Matching PDF fields", "Matching extracted PDF labels against available field rules.")
-                self.candidates = extract_labeled_candidates(pages, self.learning, self.current_form_scope())
-            # Compare subsequent PDFs with the first identified customer in this
-            # session. Existing Data values are intentionally not a baseline:
-            # they may be stale values from a previous customer.
-            identity_candidates = [
-                item for item in self.candidates
-                if not confidence_requires_review(
-                    item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)
-                )
-            ]
-            incoming_identity = candidates_to_identity(identity_candidates)
-            identity_keys = ("account_number", "cif", "cnic")
-            if self.customer_identity_baseline:
-                self.identity_reconciliation = compare_identity(
-                    self.customer_identity_baseline, incoming_identity
-                )
-            elif any(incoming_identity.get(key) for key in identity_keys):
-                self.customer_identity_baseline = incoming_identity
-                self.identity_reconciliation = None
-            # Re-run operator-approved page-relative region rules for this form.
-            active_scope = self.current_form_scope().strip()
-            for rule in self.learning.rules:
-                anchor = rule.get("region_anchor")
-                if (not anchor or active_scope in ("", "*")
-                        or rule.get("form", "*") != active_scope):
-                    continue
-                target_cell = str(rule.get("target_cell", "")).strip().upper()
-                candidate = next((item for item in self.candidates
-                                  if str(item.get("target_cell", "")).strip().upper() == target_cell
-                                  and target_cell), None)
-                if candidate is None:
-                    continue
-                try:
-                    region_page = int(anchor.get("page_index", 0))
-                    if region_page < 0 or region_page >= len(pages):
-                        continue
-                    expected_alias = normalize_label(rule.get("alias", ""))
-                    page_evidence = normalize_label(pages[region_page].text + " " + pages[region_page].ocr_text)
-                    if expected_alias and expected_alias not in page_evidence:
-                        continue
-                    region_rect = tuple(anchor.get("rect", []))
-                    region_result = ocr_pdf_region_data(self.pdf_path, region_page, region_rect)
-                    expected_size = anchor.get("page_size", [])
-                    actual_size = region_result.get("page_size", [])
-                    if expected_size and (len(expected_size) != 2 or len(actual_size) != 2
-                        or any(abs(float(a) - float(b)) / max(float(a), 1.0) > 0.03
-                               for a, b in zip(expected_size, actual_size, strict=True))):
-                        continue
-                    region_value = " ".join(str(region_result.get("text", "")).split()).strip()
-                    if region_value:
-                        candidate["value"] = region_value
-                        candidate["page"] = region_page + 1
-                        candidate["source"] = "Learned region OCR"
-                        candidate["confidence"] = region_result.get("mean_word_confidence")
-                        candidate["not_found"] = False
-                        candidate["suspicious_value"] = is_suspicious_value(region_value)
-                        candidate["region_anchor"] = anchor
-                except Exception as region_error:
-                    self.status.setText("A saved PDF region needs review: " + str(region_error))
-            self.applicant_review = review_applicant_structure(
-                self.candidates, self.current_form_scope()
-            )
-            # Mirror extracted evidence into the app-owned sheet in the isolated copy.
-            active_copy = self.active_workbook_path()
-            if active_copy and active_copy.is_file():
-                self.write_candidates_to_workbook(active_copy)
-            self._workflow_progress("PDF extraction", "Field matching finished. Building the review table.", 82)
-            self._loading_candidates = True
-            self.candidate_table.setRowCount(len(self.candidates))
-            total_candidates = max(len(self.candidates), 1)
-            for row, item in enumerate(self.candidates):
-                mapping = ("Identity mismatch" if self.identity_reconciliation and self.identity_reconciliation.get("blocked") else
-                           "Not found" if item.get("not_found") else
-                           "Suspicious value" if item.get("suspicious_value") else
-                           "Low OCR confidence" if confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)) else
-                           "Ambiguous label" if item.get("ambiguous") else "Review")
-                applicant_role = item.get("applicant_role", "Account-level")
-                if applicant_role != "Account-level":
-                    mapping = f"{applicant_role} · {mapping}"
-                target_display = (item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
-                                  if item.get("target_cell") else "")
-                confidence = ("LOW · VERIFY" if confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)) else
-                              "Not scored" if item.get("confidence") is None else
-                              str(round(item["confidence"], 1)) + "%")
-                values = [item["field"], item["value"], str(item["page"]),
-                          item["source"], confidence, target_display, mapping,
-                          item.get("source_label", "")]
-                for col, value in enumerate(values):
-                    table_item = QTableWidgetItem(str(value))
-                    if col not in (1, 7):
-                        table_item.setFlags(table_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                    self.candidate_table.setItem(row, col, table_item)
-                    if col in (1, 4) and confidence_requires_review(item.get("source"), item.get("confidence"), item.get("low_confidence_words", 0)):
-                        table_item.setBackground(Qt.GlobalColor.yellow)
-                self._install_decision_buttons(row, "Keep")
-                if row % 5 == 0 or row + 1 == len(self.candidates):
-                    percent = 82 + round(16 * (row + 1) / total_candidates)
-                    self._workflow_progress(
-                        "PDF extraction",
-                        f"Preparing review rows · {row + 1} of {len(self.candidates)} fields.",
-                        percent,
-                    )
-            self._loading_candidates = False
-            total_words = sum(p.word_count for p in pages)
-            self.status.setText("PDF extraction complete · review extracted values before updating Data")
-            found_count = sum(1 for item in self.candidates if not item.get("not_found"))
-            not_found_fields = [item["field"] for item in self.candidates if item.get("not_found")]
-            missing_note = (
-                f" {len(not_found_fields)} Data field(s) were not found in this PDF: "
-                + ", ".join(not_found_fields[:10])
-                + ("…" if len(not_found_fields) > 10 else "")
-                if not_found_fields else " Every Data field has a PDF match."
-            )
-            summary_text = (
-                f"{len(pages)} pages · {total_words} extracted words · "
-                f"{ocr_pages} pages OCR processed · {found_count} matched / "
-                f"{len(self.schema)} Data fields searched. "
-                "Review every match before approval. Existing Excel customer values are not used for identity matching." + missing_note
-                + (" OCR warnings: " + "; ".join(ocr_errors) if ocr_errors else ""))
-            if not self.candidates:
-                summary_text += (
-                    "\n\nNO FIELDS DETECTED — Nothing has been changed. "
-                    "Check that the selected workbook belongs to this PDF, that Data contains "
-                    "field labels beside their value cells, and that the PDF is readable. "
-                    "If the PDF is a scan, check the OCR language pack and page quality. "
-                    "You can still use How to use for a step-by-step guide.")
-                self.status.setText("No fields detected · source files unchanged")
-            if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
-                summary_text += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get("reason", "Customer identity could not be reconciled.") + " Start New customer before processing another customer."
-            if self.applicant_review.get("issues"):
-                summary_text += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(self.applicant_review["issues"])
-            self.pdf_summary.setText(summary_text)
-            if not self.candidates:
-                self._workflow_failed(
-                    "No fields detected",
-                    f"PDF processing finished for {len(pages)} page(s), but no usable fields were matched. Nothing was approved or written to Data.",
-                    "Confirm that this is the completed customer PDF for the selected workbook. Check that the Data sheet has English labels beside destination cells, then retry. For scanned or unclear text, select a field and use Read selected PDF area; compare the result with the PDF before approving it.",
-                )
-            else:
-                completion_detail = (
-                    f"Processed {len(pages)} page(s) and prepared {len(self.candidates)} review rows. "
-                    "Check every value before approving changes."
-                )
-                if ocr_errors:
-                    completion_detail += f" OCR could not read {len(ocr_errors)} page(s); manual review is required for affected fields."
-                    self.workflow_panel.attention(
-                        "OCR warnings",
-                        completion_detail,
-                        "Open each affected field, choose Read selected PDF area, select a larger clear value box, and verify the English result against the PDF. If OCR still fails, type the verified value manually. Do not approve an unreadable or uncertain value.",
-                    )
-                else:
-                    self._workflow_complete("Extraction ready", completion_detail)
-        except Exception as exc:
-            self._workflow_failed("PDF extraction", exc, "Confirm the PDF opens normally, select the matching Excel workbook first, keep the bundled OCR folder beside the app, and retry. If only one page fails, use the manual PDF-area reader for that field.")
-            QMessageBox.critical(self, "Extraction error", explain_error(exc, "PDF extraction"))
 
 
     def save_reviewed_workbook(self):
