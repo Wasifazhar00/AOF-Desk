@@ -82,13 +82,7 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
                             english_boxes.append(box)
     english = unicodedata.normalize("NFKC", "".join(english_chars)).strip()
     urdu = unicodedata.normalize("NFKC", "".join(urdu_chars)).strip()
-    cell_text = re.sub(r"\s+", " ", page.get_text("text", clip=rect, sort=True)).strip()
-    inline = INLINE_PATTERN.match(cell_text)
     value = ""
-    if inline:
-        english = inline.group("eng").strip() or english
-        value = inline.group("val").strip()
-        urdu = urdu or inline.group("urd").strip()
     return CellParts(english=english, urdu=urdu, value=value,
                      english_bbox=_union(english_boxes), urdu_bbox=_union(urdu_boxes))
 
