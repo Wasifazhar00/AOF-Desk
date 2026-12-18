@@ -194,7 +194,6 @@ def make_candidate_write_task(workbook_path, candidates, *, native=True):
         else:
             from .workbook import write_extraction_candidates
             write_extraction_candidates(source, snapshot)
-        cancel_token.raise_if_cancelled()
         progress("Review workbook sync", 1, 1, 0,
                  "Review evidence sheet updated; Data values remain unchanged.")
         return {"mode": "candidate_write", "saved": True}
@@ -378,7 +377,6 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
                 except Exception as exc:
                     write_warning = "Could not update the AOF_Extraction sheet: " + str(exc)
 
-        cancel_token.raise_if_cancelled()
         progress("Review preparation", len(candidates), max(len(candidates), 1), 0,
                  f"Prepared {len(candidates)} candidate field(s) for operator review.")
         return {"mode": "legacy_result", "result": {
@@ -414,7 +412,6 @@ def make_approximate_pdf_render_task(html, destination, sheet_count):
         printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
         printer.setOutputFileName(str(output))
         document.print(printer)
-        cancel_token.raise_if_cancelled()
         if not output.is_file() or output.stat().st_size < 100:
             raise RuntimeError("The approximate PDF renderer did not create a valid output file.")
         progress("Approximate PDF rendering", 1, 1, 0,
