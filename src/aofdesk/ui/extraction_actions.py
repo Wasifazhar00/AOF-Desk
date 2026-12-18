@@ -5,7 +5,6 @@ from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 
 from aofdesk.services.ocr import ocr_pdf_region_data
 from aofdesk.services.field_extract import is_suspicious_value
-from aofdesk.services.error_guidance import explain_error
 
 
 def select_pdf_region(window):
