@@ -289,6 +289,57 @@ class LabelLearningStore:
             preview.append({"status": status, "rule": incoming_rule})
         return preview
 
+
+    def apply_import_preview(self, preview: list[dict[str, Any]],
+                             selected_indices: list[int] | None = None) -> int:
+        """Apply only operator-selected New/Changed/Conflict rows from a preview."""
+        selected = set(range(len(preview))) if selected_indices is None else {int(i) for i in selected_indices}
+        accepted = []
+        for index, entry in enumerate(preview):
+            if index not in selected or entry.get("status") == "Unchanged":
+                continue
+            if entry.get("status") not in ("New", "Changed", "Conflict"):
+                continue
+            item = entry.get("rule", {})
+            alias = str(item.get("alias") or "").strip()
+            field = str(item.get("field") or "").strip()
+            form = str(item.get("form") or "*").strip() or "*"
+            sheet = str(item.get("target_sheet") or "").strip()
+            cell = str(item.get("target_cell") or "").strip().upper()
+            if not alias or not field or sheet not in ("", "Data"):
+                continue
+            if cell and not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell):
+                continue
+            accepted.append((alias, field, form, sheet, cell, item))
+        if not accepted:
+            return 0
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        for alias, field, form, sheet, cell, item in accepted:
+            key = normalize_label(alias)
+            previous = next((rule for rule in self.rules
+                if rule.get("normalized_alias") == key
+                and rule.get("form", "*") == form
+                and rule.get("target_sheet", "") == sheet
+                and rule.get("target_cell", "") == cell), {})
+            clean = {
+                "alias": alias, "normalized_alias": key,
+                "urdu_alias": str(item.get("urdu_alias") or "").strip(),
+                "normalized_urdu_alias": normalize_label(str(item.get("urdu_alias") or "")),
+                "field": field, "form": form, "target_sheet": sheet, "target_cell": cell,
+                "enabled": bool(item.get("enabled", True)),
+                "created_at": previous.get("created_at", now), "updated_at": now,
+                "last_used_at": previous.get("last_used_at"),
+                "hit_count": int(previous.get("hit_count", 0)),
+                "override_count": int(previous.get("override_count", 0)),
+                "note": "Imported operator-approved mapping",
+            }
+            self.rules = [rule for rule in self.rules if not (
+                rule.get("normalized_alias") == key and rule.get("form", "*") == form
+                and rule.get("target_sheet", "") == sheet and rule.get("target_cell", "") == cell)]
+            self.rules.append(clean)
+        self.save()
+        return len(accepted)
+
     def restore_snapshot(self, snapshot: str | Path) -> int:
         """Restore a validated local rule backup, backing up current rules first."""
         payload = json.loads(Path(snapshot).read_text(encoding="utf-8"))
