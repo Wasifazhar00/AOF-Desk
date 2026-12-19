@@ -226,3 +226,34 @@ def test_detects_minor_savings_form_scope():
 
     pages = [ExtractedPage(1, "Minor Savings Account opening form", False, 5)]
     assert detect_form_scope(pages, ["Individual Savings", "Minor Savings"]) == "Minor Savings"
+
+
+def test_layout_extraction_keeps_side_by_side_fields_separate():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(1, "", False, 8)
+    page.word_boxes = [
+        (35, 100, 65, 112, "Place"),
+        (68, 100, 78, 112, "of"),
+        (81, 100, 110, 112, "Birth"),
+        (116, 100, 160, 112, "LAHORE"),
+        (270, 100, 300, 112, "Date"),
+        (303, 100, 315, 112, "of"),
+        (318, 100, 345, 112, "Birth"),
+        (352, 100, 400, 112, "2000-01-02"),
+    ]
+    schema = [
+        {"field": "Place of Birth", "target_cell": "H10",
+         "pdf_label": "Place of Birth", "match_mode": "Exact",
+         "occurrence": 1, "value_type": "Text"},
+        {"field": "Date of Birth", "target_cell": "H9",
+         "pdf_label": "Date of Birth", "match_mode": "Exact",
+         "occurrence": 1, "value_type": "Text"},
+    ]
+
+    results = extract_from_workbook_schema([page], schema)
+    by_target = {item["target_cell"]: item for item in results}
+    assert by_target["H10"]["value"] == "LAHORE"
+    assert by_target["H9"]["value"] == "2000-01-02"
+    assert by_target["H10"]["source"] == "Native PDF text + layout"
+    assert by_target["H9"]["source"] == "Native PDF text + layout"
