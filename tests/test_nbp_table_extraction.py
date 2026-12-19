@@ -478,7 +478,7 @@ def test_ocr_word_boxes_are_converted_to_pdf_coordinates(monkeypatch, tmp_path):
 
     pdf_path = tmp_path / "region.pdf"
     document = fitz.open()
-    page = document.new_page(width=200, height=200)
+    document.new_page(width=200, height=200)
     document.save(pdf_path)
     document.close()
 
