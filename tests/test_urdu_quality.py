@@ -17,3 +17,23 @@ def test_seed_calibration_is_explicitly_uncalibrated():
 
 def test_missing_score_is_not_fabricated():
     assert urdu_quality.calibrate_confidence(None)["calibrated"] is None
+
+
+def test_calibrator_bins_are_applied_to_ocr_confidence(monkeypatch):
+    monkeypatch.setattr(
+        urdu_quality, "load_urdu_assets",
+        lambda: {
+            "calibration": {
+                "status": "calibrated",
+                "calibration_points": [
+                    {"confidence_min": 60, "confidence_max": 79.9, "accuracy": 0.72},
+                    {"confidence_min": 80, "confidence_max": 100, "accuracy": 0.94},
+                ],
+            },
+            "confusion": {},
+            "wordlist": set(),
+        },
+    )
+    result = urdu_quality.calibrate_confidence(0.85, "urdu_label")
+    assert result["calibrated"] == 0.94
+    assert result["status"] == "calibrated"
