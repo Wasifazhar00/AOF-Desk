@@ -188,19 +188,22 @@ def _section_for_field(field: dict, page_layout: dict) -> str:
 
 
 def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
+    def stable_label(value: Any) -> str:
+        return re.sub(r"\\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
     labels = {
-        normalize_text(item.get("english_label") or item.get("field"))
-        for item in fields if normalize_text(item.get("english_label") or item.get("field"))
+        stable_label(label)
+        for item in fields
+        for label in (item.get("english_label"), item.get("urdu_label"), item.get("field"))
+        if stable_label(label)
     }
-    # Include normalized page headings so layout changes with same field labels are visible.
     headings = {
-        normalize_text(line) for text in page_texts for line in (text or "").splitlines()
+        stable_label(line)
+        for text in page_texts for line in (text or "").splitlines()
         if any(normalize_text(term) in normalize_text(line) for term in SECTION_PATTERNS)
     }
     payload = json.dumps({"labels": sorted(labels), "headings": sorted(headings)},
                          ensure_ascii=False, separators=(",", ":"))
     return sha256(payload.encode("utf-8")).hexdigest()
-
 
 def _holder_indices(page_texts: list[str]) -> dict[int, int]:
     result = {}
