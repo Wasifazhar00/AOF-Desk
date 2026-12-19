@@ -4,7 +4,7 @@ from aofdesk.ui.extraction_actions import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
-    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox,
 )
 
 
@@ -357,6 +357,11 @@ class MainWindowPages:
         self.field_input.setPlaceholderText("Exact field label from Data sheet")
         self.form_input = QLineEdit()
         self.form_input.setPlaceholderText("Form scope (auto-filled from current PDF profile; * means all forms)")
+        self.form_scope_combo.currentIndexChanged.connect(
+            lambda _index: self.form_input.setText(
+                self.current_form_scope() if self.current_form_scope() != "*" else ""
+            )
+        )
         self.sheet_input = QLineEdit("Data")
         self.sheet_input.setPlaceholderText("Destination sheet (Data master)")
         self.sheet_input.setReadOnly(True)
