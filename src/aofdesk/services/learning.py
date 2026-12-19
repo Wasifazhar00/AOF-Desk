@@ -218,7 +218,14 @@ class LabelLearningStore:
     def preview_import(self, source: str | Path) -> list[dict[str, Any]]:
         """Classify incoming safe mapping metadata without changing local rules."""
         payload = json.loads(Path(source).read_text(encoding="utf-8"))
-        incoming = payload.get("rules") if isinstance(payload, dict) else None
+        if isinstance(payload, dict) and payload.get("schema_version") == 1:
+            incoming = payload.get("rules")
+            canonical = json.dumps(incoming, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if payload.get("sha256") != expected:
+                raise ValueError("Form bundle integrity check failed. The file may be damaged or modified.")
+        else:
+            incoming = payload.get("rules") if isinstance(payload, dict) else None
         if not isinstance(incoming, list):
             raise ValueError("Invalid label-rules file.")
         preview = []
