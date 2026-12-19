@@ -94,3 +94,4 @@ Final calibration and benchmark validation — 2026-12-19
 - Validate operator-trained OCR calibration with 50+ balanced confidence/correctness labels, sparse-bin merging, and portable Learning-folder override.
 - Validate held-out benchmark qualification gates: at least 5 held-out forms and 100 expected fields; smaller results remain provisional.
 - Run complete Windows tests, Ruff, offline OCR smoke test, installer and portable folder packaging.
+Learning UX follow-up: persistent Learning navigation, selected-row mapping approvals, and context-menu remember action.
