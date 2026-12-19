@@ -1,7 +1,6 @@
 """Create synthetic practice files without requiring a customer's workbook or PDF."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import fitz
@@ -11,10 +10,9 @@ from openpyxl.worksheet.page import PageMargins
 
 
 def practice_directory() -> Path:
-    root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-    folder = root / "AOF-Desk" / "Practice"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
+    """Keep fictional practice files beside the portable application."""
+    from .portable_paths import portable_folder
+    return portable_folder("Practice")
 
 
 def create_practice_files() -> tuple[Path, Path]:
