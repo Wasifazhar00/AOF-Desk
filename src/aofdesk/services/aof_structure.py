@@ -440,15 +440,16 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             field["page_role"] = page["role"]
             field["holder_index"] = _holder_index_for_field(field, section_page_map[number], page["holder_index"])
             field["section"] = _section_for_field(field, section_page_map[number])
-    # Establish primary/echo relationships for repeated logical labels.
+    # Compare repeated labels within each holder; joint-holder values are not echoes of one another.
     by_label = defaultdict(list)
     for field in extracted_fields:
         key = normalize_text(field.get("english_label") or field.get("field"))
+        holder = int(field.get("holder_index") or 1)
         if key:
-            by_label[key].append(field)
+            by_label[(key, holder)].append(field)
     consistency = []
-    for key, occurrences in by_label.items():
-        occurrences.sort(key=lambda item: (int(item.get("holder_index") or 1), int(item.get("page") or 0)))
+    for (key, holder), occurrences in by_label.items():
+        occurrences.sort(key=lambda item: int(item.get("page") or 0))
         primary = occurrences[0]
         primary_value = normalize_text(primary.get("value"))
         for index, occurrence in enumerate(occurrences):
@@ -461,17 +462,17 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         if len(occurrences) > 1:
             values = {normalize_text(item.get("value")) for item in occurrences if normalize_text(item.get("value"))}
             consistency.append({
-                "field": key, "primary_page": primary.get("page"),
+                "field": key, "holder_index": holder, "primary_page": primary.get("page"),
                 "pages": [item.get("page") for item in occurrences],
                 "status": "conflict" if len(values) > 1 else "agreement" if values else "empty",
                 "values": [str(item.get("value") or "") for item in occurrences],
             })
-    # Missing echo: data-page values should have an empty/missing specimen counterpart.
+    # Missing echo: required specimen-card fields are checked per holder.
     specimen_pages = {item["page"] for item in pages if item["role"] == "specimen"}
     missing_echoes = []
     if specimen_pages:
         specimen_fields = {
-            normalize_text(item.get("english_label") or item.get("field")): item
+            (normalize_text(item.get("english_label") or item.get("field")), int(item.get("holder_index") or 1)): item
             for item in extracted_fields if int(item.get("page") or 0) in specimen_pages
         }
         expected_echo_keys = {
@@ -481,17 +482,16 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             ])
         }
         expected_echo_keys.add("account no")
-        for key, occurrences in by_label.items():
+        for (key, holder), occurrences in by_label.items():
             if key not in expected_echo_keys:
                 continue
             data_value = next((item for item in occurrences
                                if item.get("page_role") == "data" and str(item.get("value") or "").strip()), None)
-            if data_value and key not in specimen_fields:
-                missing_echoes.append({"field": key, "data_page": data_value.get("page"),
-                                        "specimen_pages": sorted(specimen_pages)})
-            elif data_value and key in specimen_fields and not str(specimen_fields[key].get("value") or "").strip():
-                missing_echoes.append({"field": key, "data_page": data_value.get("page"),
-                                        "specimen_pages": sorted(specimen_pages)})
+            specimen_value = specimen_fields.get((key, holder))
+            if data_value and (specimen_value is None or not str(specimen_value.get("value") or "").strip()):
+                missing_echoes.append({"field": key, "holder_index": holder,
+                                       "data_page": data_value.get("page"),
+                                       "specimen_pages": sorted(specimen_pages)})
     # Holder signature completeness is only a heuristic when the document declares holder count.
     declared_holders = max(max([1, *holder_pages.values()]), _holder_count(page_texts))
     signature_boxes = sum(int(page.get("signature_box_count", 0)) for page in pages)
@@ -528,7 +528,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     # Attach metadata to matching candidates; conflicts always block auto-accept.
     for candidate in candidates:
         key = normalize_text(candidate.get("source_label") or candidate.get("field"))
-        occurrences = by_label.get(key, [])
+        holder = int(candidate.get("holder_index") or 1)
+        occurrences = by_label.get((key, holder), [])
         if occurrences:
             primary = occurrences[0]
             candidate_page = candidate.get("page")
@@ -542,7 +543,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             candidate["section"] = source_occurrence.get("section", "Unassigned")
             candidate["page_role"] = source_occurrence.get("page_role", "unknown")
             conflict = next((item for item in consistency
-                             if item["field"] == key and item["status"] == "conflict"), None)
+                             if item["field"] == key and item.get("holder_index", 1) == holder and item["status"] == "conflict"), None)
             if conflict:
                 candidate["cross_page_conflict"] = True
                 candidate["validation_error"] = (
