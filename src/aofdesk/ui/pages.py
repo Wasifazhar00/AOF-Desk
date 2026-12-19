@@ -394,9 +394,12 @@ class MainWindowPages:
         remove.clicked.connect(self.remove_selected_rule)
         test = QPushButton("Test against current PDF")
         test.clicked.connect(self.test_learning_rule)
+        choose_winner = QPushButton("Choose selected conflict winner")
+        choose_winner.clicked.connect(self.choose_learning_conflict_winner)
         actions.addWidget(teach)
         actions.addWidget(remove)
         actions.addWidget(test)
+        actions.addWidget(choose_winner)
         actions.addStretch()
         box.addLayout(actions)
 
@@ -418,7 +421,7 @@ class MainWindowPages:
         box.addWidget(self.rules_summary)
         self.rules_table = QTableWidget(0, 9)
         self.rules_table.setHorizontalHeaderLabels(
-            ["Alias", "Urdu alias", "Field", "Form", "Target", "Region?", "Enabled", "Last used", "Hits"]
+            ["Alias", "Urdu alias", "Field", "Form", "Target", "Region?", "Enabled", "Last used", "Hits", "Overrides"]
         )
         self.rules_table.setAlternatingRowColors(True)
         self.rules_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
