@@ -5,7 +5,6 @@ and workbook-native content). It is never used as a customer output file.
 """
 from __future__ import annotations
 
-import os
 import shutil
 from pathlib import Path
 
@@ -13,9 +12,8 @@ from .backup import backup_file
 
 
 def template_directory() -> Path:
-    """Return the per-user, persistent template directory."""
-    root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-    return root / "AOFDesk" / "Template"
+    """Return the template folder inside the extracted portable application."""
+    return portable_folder("Template")
 
 
 def install_template(source: str | Path, destination_dir: str | Path | None = None) -> Path:
