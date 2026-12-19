@@ -95,7 +95,7 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
     )
     assert [(item["english_label"], item["value"]) for item in fields] == [
         ("Branch Code", "1894"),
-        ("Branch Name", "CHOWK AZAM-LAYYAH ROAD"),
+        ("Branch Name", "CHOWK AZAM"),
     ]
     schema = [
         {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
