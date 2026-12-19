@@ -289,6 +289,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                           extracted_fields: list[dict] | None = None,
                           candidates: list[dict] | None = None,
                           stitch_rules: list[dict] | None = None,
+                          expected_specimen_echoes: list[str] | None = None,
                           *, measure_regions: bool = True) -> dict:
     """Classify pages and run AOF-specific structural safeguards."""
     extracted_fields = extracted_fields or []
@@ -393,7 +394,16 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             normalize_text(item.get("english_label") or item.get("field")): item
             for item in extracted_fields if int(item.get("page") or 0) in specimen_pages
         }
+        expected_echo_keys = {
+            normalize_text(value) for value in (expected_specimen_echoes or [
+                "Title of Account", "Account Number", "Customer Name",
+                "Name as per CNIC", "Mobile", "Mobile Number",
+            ])
+        }
+        expected_echo_keys.add("account no")
         for key, occurrences in by_label.items():
+            if key not in expected_echo_keys:
+                continue
             data_value = next((item for item in occurrences
                                if item.get("page_role") == "data" and str(item.get("value") or "").strip()), None)
             if data_value and key not in specimen_fields:
