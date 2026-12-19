@@ -22,7 +22,7 @@ The PDF's PyMuPDF text layer remains authoritative. Render/crop each detected ta
 - Upstream package: `lynxtsr==0.2.0`; package metadata declares Apache-2.0 and Python 3.10+.
 - PyPI wheel SHA-256 recorded at review: `2d92dcfa9a426c1c5005f3c5c96de01ef922f716515a21c9e89831dfd930145b`.
 - The package's model weights are fetched on first use unless supplied locally. AOF Desk must never download weights at runtime. Integration must require a pre-provisioned local weight directory (upstream documents `LYNXTSR_WEIGHTS`) and fail closed to existing PyMuPDF methods if the directory, expected files, or hashes are missing.
-- The Windows build installs the pinned CPU runtime and copies the two FP32 ONNX weights into the internal models folder; the build verifies both upstream SHA-256 hashes and the offline manifest verifies them again at startup. No runtime download or environment-variable setup is required.
+- The Windows build installs the pinned CPU runtime, copies the two FP32 ONNX weights and retains the wheel LICENSE/NOTICE in the internal models folder; the build verifies both upstream SHA-256 hashes and the offline manifest verifies every payload file again at startup. The TableReader is cached across table crops. No runtime download or environment-variable setup is required.
 - Keep LynxTSR optional and disabled by default. No cloud processing or customer data upload.
 
 ## AOF-specific limitations
