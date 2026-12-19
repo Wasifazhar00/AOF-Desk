@@ -151,16 +151,21 @@ def _table_rows(page: fitz.Page):
 def _lynxtsr_table_rows(page: fitz.Page, diagnostics: dict | None = None):
     """Optional structure-only table extraction; None means use legacy fallbacks.
 
-    Enabled only with AOF_LYNXTSR_ENABLED=1 and a pre-provisioned local
-    AOF_LYNXTSR_WEIGHTS directory. Any issue returns control to PyMuPDF.
+    Uses the bundled local model automatically. Set AOF_LYNXTSR_ENABLED=0 to
+    disable it; AOF_LYNXTSR_WEIGHTS can override the bundled model directory.
+    Any issue returns control to the established PyMuPDF fallbacks.
     """
-    if os.environ.get("AOF_LYNXTSR_ENABLED", "").strip() != "1":
+    if os.environ.get("AOF_LYNXTSR_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
+        if diagnostics is not None:
+            diagnostics["lynxtsr_status"] = "disabled"
         return None
-    weights_dir = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip()
-    if not weights_dir:
+    from aofdesk.services.lynxtsr_runtime import default_weights_dir
+    weights_dir = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip() or str(default_weights_dir())
+    if not all(os.path.isfile(os.path.join(weights_dir, name))
+               for name in ("eyes_splitter.onnx", "head.onnx")):
         if diagnostics is not None:
             diagnostics["lynxtsr_status"] = "fallback"
-            diagnostics["lynxtsr_reason"] = "local weights path is not configured"
+            diagnostics["lynxtsr_reason"] = "bundled LynxTSR model files are missing"
         return None
     if int(getattr(page, "rotation", 0) or 0) % 360:
         if diagnostics is not None:
