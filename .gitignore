@@ -20,3 +20,7 @@ dist/
 # Runtime-only portable development data
 .aofdesk-data/
 AOF-Desk-Data/
+
+# Local NBP benchmark source PDFs and customer ground truth
+benchmarks/private/
+*.nbp-private.json
