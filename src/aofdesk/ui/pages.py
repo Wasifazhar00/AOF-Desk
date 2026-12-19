@@ -412,6 +412,7 @@ class MainWindowPages:
             ("Remove selected", self.remove_selected_rule),
             ("Test against current PDF", self.test_learning_rule),
             ("Choose conflict winner", self.choose_learning_conflict_winner),
+            ("Merge selected · same destination only", self.merge_selected_learning_rules),
         ):
             button = QPushButton(label)
             button.clicked.connect(callback)
@@ -491,6 +492,23 @@ class MainWindowPages:
         self.learning_region_table.setAlternatingRowColors(True)
         self.learning_region_table.horizontalHeader().setStretchLastSection(True)
         advanced_box.addWidget(self.learning_region_table)
+        region_preview_actions = QHBoxLayout()
+        scan_anchors = QPushButton("Scan current PDF for matching anchors")
+        scan_anchors.clicked.connect(self.preview_saved_region_anchors)
+        region_preview_actions.addWidget(scan_anchors)
+        region_preview_actions.addStretch()
+        advanced_box.addLayout(region_preview_actions)
+        self.learning_region_preview_table = QTableWidget(0, 5)
+        self.learning_region_preview_table.setHorizontalHeaderLabels(
+            ["Saved label", "Matching PDF page", "Reusable region", "Form", "Fingerprint match"]
+        )
+        self.learning_region_preview_table.setAlternatingRowColors(True)
+        self.learning_region_preview_table.horizontalHeader().setStretchLastSection(True)
+        advanced_box.addWidget(QLabel(
+            "Preview is read-only. Only exact page-size + static-text fingerprint matches are listed; "
+            "a changed or uncertain page is never offered for reuse."
+        ))
+        advanced_box.addWidget(self.learning_region_preview_table, 1)
         tabs.addTab(tabs_box, "Region anchors")
 
         import_tab = QWidget()
