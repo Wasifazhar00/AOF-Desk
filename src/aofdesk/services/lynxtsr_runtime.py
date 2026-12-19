@@ -11,10 +11,19 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 from aofdesk.services.lynxtsr_adapter import GridCell, GridResult, adapt_structure_grid
+from aofdesk.services.asset_integrity import bundled_root
 
 
 class LynxTSRUnavailable(RuntimeError):
     """The optional runtime or local model files are unavailable."""
+
+
+def default_weights_dir() -> Path:
+    """Find the bundled offline model; an explicit local override is supported."""
+    import os
+
+    override = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip()
+    return Path(override).expanduser().resolve() if override else bundled_root() / "models" / "lynxtsr"
 
 
 def _weights_fingerprint(folder: Path) -> str:
@@ -40,7 +49,7 @@ def recognize_table_grid(
     *,
     crop_size: tuple[int, int],
     pdf_crop_bbox: Sequence[float],
-    weights_dir: str | Path,
+    weights_dir: str | Path | None = None,
 ) -> GridResult:
     """Run LynxTSR structure-only inference on one upright table crop.
 
@@ -48,7 +57,7 @@ def recognize_table_grid(
     word tuples in PDF points. No LynxOCR or other text recognition is run.
     The caller must render the crop and express crop_size in image pixels.
     """
-    folder = Path(weights_dir).expanduser().resolve()
+    folder = Path(weights_dir).expanduser().resolve() if weights_dir else default_weights_dir()
     model_hash = _weights_fingerprint(folder)
     try:
         from lynxtsr import TableReader
