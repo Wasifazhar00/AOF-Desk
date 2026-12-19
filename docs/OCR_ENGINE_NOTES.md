@@ -27,3 +27,11 @@ Native PDF text -> page quality/garbling check -> Tesseract `eng+urd` OCR only w
 ## Required validation before release
 
 Benchmark clean digital PDFs, scanned PDFs, low-resolution scans, Urdu Naskh, Urdu Nastaliq, mixed Urdu/English pages, handwritten entries, numerals, punctuation, and common banking symbols. Measure field-level exact match and false assignment rates, not only character accuracy. Keep difficult samples synthetic or redacted; never commit customer records to the repository.
+
+
+## Bundled document AI engines
+
+- **LynxTSR 0.2.0 (CPU/FP32):** included in the Windows package with the two structure weights. It is used automatically when a table crop and the bundled model are available. It predicts rows, columns and merged cells only; PyMuPDF native words remain the source of text. Rotated pages or any model/geometry failure fall back to the existing extractor.
+- **Indra OCR 1.3.1 Tiny v1:** included as an independent, local second-opinion candidate for weak Latin/English OCR. It does not replace Tesseract, does not write values into the workbook, and is deliberately skipped when Urdu text is detected. The Tiny weights are Apache-2.0 but Latin-only; Tesseract remains the bundled Urdu OCR engine.
+- The full multilingual Indra model is not bundled: its default weights have a separate modified OpenRAIL-M licence with use restrictions. Do not copy those weights into a distributable build without confirming that the intended use is permitted or obtaining a commercial licence. Indra package code and Tiny weights have different licence terms.
+- The build smoke-tests both model runtimes using synthetic images. Runtime model loading is local-only; there is no first-run model download.
