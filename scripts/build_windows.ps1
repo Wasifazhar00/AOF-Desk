@@ -85,7 +85,7 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller packaging failed." }
 # Provision all AI weights locally. The installed application never contacts Hugging Face.
 $ModelRoot = "dist\AOF-Desk\_internal\models"
 $LynxWeights = Join-Path $ModelRoot "lynxtsr"
-$IndraWeights = Join-Path $ModelRoot "indra_tiny"
+$IndraWeights = Join-Path $ModelRoot "indra_default"
 New-Item -ItemType Directory -Force -Path $LynxWeights | Out-Null
 $LynxFiles = @(
     @{ Name = "eyes_splitter.onnx"; Url = "https://huggingface.co/torvexlabs/lynxtsr/resolve/main/eyes_splitter.onnx"; Sha256 = "49fce9ac7aed286352c6590e5e3fd954039b309ada764f92d6a0c49566402198" },
@@ -99,9 +99,9 @@ foreach ($Model in $LynxFiles) {
 }
 python scripts/copy_lynxtsr_license.py --output $LynxWeights
 if ($LASTEXITCODE -ne 0) { throw "LynxTSR licence and NOTICE files could not be packaged." }
-python scripts/fetch_indra_tiny.py --output $IndraWeights
+python scripts/fetch_indra_default.py --output $IndraWeights
 if ($LASTEXITCODE -ne 0) { throw "Indra Tiny offline model provisioning failed." }
-python scripts/smoke_test_ai_engines.py --lynxtsr $LynxWeights --indra $IndraWeights
+python scripts/smoke_test_ai_engines.py --lynxtsr $LynxWeights --indra-default $IndraWeights
 if ($LASTEXITCODE -ne 0) { throw "Bundled CPU AI model smoke test failed." }
 
 $Bundle = "dist\AOF-Desk\tesseract"
@@ -150,7 +150,7 @@ $SizeReport = @(
     "Tesseract traineddata commit: $TessdataCommit",
     "OCR languages: eng, urd",
     "LynxTSR: 0.2.0 CPU FP32, SHA-256 verified",
-    "Indra OCR: 1.3.1 CPU, Apache-2.0 Tiny v1 (Latin-only)"
+    "Indra OCR: 1.3.1 CPU, default multilingual v1.2.0, modified OpenRAIL-M (personal use)"
 )
 $SizeReport | Set-Content "dist\AOF-Desk\RELEASE-SIZES.txt" -Encoding UTF8
 Write-Host ($SizeReport -join "`n")
