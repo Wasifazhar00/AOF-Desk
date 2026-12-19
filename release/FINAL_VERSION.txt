@@ -105,3 +105,11 @@ Learning final QA fixes: legacy region-anchor compatibility, exact fingerprint l
 Final UI regression fix: preserve the ten-column extraction review grid while the Learning rules editor uses eleven columns.
 Learning test alignment: exact fingerprint lookup and eleven-column rule-table assertions.
 Region-anchor lookup hardened to match only the exact saved page fingerprint with normalized alias fallback.
+
+
+Learning completion follow-up — 19 December 2026
+- Fix exact region-anchor lookup so destination sheet defaults cannot suppress a valid fingerprint match.
+- Add safe alias merge for selected rules only when form, canonical field and exact Data destination are identical; reject cross-destination merges.
+- Add an advanced read-only guided scan of the current PDF that lists only exact page-size + static-text fingerprint matches. Changed layouts are never reused automatically.
+- Add Windows regression coverage for region-anchor lookup, merge safety and Learning UI controls.
+- Run full tests, Ruff, offline OCR smoke test, installer and portable package against this exact main-branch head.
