@@ -50,8 +50,10 @@ def test_benchmark_rejects_duplicate_candidates_as_ambiguous():
     assert metrics["field_exact_correct"] == 0
 
 
-def test_benchmark_qualification_requires_real_held_out_scale():
-    from scripts.benchmark_nbp import run_benchmark
+def test_benchmark_qualification_requires_five_held_out_forms_and_100_fields():
+    from scripts.benchmark_nbp import benchmark_qualification
 
-    # Qualification is deliberately not inferred from a single smoke-test form.
-    assert 1 < 5
+    assert benchmark_qualification(1, 200, [True]) == "provisional"
+    assert benchmark_qualification(5, 99, [True] * 5) == "provisional"
+    assert benchmark_qualification(5, 100, [True] * 4 + [False]) == "provisional"
+    assert benchmark_qualification(5, 100, [True] * 5) == "qualified"
