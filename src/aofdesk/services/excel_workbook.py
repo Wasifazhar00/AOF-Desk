@@ -92,6 +92,10 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
             cell = workbook.Worksheets(sheet_name).Range(cell_address)
             if decision == "clear":
                 cell.ClearContents()
+                try:
+                    cell.ClearComments()
+                except Exception:
+                    pass
             elif decision == "update":
                 value = item.get("value")
                 if value in (None, ""):
