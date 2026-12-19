@@ -134,7 +134,7 @@ def calibrate_confidence(raw_score: float | None, field: str = "default") -> dic
         value = normalized_points[-1][1]
     else:
         value = raw
-        for (x0, y0), (x1, y1) in zip(normalized_points, normalized_points[1:]):
+        for (x0, y0), (x1, y1) in zip(normalized_points, normalized_points[1:], strict=False):
             if x0 <= raw <= x1:
                 ratio = (raw - x0) / (x1 - x0) if x1 > x0 else 0.0
                 value = y0 + ratio * (y1 - y0)
