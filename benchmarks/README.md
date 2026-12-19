@@ -5,10 +5,15 @@
 The benchmark harness is `scripts/benchmark_nbp.py`. It compares extraction output
 with operator-verified held-out ground truth and reports:
 
-- Label-to-value pairing accuracy (expected label and page were correctly paired).
-- Field-level exact-match rate.
+- Label and value exact-match rates.
 - Empty-value correctness (an intentionally blank field stays blank).
 - Populated-field exact-match rate.
+- Optional section, holder, and source-coordinate axes when ground truth includes those values.
+- A stage-provenance ledger showing recorded evidence for native text, Indra layout/OCR, LynxTSR grid, pairing, and Tesseract second opinion.
+
+The five-axis report distinguishes unavailable metadata from incorrect and correct results. The legacy pipeline does not yet emit all section/holder/engine provenance fields for every candidate, so those axes may show as unavailable until pipeline instrumentation is added. Unavailable is not a passing score.
+
+For coordinate scoring, include both source_label_bbox and source_value_bbox in each expected field. Coordinates are compared in PDF points with a default tolerance of 3 points; override per field with bbox_tolerance_points. Candidates must expose both bbox fields. Stage-ledger counts are provenance coverage, not causal proof. For causal attribution, compare paired baseline/new runs on the exact same held-out forms and inspect per-field regressions by stage.
 
 Use at least **5 independent held-out forms and 100 expected fields** before treating
 the report as a meaningful published benchmark. Smaller runs are explicitly marked
