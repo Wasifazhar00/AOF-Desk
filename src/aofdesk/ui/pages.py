@@ -474,6 +474,11 @@ class MainWindowPages:
             "Select the intended rule in Rules, then choose Choose conflict winner. Other competing rules are disabled, not deleted."
         ))
         conflicts_box.addWidget(self.learning_conflicts)
+        self.learning_conflict_table = QTableWidget(0, 4)
+        self.learning_conflict_table.setHorizontalHeaderLabels(["Alias", "Form", "Competing destinations", "Reason"])
+        self.learning_conflict_table.setAlternatingRowColors(True)
+        self.learning_conflict_table.horizontalHeader().setStretchLastSection(True)
+        conflicts_box.addWidget(self.learning_conflict_table, 1)
         conflicts_box.addStretch()
         tabs.addTab(conflicts_tab, "Conflicts")
 
