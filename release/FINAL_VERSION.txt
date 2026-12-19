@@ -268,3 +268,5 @@ FINAL VERSION: rebuild after correcting empty Urdu wrapper regex; merged-cell te
 FINAL VERSION real-document safety regression: reject mapping Expected Monthly Debit/Credit Amount into total Monthly Turnover, and reject copying the complete Present Address into a separate Address Line 2 field. Keep both candidates visible for manual review; never guess these values.
 
 USER WORKFLOW CORRECTION: Account Opening Date is excluded from extraction candidates because it is not required by Data or target forms. Existing Data-sheet customer identifiers are no longer compared against the incoming customer; reviewed mapped cells are replaced for the new customer. Cross-PDF identity mismatch checks remain within one active customer session. VBA is out of scope.
+
+Regression correction: Address Line 2 semantic guard now recognises qualified workbook labels such as 'Address Line 2 (City / Tehsil)'.
