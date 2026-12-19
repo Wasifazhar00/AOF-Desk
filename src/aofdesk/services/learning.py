@@ -54,15 +54,28 @@ class LabelLearningStore:
 
     def teach(self, alias: str, field: str, *, form: str = "*",
               target_sheet: str = "", target_cell: str = "",
-              note: str = "", region_anchor: dict[str, Any] | None = None) -> None:
+              note: str = "", region_anchor: dict[str, Any] | None = None,
+              urdu_alias: str = "") -> None:
         alias_key = normalize_label(alias)
         field_key = str(field).strip()
         if not alias_key or not field_key:
             raise ValueError("Both the label and the canonical field are required.")
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        previous = next((r for r in self.rules if
+            r.get("normalized_alias") == alias_key and
+            r.get("form", "*") == (form.strip() or "*") and
+            r.get("target_sheet", "") == target_sheet.strip() and
+            r.get("target_cell", "") == target_cell.strip()), {})
+        urdu_key = normalize_label(urdu_alias)
         rule = {"alias": alias.strip(), "normalized_alias": alias_key,
+                "urdu_alias": urdu_alias.strip(),
+                "normalized_urdu_alias": urdu_key,
                 "field": field_key, "form": form.strip() or "*",
                 "target_sheet": target_sheet.strip(), "target_cell": target_cell.strip(),
-                "note": note.strip()}
+                "note": note.strip(), "enabled": bool(previous.get("enabled", True)),
+                "created_at": previous.get("created_at", now), "updated_at": now,
+                "last_used_at": previous.get("last_used_at"),
+                "hit_count": int(previous.get("hit_count", 0))}
         if region_anchor:
             rule["region_anchor"] = {
                 "page_index": int(region_anchor.get("page_index", 0)),
@@ -80,7 +93,8 @@ class LabelLearningStore:
     def resolve(self, label: str, *, form: str = "*",
                 target_sheet: str = "", target_cell: str = "") -> dict[str, Any] | None:
         key = normalize_label(label)
-        matches = [r for r in self.rules if r.get("normalized_alias") == key
+        matches = [r for r in self.rules if r.get("enabled", True)
+                   and key in (r.get("normalized_alias"), r.get("normalized_urdu_alias"))
                    and r.get("form", "*") in ("*", form)
                    and r.get("target_sheet", "") in ("", target_sheet)
                    and (not target_cell or r.get("target_cell", "") in ("", target_cell))]
@@ -91,14 +105,29 @@ class LabelLearningStore:
             return None
         matches.sort(key=lambda r: (r.get("form") == form,
                                     r.get("target_sheet") == target_sheet), reverse=True)
-        return dict(matches[0])
+        selected = matches[0]
+        selected["hit_count"] = int(selected.get("hit_count", 0)) + 1
+        selected["last_used_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        self.save(backup=False)
+        return dict(selected)
 
-    def save(self) -> None:
-        if self.path.exists():
+    def set_enabled(self, index: int, enabled: bool) -> None:
+        if not 0 <= index < len(self.rules):
+            raise IndexError("Learning rule index is out of range.")
+        self.rules[index]["enabled"] = bool(enabled)
+        self.rules[index]["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        self.save()
+
+    def save(self, *, backup: bool = True) -> None:
+        if backup and self.path.exists():
             backup_folder = self.path.parent / "rule_backups"
             backup_folder.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             shutil.copy2(self.path, backup_folder / f"label_rules_{stamp}.json")
+            backups = sorted(backup_folder.glob("label_rules_*.json"),
+                             key=lambda item: item.stat().st_mtime, reverse=True)
+            for stale in backups[20:]:
+                stale.unlink(missing_ok=True)
         self.path.write_text(json.dumps({"version": 1, "rules": self.rules},
                                         ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -150,7 +179,12 @@ class LabelLearningStore:
             validated.append({
                 "alias": alias, "normalized_alias": normalize_label(alias),
                 "field": field, "form": form, "target_sheet": target_sheet,
-                "target_cell": target_cell,
+                "target_cell": target_cell, "urdu_alias": str(item.get("urdu_alias") or "").strip(),
+                "normalized_urdu_alias": normalize_label(str(item.get("urdu_alias") or "")),
+                "enabled": bool(item.get("enabled", True)),
+                "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "last_used_at": None, "hit_count": 0,
                 # Never import arbitrary notes or extra fields that could contain PII.
                 "note": "Imported operator-approved mapping",
                 **({"region_anchor": clean_anchor} if clean_anchor else {}),
