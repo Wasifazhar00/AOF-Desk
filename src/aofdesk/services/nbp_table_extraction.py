@@ -10,6 +10,7 @@ import re
 import unicodedata
 import time
 import math
+import os
 from typing import Callable, Iterable
 
 import fitz
@@ -146,6 +147,88 @@ def _table_rows(page: fitz.Page):
     return output
 
 
+
+def _lynxtsr_table_rows(page: fitz.Page, diagnostics: dict | None = None):
+    """Optional structure-only table extraction; None means use legacy fallbacks.
+
+    Enabled only with AOF_LYNXTSR_ENABLED=1 and a pre-provisioned local
+    AOF_LYNXTSR_WEIGHTS directory. Any issue returns control to PyMuPDF.
+    """
+    if os.environ.get("AOF_LYNXTSR_ENABLED", "").strip() != "1":
+        return None
+    weights_dir = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip()
+    if not weights_dir:
+        if diagnostics is not None:
+            diagnostics["lynxtsr_status"] = "fallback"
+            diagnostics["lynxtsr_reason"] = "local weights path is not configured"
+        return None
+    if int(getattr(page, "rotation", 0) or 0) % 360:
+        if diagnostics is not None:
+            diagnostics["lynxtsr_status"] = "fallback"
+            diagnostics["lynxtsr_reason"] = "rotated pages use the established extractor"
+        return None
+    finder = getattr(page, "find_tables", None)
+    if not callable(finder):
+        return None
+    try:
+        found = finder()
+        tables = getattr(found, "tables", []) or []
+        if not tables:
+            return None
+        from PIL import Image
+        from aofdesk.services.lynxtsr_runtime import recognize_table_grid
+        from aofdesk.services.lynxtsr_adapter import to_aof_rows
+
+        extracted = []
+        model_hashes = set()
+        for table in tables:
+            bounds = getattr(table, "bbox", None)
+            if not bounds or len(bounds) != 4:
+                raise ValueError("table detector returned no usable crop bounds")
+            crop = fitz.Rect(bounds) & page.rect
+            if crop.is_empty or crop.width <= 1 or crop.height <= 1:
+                raise ValueError("table crop is empty")
+            pixmap = page.get_pixmap(
+                matrix=fitz.Matrix(2, 2), clip=crop, alpha=False
+            )
+            if pixmap.width <= 1 or pixmap.height <= 1:
+                raise ValueError("rendered table crop is empty")
+            image = Image.frombytes(
+                "RGB", (pixmap.width, pixmap.height), pixmap.samples
+            )
+            native_words = page.get_text("words", clip=crop, sort=True) or []
+            grid = recognize_table_grid(
+                image,
+                native_words,
+                crop_size=(pixmap.width, pixmap.height),
+                pdf_crop_bbox=tuple(crop),
+                weights_dir=weights_dir,
+            )
+            table_rows = to_aof_rows(grid)
+            if not table_rows or not any(text for row in table_rows for text, _ in row):
+                raise ValueError("table grid did not assign any native PDF words")
+            extracted.extend(table_rows)
+            if getattr(grid, "model_sha256", ""):
+                model_hashes.add(grid.model_sha256)
+        if not extracted:
+            raise ValueError("no usable table rows were produced")
+        if diagnostics is not None:
+            diagnostics["lynxtsr_status"] = "used"
+            diagnostics["lynxtsr_tables"] = len(tables)
+            diagnostics["lynxtsr_rows"] = len(extracted)
+            diagnostics["lynxtsr_model_sha256"] = sorted(model_hashes)
+        return extracted
+    except Exception as exc:
+        # Fail closed: never let an optional model failure hide the legacy
+        # table, geometry, or inline extraction paths.
+        if diagnostics is not None:
+            diagnostics["lynxtsr_status"] = "fallback"
+            diagnostics["lynxtsr_reason"] = (
+                f"{type(exc).__name__}: {str(exc)[:240]}"
+            )
+        return None
+
+
 def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
     """Cluster positioned words into visual rows and spatial columns."""
     visual_rows: list[list[tuple]] = []
@@ -217,8 +300,7 @@ def _pairing_confidence(label_bbox, value_bbox, row_bbox, *, inline=False,
     label_height = max(1.0, ly1 - ly0)
     if inline:
         row_height = max(1.0, float(row_bbox[3]) - float(row_bbox[1]))
-        vertical_alignment = max(
-            0.0, 1.0 - abs((ly0 + ly1) / 2 - (row_bbox[1] + row_bbox[3]) / 2)
+        vertical_alignment = max(            0.0, 1.0 - abs((ly0 + ly1) / 2 - (row_bbox[1] + row_bbox[3]) / 2)
             / (row_height * 0.8)
         )
         line_compactness = min(1.0, label_height / max(1.0, row_height))
@@ -437,8 +519,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             return []  # Pattern D / section heading, not a field.
         if not english or english.casefold() in {"account opening form"}:
             return []
-        parts = _cached_cell_parts(page, _bbox, parts_cache)
-        ocr_conf = 0.0
+        parts = _cached_cell_parts(page, _bbox, parts_cache)        ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
         urdu_diagnostics = dict(ocr_diagnostics or {})
@@ -572,12 +653,16 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     progress_cb("text layer", page_no, total_pages, None,
                                 f"Skipped page {page_no} by AOF page-role routing")
                 continue
-            rows = _table_rows(page)
+            rows = _lynxtsr_table_rows(page, diagnostics)
             if rows:
-                page_table_engine = "pymupdf_find_tables"
+                page_table_engine = "lynxtsr_structure_native_text"
             else:
-                rows = _geometry_table_rows(page)
-                page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"
+                rows = _table_rows(page)
+                if rows:
+                    page_table_engine = "pymupdf_find_tables"
+                else:
+                    rows = _geometry_table_rows(page)
+                    page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"
                 if diagnostics is not None:
                     diagnostics.setdefault("geometry_fallback_pages", []).append({
                         "page": page_no, "rows": len(rows),
@@ -657,8 +742,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     for slot, alias in aliases.items():
                         field_index = 0 if slot == 0 else 1
                         if field_index < len(previous_row_fields):
-                            target = previous_row_fields[field_index]
-                            if not target.get("urdu_label"):
+                            target = previous_row_fields[field_index]                            if not target.get("urdu_label"):
                                 target["urdu_label"] = alias
                                 target["source_urdu"] = "text"
                             else:
@@ -877,8 +961,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         "business", "self employed", "self-employed", "sole proprietor",
         "soleproprietor", "trader", "merchant", "proprietor", "shop owner",
     ))
-    for item in schema:
-        target = str(item.get("target_cell", "")).strip().upper()
+    for item in schema:        target = str(item.get("target_cell", "")).strip().upper()
         value_type = str(item.get("value_type", "")).casefold()
         if value_type == "businessname" and not business_context:
             prepared.append((item, [], set(), True))
