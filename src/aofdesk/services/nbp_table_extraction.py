@@ -1088,6 +1088,17 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             urdu_label = normalize_label(field.get("urdu_label", ""))
             if (label and label in normalized) or (urdu_label and urdu_label in normalized):
                 matches.append(field)
+        # Address Line 2 is a separate city/tehsil line. If the PDF has
+        # both a full Present/Permanent Address and a distinct City/Tehsil
+        # label, prefer the explicit short value rather than the full address.
+        if normalize_label(item.get("value_type", "")) == "addr2":
+            city_matches = [
+                field for field in matches
+                if normalize_label(field.get("english_label", ""))
+                in {"city", "tehsil", "city tehsil"}
+            ]
+            if city_matches:
+                matches = city_matches
         matches.sort(key=lambda field: (int(field.get("page", 0)), field.get("row_bbox", ())))
         occurrence = max(1, int(item.get("occurrence") or 1))
         selected = matches[occurrence - 1] if occurrence <= len(matches) else None
