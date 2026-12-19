@@ -142,3 +142,5 @@ Final validation note: AOF duplicate conflicts are surfaced in the review queue 
 AOF routing accepts 3–5 page Account Opening Forms from the supported AOF template family and rejects account statements.
 
 Append-only register exports are kept in a separate workbook to preserve the AOF template's form objects and print layout.
+
+Retained AOF form-heading detection when creating a separate batch register workbook.

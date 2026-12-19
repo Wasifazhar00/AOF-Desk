@@ -31,7 +31,7 @@ def classify_aof_document(page_texts: list[str]) -> dict:
     joined = "\n".join(page_texts).casefold()
     markers = ("account opening form", "account opening", "national bank of pakistan", "nbp")
     matched = [marker for marker in markers if marker in joined]
-    has_aof_heading = bool(re.search(r"account\\s+opening(?:\\s+form)?", joined))
+    has_aof_heading = bool(re.search(r"account\s+opening(?:\s+form)?", joined))
     if count not in AOF_PAGE_COUNTS or not has_aof_heading:
         return {"document_type": "unsupported", "page_count": count,
                 "confidence": 0.0, "matched_markers": matched, "sections": []}
