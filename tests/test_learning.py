@@ -73,3 +73,34 @@ def test_learning_backup_retention_is_bounded_to_twenty(tmp_path):
         store.teach(f"Alias {index}", f"Field {index}")
     backups = list((tmp_path / "rule_backups").glob("label_rules_*.json"))
     assert len(backups) <= 20
+
+
+def test_learning_dry_run_conflicts_import_preview_and_form_bundle(tmp_path):
+    import json
+    store = LabelLearningStore(tmp_path / "label_rules.json")
+    store.teach("Phone Number", "Customer Phone", form="NBP", target_sheet="Data", target_cell="E20")
+    store.teach("Phone Number", "Emergency Phone", form="NBP", target_sheet="Data", target_cell="E21")
+    dry = store.test_mapping("Phone Number", form="NBP", target_sheet="Data")
+    assert dry["status"] == "conflict"
+    assert len(store.conflicts()) == 1
+    before_hits = [rule["hit_count"] for rule in store.rules]
+    assert store.test_mapping("Phone Number", form="NBP", target_cell="E20")["status"] == "matched"
+    assert [rule["hit_count"] for rule in store.rules] == before_hits
+    incoming = tmp_path / "incoming.json"
+    incoming.write_text(json.dumps({"rules": [{"alias": "Phone Number", "field": "Customer Phone", "form": "NBP", "target_sheet": "Data", "target_cell": "E20"}, {"alias": "New label", "field": "New field", "form": "NBP"}]}), encoding="utf-8")
+    preview = store.preview_import(incoming)
+    assert {item["status"] for item in preview} == {"Unchanged", "New"}
+    bundle = store.export_form_bundle(tmp_path / "nbp.bundle.json", "NBP")
+    payload = json.loads(bundle.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1 and len(payload["sha256"]) == 64
+    assert len(payload["rules"]) == 2
+
+
+def test_learning_backup_restore_replaces_snapshot_safely(tmp_path):
+    store = LabelLearningStore(tmp_path / "label_rules.json")
+    store.teach("Old label", "Old field", form="NBP")
+    backup = next((tmp_path / "rule_backups").glob("label_rules_*.json"))
+    store.teach("New label", "New field", form="NBP")
+    assert store.restore_snapshot(backup) == 1
+    assert store.resolve("Old label", form="NBP")["field"] == "Old field"
+    assert store.resolve("New label", form="NBP") is None
