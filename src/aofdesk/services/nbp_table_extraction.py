@@ -313,7 +313,15 @@ def _image_region_ocr_rows(pdf_path: str, page_index: int, page: fitz.Page,
                 "row_count": len(rows), "mean_word_confidence": round(confidence * 100, 1),
             })
         if rows:
-            yield rows, confidence
+            yield rows, confidence, {
+                "raw_text": result.get("raw_text"),
+                "confusion_hits": result.get("confusion_hits") or [],
+                "wordlist_matches": result.get("wordlist_matches") or [],
+                "wordlist_suggestions": result.get("wordlist_suggestions") or [],
+                "calibrated_confidence": result.get("calibrated_confidence"),
+                "calibration_status": result.get("calibration_status"),
+                "auto_corrected": False,
+            }
 
 
 def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = ""):
@@ -358,7 +366,8 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
 def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tuple | None]],
                    row_bbox, *, ocr_reader: Callable | None = None,
                    parts_cache: dict | None = None, source: str = "text",
-                   source_confidence: float = 1.0) -> list[dict]:
+                   source_confidence: float = 1.0,
+                   ocr_diagnostics: dict | None = None) -> list[dict]:
     """Pair one detected row using NBP Patterns A-D; retain blank value cells."""
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
@@ -391,7 +400,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
-        urdu_diagnostics = {}
+        urdu_diagnostics = dict(ocr_diagnostics or {})
         source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
         if parts.urdu_bbox and ocr_reader:
             ocr_text, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
@@ -406,7 +415,10 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             english, urdu, value, source, source_urdu, source,
             page_number, row_bbox,
             _pairing_confidence(_bbox, _bbox, row_bbox, inline=True),
-            urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
+            urdu_confidence=(
+                source_confidence * 100 if source == "ocr" and source_urdu == "ocr"
+                else ocr_conf if source_urdu == "ocr" else None
+            ),
             urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
             source_label_bbox=parts.english_bbox or _bbox,
             source_value_bbox=_bbox,
@@ -597,7 +609,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                 f"Pairing row {row_index} of {len(rows)} on page {page_no}")
             # Mixed pages may contain a rasterized form block beside a
             # searchable text layer. OCR each partial image block only.
-            for region_rows, region_confidence in _image_region_ocr_rows(
+            for region_rows, region_confidence, region_ocr_diagnostics in _image_region_ocr_rows(
                 pdf_path, page_index, page, page_dict, diagnostics
             ):
                 for region_row in region_rows:
@@ -609,6 +621,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     results.extend(pair_table_row(
                         None, page_no, region_row, region_bbox,
                         source="ocr", source_confidence=region_confidence,
+                        ocr_diagnostics=region_ocr_diagnostics,
                     ))
             page_fields = results[page_field_start:]
             # Prefer native text when OCR finds the same label/value pair.
