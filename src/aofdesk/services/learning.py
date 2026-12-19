@@ -290,7 +290,13 @@ class LabelLearningStore:
                              "urdu_alias": str(item.get("urdu_alias") or "").strip(),
                              "enabled": bool(item.get("enabled", True))}
             if existing is None:
-                status = "New"
+                competing = next((rule for rule in self.rules if
+                    rule.get("enabled", True)
+                    and rule.get("normalized_alias") == normalized
+                    and rule.get("form", "*") == form
+                    and (rule.get("target_sheet", ""), rule.get("target_cell", ""))
+                        != (target_sheet, target_cell)), None)
+                status = "Conflict" if competing else "New"
             elif (existing.get("field") == field and
                   existing.get("urdu_alias", "") == incoming_rule["urdu_alias"] and
                   existing.get("enabled", True) == incoming_rule["enabled"]):
