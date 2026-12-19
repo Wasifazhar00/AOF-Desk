@@ -34,6 +34,7 @@ from aofdesk.services.aof_workflow import (
     write_reconciliation_report, append_batch_register, export_learning_audit,
 )
 from aofdesk.services.diagnostics import write_redacted_diagnostics
+from aofdesk.services.aof_structure import approve_aof_revision
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.workflow_panel import WorkflowPanel
@@ -2199,6 +2200,35 @@ class MainWindow(MainWindowPages, QMainWindow):
         QMessageBox.information(self, "Confidence review",
             f"Marked {applied} eligible native-text values as Update. Nothing was written; review and save separately.")
 
+    def approve_current_aof_revision(self):
+        """Confirm the currently detected AOF layout after operator review."""
+        structure = getattr(self, "aof_structure", {}) or {}
+        fingerprint = str(structure.get("form_fingerprint") or "")
+        revision = structure.get("revision_match") or {}
+        if not fingerprint:
+            QMessageBox.information(self, "No AOF revision", "Run AOF extraction before confirming a form revision.")
+            return
+        labels = structure.get("detected_labels") or []
+        preview = ", ".join(labels[:18])
+        if len(labels) > 18:
+            preview += f", and {len(labels) - 18} more"
+        answer = QMessageBox.question(
+            self, "Confirm AOF revision",
+            "Confirm that you reviewed this AOF layout and its detected labels?\\n\\n"
+            + str(revision.get("revision_id") or fingerprint[:12]) + "\\n\\nDetected labels: " + preview,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if approve_aof_revision(fingerprint, "operator"):
+            structure["revision_learning_required"] = False
+            structure["revision_match"] = {**revision, "status": "approved", "known": True}
+            self.aof_structure = structure
+            self.pdf_summary.setText(self.pdf_summary.text() + "\\n\\nAOF revision confirmed. Revision-specific learning rules may now be used.")
+            QMessageBox.information(self, "Revision confirmed", "This AOF fingerprint is now approved in the portable local learning store.")
+        else:
+            QMessageBox.warning(self, "Revision not saved", "The local revision record could not be updated.")
     def filter_candidates_by_section(self, selected):
         """Filter review rows by the section inferred from the source PDF page."""
         if not hasattr(self, "candidate_table"):
@@ -2213,6 +2243,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.pages = result["pages"]
         self.schema = result["schema"]
         self.candidates = result["candidates"]
+        self.aof_structure = (result.get("diagnostics") or {}).get("aof_structure") or {}
         if hasattr(self, "section_filter"):
             self.section_filter.blockSignals(True)
             self.section_filter.clear()
