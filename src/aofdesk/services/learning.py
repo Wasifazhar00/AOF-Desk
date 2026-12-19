@@ -76,7 +76,9 @@ class LabelLearningStore:
                 "note": note.strip(), "enabled": bool(previous.get("enabled", True)),
                 "created_at": previous.get("created_at", now), "updated_at": now,
                 "last_used_at": previous.get("last_used_at"),
-                "hit_count": int(previous.get("hit_count", 0))}
+                "hit_count": int(previous.get("hit_count", 0)),
+                "override_count": int(previous.get("override_count", 0)),
+                "last_override_at": previous.get("last_override_at")}
         if region_anchor:
             rule["region_anchor"] = {
                 "page_index": int(region_anchor.get("page_index", 0)),
@@ -111,6 +113,42 @@ class LabelLearningStore:
         selected["last_used_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
         self.save(backup=False)
         return dict(selected)
+
+
+    def record_override(self, alias: str, *, form: str = "*",
+                        target_cell: str = "") -> int:
+        """Record that an operator changed a value associated with a learned label."""
+        key = normalize_label(alias)
+        changed = 0
+        for rule in self.rules:
+            if (rule.get("enabled", True)
+                    and key in (rule.get("normalized_alias"), rule.get("normalized_urdu_alias"))
+                    and rule.get("form", "*") in ("*", form)
+                    and (not target_cell or rule.get("target_cell", "") in ("", target_cell))):
+                rule["override_count"] = int(rule.get("override_count", 0)) + 1
+                rule["last_override_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+                changed += 1
+        if changed:
+            self.save(backup=False)
+        return changed
+
+    def effectiveness_warnings(self) -> list[dict[str, Any]]:
+        """Flag rules whose operator override ratio suggests a poor mapping."""
+        warnings = []
+        for rule in self.rules:
+            hits = int(rule.get("hit_count", 0))
+            overrides = int(rule.get("override_count", 0))
+            if hits >= 3 and overrides / max(hits, 1) >= 0.4:
+                warnings.append({"rule": rule, "override_rate": overrides / hits})
+        return warnings
+
+    @staticmethod
+    def page_template_fingerprint(page_size: list[float], page_text: str) -> str:
+        """Hash page dimensions and normalized static text."""
+        normalized = " ".join(str(page_text or "").casefold().split())
+        payload = json.dumps([round(float(page_size[0]), 1), round(float(page_size[1]), 1), normalized],
+                             ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def set_enabled(self, index: int, enabled: bool) -> None:
         if not 0 <= index < len(self.rules):
