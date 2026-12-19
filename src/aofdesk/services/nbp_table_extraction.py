@@ -304,7 +304,7 @@ def _image_region_ocr_rows(pdf_path: str, page_index: int, page: fitz.Page,
 
 def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = ""):
     if not ocr_reader or not bbox:
-        return "", 0.0, False, []
+        return "", 0.0, False, [], {}
     result = ocr_reader(page_number - 1, bbox, hint)
     if isinstance(result, dict):
         return (
@@ -378,7 +378,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         urdu_disagreement = False
         urdu_alternates = []
         urdu_diagnostics = {}
-        source_urdu = "text" if urdu else "none"
+        source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
         if parts.urdu_bbox and ocr_reader:
             ocr_text, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox, parts.urdu
@@ -387,7 +387,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
                 urdu = ocr_text
                 source_urdu = "ocr"
             else:
-                source_urdu = "text" if urdu else "none"
+                source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
         return [ExtractedField(
             english, urdu, value, source, source_urdu, source,
             page_number, row_bbox,
@@ -437,7 +437,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
                 urdu = ocr_text
                 source_urdu = "ocr"
             else:
-                source_urdu = "text" if urdu else "none"
+                source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
         value_bbox = cells[value_index][1] if value_index is not None else None
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), source,
