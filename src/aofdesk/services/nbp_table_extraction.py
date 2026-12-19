@@ -491,7 +491,8 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
 def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
                              ocr_urdu_labels: bool = False,
                              progress_cb: Callable | None = None,
-                             cancel_token=None, diagnostics: dict | None = None) -> list[dict]:
+                             cancel_token=None, diagnostics: dict | None = None,
+                             skip_pages: set[int] | None = None) -> list[dict]:
     """Extract bilingual table fields without ever OCRing an entire page.
 
     Progress callback receives (stage, current, total, eta_seconds, message).
