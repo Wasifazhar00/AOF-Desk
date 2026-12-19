@@ -25,6 +25,37 @@ def bundled_tesseract() -> Path | None:
     return None
 
 
+def _postprocess_ocr_text(text: str, mean_confidence: float) -> dict:
+    """Apply local Urdu normalization, dictionary diagnostics and OCR calibration."""
+    from aofdesk.services.urdu_quality import postprocess_urdu_ocr, calibrate_confidence
+
+    processed = postprocess_urdu_ocr(text)
+    has_urdu = any(
+        "\\u0600" <= char <= "\\u06ff"
+        or "\\u0750" <= char <= "\\u077f"
+        or "\\ufb50" <= char <= "\\ufdff"
+        or "\\ufe70" <= char <= "\\ufeff"
+        for char in processed["text"]
+    )
+    calibration = (
+        calibrate_confidence(float(mean_confidence or 0) / 100.0, "urdu_label")
+        if has_urdu else {"calibrated": None, "status": "not_applicable"}
+    )
+    return {
+        "text": processed["text"],
+        "raw_text": processed["raw_text"],
+        "confusion_hits": processed["confusion_hits"],
+        "wordlist_matches": processed["wordlist_matches"],
+        "wordlist_suggestions": processed["wordlist_suggestions"],
+        "calibrated_confidence": (
+            calibration["calibrated"] * 100
+            if calibration["calibrated"] is not None else None
+        ),
+        "calibration_status": calibration["status"],
+        "auto_corrected": False,
+    }
+
+
 def _ocr_quality(data: dict, language: str, psm: int) -> float:
     words = [str(word).strip() for word in data.get("text", []) if str(word).strip()]
     confidences = []
@@ -134,9 +165,12 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
             key = (data["page_num"][index], data["block_num"][index],
                    data["par_num"][index], data["line_num"][index])
             lines.setdefault(key, []).append(word)
+    raw_text = "\\n".join(" ".join(items) for items in lines.values())
+    mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
+    processed = _postprocess_ocr_text(raw_text, mean_confidence)
     return {
-        "text": "\n".join(" ".join(items) for items in lines.values()),
-        "mean_word_confidence": round(sum(scores) / len(scores), 1) if scores else 0.0,
+        **processed,
+        "mean_word_confidence": mean_confidence,
         "word_count": len(words),
         "engine": f"Tesseract {selected_language} (multi-pass offline OCR)",
         "low_confidence_words": sum(1 for score in scores if score < 55),
@@ -221,17 +255,21 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
             top = float(data.get("top", [0] * len(data["text"]))[index])
             width = float(data.get("width", [0] * len(data["text"]))[index])
             height = float(data.get("height", [0] * len(data["text"]))[index])
+            normalized_word = _postprocess_ocr_text(word, score)
             positioned_words.append((
                 round(clip.x0 + left / scale, 2),
                 round(clip.y0 + top / scale, 2),
                 round(clip.x0 + (left + width) / scale, 2),
                 round(clip.y0 + (top + height) / scale, 2),
-                word,
+                normalized_word["text"],
                 round(score, 1),
-            ))
+            )))
+    raw_text = "\\n".join(" ".join(items) for items in lines.values())
+    mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
+    processed = _postprocess_ocr_text(raw_text, mean_confidence)
     return {
-        "text": "\n".join(" ".join(items) for items in lines.values()),
-        "mean_word_confidence": round(sum(scores) / len(scores), 1) if scores else 0.0,
+        **processed,
+        "mean_word_confidence": mean_confidence,
         "word_count": len(words),
         "word_boxes": positioned_words,
         "engine": f"Tesseract {selected_language} (selected-region OCR)",
