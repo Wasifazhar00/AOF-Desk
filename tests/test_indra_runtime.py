@@ -12,6 +12,12 @@ def test_indra_tiny_is_skipped_for_urdu_text():
     assert "Latin-only" in result["reason"]
 
 
+def test_indra_tiny_is_skipped_without_latin_evidence():
+    result = indra_runtime.run_indra_second_opinion(object(), "")
+    assert result["status"] == "skipped"
+    assert "unknown script" in result["reason"]
+
+
 def test_indra_tiny_returns_review_only_candidate(monkeypatch, tmp_path):
     for name in indra_runtime.MODEL_FILES:
         (tmp_path / name).write_bytes(b"test-model")
