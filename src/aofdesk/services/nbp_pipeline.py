@@ -222,7 +222,10 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
 
     stage_timings["native_text_seconds"] = round(time.perf_counter() - stage_started, 4)
     from aofdesk.services.aof_workflow import classify_aof_document
-    from aofdesk.services.aof_structure import analyze_aof_structure
+    from aofdesk.services.aof_structure import (
+        analyze_aof_structure, load_aof_structure_config, revision_status,
+    )
+    structure_config = load_aof_structure_config()
     page_texts = [page.text for page in pages]
     document_profile = classify_aof_document(page_texts)
     # Classify page roles before field extraction so non-data pages can be
@@ -238,10 +241,10 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
         diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
     )
+    skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
     skipped_pages = {
         item["page"] for item in preliminary_structure.get("pages", [])
-        if item.get("blank") or item.get("duplicate_of")
-        or item.get("role") == "declaration"
+        if item.get("blank") or item.get("duplicate_of") or item.get("role") in skipped_roles
     }
     fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
     for extracted_page in pages:
@@ -296,12 +299,19 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     )
     review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
-    structure = analyze_aof_structure(pdf_path, page_texts, fields, candidates)
+    structure = analyze_aof_structure(
+        pdf_path, page_texts, fields, candidates,
+        stitch_rules=structure_config.get("stitch_rules"),
+        expected_specimen_echoes=structure_config.get("expected_specimen_echoes"),
+    )
     # Keep the pre-extraction routing decisions visible and attach complete
     # per-page structure/provenance to diagnostics and review candidates.
     structure["skipped_pages"] = sorted(skipped_pages)
-    structure["revision_match"] = None
-    structure["revision_learning_required"] = True
+    labels = sorted({str(item.get("english_label") or "") for item in fields
+                     if str(item.get("english_label") or "").strip()})
+    revision = revision_status(structure["form_fingerprint"], len(pages), labels=labels)
+    structure["revision_match"] = revision
+    structure["revision_learning_required"] = revision.get("status") != "approved"
     diagnostics["aof_structure"] = structure
     stage_timings["schema_mapping_seconds"] = round(time.perf_counter() - stage_started, 4)
     diagnostics["candidate_count"] = len(candidates)
