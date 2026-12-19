@@ -714,3 +714,45 @@ def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_
     ]
     assert [item["source_urdu"] for item in fields] == ["text", "text"]
 
+
+
+def test_monthly_debit_amount_is_not_accepted_as_monthly_turnover():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{
+        "field": "Expected Monthly Turnover (PKR)",
+        "pdf_label": "Expected Monthly Debit Amount",
+        "target_cell": "H16",
+        "value_type": "Amount",
+    }]
+    fields = [{
+        "english_label": "Expected Monthly Debit Amount",
+        "value": "Up to 250 K",
+        "page": 2,
+        "pairing_confidence": 1.0,
+        "source_value": "text",
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["value"] == ""
+    assert "not the same as total monthly turnover" in candidate["validation_error"]
+
+
+def test_full_present_address_is_not_duplicated_into_address_line_two():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{
+        "field": "Address Line 2 (City / Tehsil)",
+        "pdf_label": "Present Address",
+        "target_cell": "E10",
+        "value_type": "Addr2",
+    }]
+    fields = [{
+        "english_label": "Present Address",
+        "value": "WARD NO 4 FATEH PUR ROAD CHOWK AZAM",
+        "page": 1,
+        "pairing_confidence": 1.0,
+        "source_value": "text",
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["value"] == ""
+    assert "separate address-line-2 field" in candidate["validation_error"]
