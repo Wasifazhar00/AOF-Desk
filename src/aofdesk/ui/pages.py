@@ -4,7 +4,7 @@ from aofdesk.ui.extraction_actions import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
-    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox,
+    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget,
 )
 
 
@@ -363,12 +363,17 @@ class MainWindowPages:
         heading.setObjectName("brand")
         box.addWidget(heading)
         intro = QLabel(
-            "Search, test, enable or edit approved label rules. Rules are local to this PC. "
-            "A rule is never applied automatically when the destination is ambiguous."
+            "Rules are saved locally and never store extracted customer values. "
+            "A mapping is only used after you approve it; ambiguous matches are not applied."
         )
         intro.setWordWrap(True)
         box.addWidget(intro)
 
+        tabs = QTabWidget()
+        self.learning_tabs = tabs
+
+        rules_tab = QWidget()
+        rules_box = QVBoxLayout(rules_tab)
         editor = QHBoxLayout()
         self.alias_input = QLineEdit()
         self.alias_input.setPlaceholderText("Printed label / alias")
@@ -392,23 +397,19 @@ class MainWindowPages:
         for widget in (self.alias_input, self.urdu_alias_input, self.field_input,
                        self.form_input, self.sheet_input, self.cell_input, self.operator_input):
             editor.addWidget(widget)
-        box.addLayout(editor)
+        rules_box.addLayout(editor)
 
         actions = QHBoxLayout()
-        teach = QPushButton("Save learning rule")
-        teach.clicked.connect(self.teach_label)
-        remove = QPushButton("Remove selected")
-        remove.clicked.connect(self.remove_selected_rule)
-        test = QPushButton("Test against current PDF")
-        test.clicked.connect(self.test_learning_rule)
-        choose_winner = QPushButton("Choose selected conflict winner")
-        choose_winner.clicked.connect(self.choose_learning_conflict_winner)
-        actions.addWidget(teach)
-        actions.addWidget(remove)
-        actions.addWidget(test)
-        actions.addWidget(choose_winner)
-        actions.addStretch()
-        box.addLayout(actions)
+        for label, callback in (
+            ("Save learning rule", self.teach_label),
+            ("Remove selected", self.remove_selected_rule),
+            ("Test against current PDF", self.test_learning_rule),
+            ("Choose conflict winner", self.choose_learning_conflict_winner),
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            actions.addWidget(button)
+        rules_box.addLayout(actions)
 
         filters = QHBoxLayout()
         self.rules_search = QLineEdit()
@@ -423,13 +424,11 @@ class MainWindowPages:
         filters.addWidget(self.rules_search, 2)
         filters.addWidget(self.rules_form_filter, 1)
         filters.addWidget(self.rules_field_filter, 1)
-        box.addLayout(filters)
+        rules_box.addLayout(filters)
 
-        self.rules_summary = QLabel(
-            f"{len(self.learning.rules)} saved local rules · storage: {self.learning.path}"
-        )
+        self.rules_summary = QLabel(f"{len(self.learning.rules)} saved local rules · storage: {self.learning.path}")
         self.rules_summary.setWordWrap(True)
-        box.addWidget(self.rules_summary)
+        rules_box.addWidget(self.rules_summary)
         self.rules_table = QTableWidget(0, 10)
         self.rules_table.setHorizontalHeaderLabels(
             ["Alias", "Urdu alias", "Field", "Form", "Target", "Region?", "Enabled", "Last used", "Hits", "Overrides"]
@@ -440,45 +439,86 @@ class MainWindowPages:
         self.rules_table.setSortingEnabled(True)
         self.rules_table.horizontalHeader().setStretchLastSection(True)
         self.rules_table.itemChanged.connect(self._learning_rule_item_changed)
-        box.addWidget(self.rules_table, 1)
-
-        self.learning_test_result = QLabel("Dry-run results will appear here. Testing never changes the PDF or Data sheet.")
+        rules_box.addWidget(self.rules_table, 1)
+        self.learning_test_result = QLabel("Dry-run results appear here. Testing never changes the PDF or Data sheet.")
         self.learning_test_result.setWordWrap(True)
-        box.addWidget(self.learning_test_result)
-        self.learning_conflicts = QLabel("No conflict scan yet.")
+        rules_box.addWidget(self.learning_test_result)
+        tabs.addTab(rules_tab, "Rules")
+
+        suggestions_tab = QWidget()
+        suggestions_box = QVBoxLayout(suggestions_tab)
+        suggestions_box.addWidget(QLabel(
+            "Suggestions appear on Extract & Review after you correct a PDF label or value. "
+            "They never change extraction automatically. Choose Remember mapping to approve, "
+            "or Do not ask again for this field to suppress that suggestion for this session."
+        ))
+        go_review = QPushButton("Open Extract & Review")
+        go_review.clicked.connect(lambda: self.nav.setCurrentRow(1))
+        suggestions_box.addWidget(go_review)
+        suggestions_box.addStretch()
+        tabs.addTab(suggestions_tab, "Suggestions")
+
+        self.learning_conflicts = QLabel("No active mapping conflicts detected.")
         self.learning_conflicts.setWordWrap(True)
-        box.addWidget(self.learning_conflicts)
+        conflicts_tab = QWidget()
+        conflicts_box = QVBoxLayout(conflicts_tab)
+        conflicts_box.addWidget(QLabel(
+            "A conflict means the same label and form profile point to multiple destinations. "
+            "Select the intended rule in Rules, then choose Choose conflict winner. Other competing rules are disabled, not deleted."
+        ))
+        conflicts_box.addWidget(self.learning_conflicts)
+        conflicts_box.addStretch()
+        tabs.addTab(conflicts_tab, "Conflicts")
 
         advanced_toggle = QCheckBox("Show advanced learning tools")
-        advanced_toggle.toggled.connect(lambda visible: [
-            widget.setVisible(visible) for widget in
-            (self.learning_advanced_panel, self.learning_history_list)
-        ])
-        box.addWidget(advanced_toggle)
-        self.learning_advanced_panel = QWidget()
-        advanced = QVBoxLayout(self.learning_advanced_panel)
-        advanced.setContentsMargins(0, 0, 0, 0)
-        advanced_actions = QHBoxLayout()
-        export = QPushButton("Export rules")
-        export.clicked.connect(self.export_rules)
-        imp = QPushButton("Import with preview")
-        imp.clicked.connect(self.import_rules)
-        bundle = QPushButton("Export current form bundle")
-        bundle.clicked.connect(self.export_form_rule_bundle)
+        tabs_box = QWidget()
+        advanced_box = QVBoxLayout(tabs_box)
+        advanced_box.addWidget(QLabel("Region anchors are stored as normalized page coordinates. They must be verified against the matching form layout before reuse."))
+        self.learning_region_table = QTableWidget(0, 4)
+        self.learning_region_table.setHorizontalHeaderLabels(["Label", "Form", "Page", "Template fingerprint"])
+        self.learning_region_table.setAlternatingRowColors(True)
+        self.learning_region_table.horizontalHeader().setStretchLastSection(True)
+        advanced_box.addWidget(self.learning_region_table)
+        tabs.addTab(tabs_box, "Region anchors")
+
+        import_tab = QWidget()
+        import_box = QVBoxLayout(import_tab)
+        import_box.addWidget(QLabel("Import preview shows New, Changed, Unchanged and Conflict rules. Select exactly which metadata-only mappings to merge. Per-form bundles include a SHA-256 integrity hash."))
+        import_actions = QHBoxLayout()
+        for label, callback in (
+            ("Export all rules", self.export_rules),
+            ("Import with preview", self.import_rules),
+            ("Export current form bundle", self.export_form_rule_bundle),
+        ):
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            import_actions.addWidget(button)
+        import_box.addLayout(import_actions)
+        tabs.addTab(import_tab, "Import / Export")
+
+        history_tab = QWidget()
+        history_box = QVBoxLayout(history_tab)
+        history_box.addWidget(QLabel("Latest 20 local rule backups. Restore replaces the current rules after making a safety backup."))
+        self.learning_history_list = QListWidget()
+        history_box.addWidget(self.learning_history_list, 1)
         restore = QPushButton("Restore selected rule backup")
         restore.clicked.connect(self.restore_learning_backup)
-        for button in (export, imp, bundle, restore):
-            advanced_actions.addWidget(button)
-        advanced.addLayout(advanced_actions)
-        self.learning_history_list = QListWidget()
-        advanced.addWidget(QLabel("Learning backups · latest 20"))
-        advanced.addWidget(self.learning_history_list)
+        history_box.addWidget(restore)
         self.learning_audit_list = QListWidget()
-        advanced.addWidget(QLabel("Rule change audit · local operator and timestamp"))
-        advanced.addWidget(self.learning_audit_list)
-        self.learning_advanced_panel.setVisible(False)
-        self.learning_history_list.setVisible(False)
-        box.addWidget(self.learning_advanced_panel)
+        history_box.addWidget(QLabel("Optional local operator audit trail · latest 100 events"))
+        history_box.addWidget(self.learning_audit_list, 1)
+        tabs.addTab(history_tab, "History / Backups")
+
+        advanced_tabs = {"Region anchors", "Import / Export"}
+        for index in range(tabs.count()):
+            if tabs.tabText(index) in advanced_tabs:
+                tabs.setTabVisible(index, False)
+        advanced_toggle.toggled.connect(lambda visible: [
+            tabs.setTabVisible(index, visible)
+            for index in range(tabs.count()) if tabs.tabText(index) in advanced_tabs
+        ])
+        box.addWidget(advanced_toggle)
+        box.addWidget(tabs, 1)
         self.refresh_rules_list()
         self.refresh_learning_history()
         return page
