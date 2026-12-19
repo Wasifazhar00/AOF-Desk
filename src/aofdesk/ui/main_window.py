@@ -2360,6 +2360,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                             table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
                         )
                     self.candidate_table.setItem(row, col, table_item)
+                self.candidate_table.setItem(row, 10, QTableWidgetItem(str(item.get("section") or "Unassigned")))
+                holder_display = f"Holder {item.get('holder_index', 1)} · {item.get('occurrence_role', '—')}"
+                self.candidate_table.setItem(row, 11, QTableWidgetItem(holder_display))
                 self._install_decision_buttons(row, "Keep")
         finally:
             self._loading_candidates = False
