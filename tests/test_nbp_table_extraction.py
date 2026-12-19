@@ -616,3 +616,22 @@ def test_word_geometry_rows_use_vertical_overlap_not_only_center_distance():
     ])
     assert len(rows) == 1
     assert [text for text, _ in rows[0]] == ["Account Number", "123456"]
+
+
+def test_acroform_candidates_keep_widget_bbox_for_qa():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    fields = [{
+        "english_label": "Name as per CNIC", "value": "TEST PERSON",
+        "page": 1, "source_value": "acroform", "source_english": "acroform",
+        "bbox": (10, 20, 100, 35), "pairing_confidence": 1.0,
+    }]
+    schema = [{
+        "field": "Name as per CNIC", "pdf_label": "Name as per CNIC",
+        "target_cell": "E5", "value_type": "Text",
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["source"] == "AcroForm"
+    assert candidate["source_bbox"] == (10, 20, 100, 35)
+    assert candidate["source_label_bbox"] == (10, 20, 100, 35)
+    assert candidate["source_value_bbox"] == (10, 20, 100, 35)
