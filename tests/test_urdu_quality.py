@@ -61,3 +61,15 @@ def test_urdu_bbox_ocr_pipeline_applies_postprocessing(monkeypatch):
     assert result["wordlist_matches"]
     assert result["auto_corrected"] is False
     assert result["calibration_status"] == "uncalibrated"
+
+
+def test_shared_ocr_postprocessor_applies_urdu_rules_to_region_and_page_text():
+    from aofdesk.services.ocr import _postprocess_ocr_text
+
+    result = _postprocess_ocr_text("اکاؤنٹـ نمبر", 81.0)
+    assert result["text"] == "اکاؤنٹ نمبر"
+    assert result["raw_text"] == "اکاؤنٹـ نمبر"
+    assert result["wordlist_matches"]
+    assert result["calibrated_confidence"] == 81.0
+    assert result["calibration_status"] == "uncalibrated"
+    assert result["auto_corrected"] is False
