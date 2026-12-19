@@ -52,16 +52,8 @@ def collect_redacted_diagnostics() -> dict:
 
 
 def _lynxtsr_status() -> dict:
-    from .lynxtsr_runtime import default_weights_dir
-    folder = default_weights_dir()
-    return {
-        "package_version": _version("lynxtsr"),
-        "onnxruntime_version": _version("onnxruntime"),
-        "model_files_found": all(
-            (folder / name).is_file() for name in ("eyes_splitter.onnx", "head.onnx")
-        ),
-        "mode": "CPU table structure; native PyMuPDF text remains authoritative",
-    }
+    from .lynxtsr_runtime import runtime_status
+    return runtime_status()
 
 
 def _indra_status() -> dict:
