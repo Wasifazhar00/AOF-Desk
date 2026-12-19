@@ -9,7 +9,7 @@ import json
 import re
 import shutil
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -207,25 +207,6 @@ class LabelLearningStore:
         payload = json.dumps([round(float(page_size[0]), 1), round(float(page_size[1]), 1), normalized],
                              ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-    def matching_region_anchor(self, alias: str, *, form: str,
-                               template_fingerprint: str) -> dict[str, Any] | None:
-        """Return one exact alias/form/layout match, or None for a changed layout."""
-        key = normalize_label(alias)
-        for rule in self.rules:
-            aliases = {
-                rule.get("normalized_alias") or normalize_label(rule.get("alias", "")),
-                rule.get("normalized_urdu_alias") or normalize_label(rule.get("urdu_alias", "")),
-            }
-            if (rule.get("enabled", True) and key in aliases
-                    and rule.get("form", "*") in ("*", form)):
-                anchor = rule.get("region_anchor")
-                saved_fingerprint = (
-                    anchor.get("template_fingerprint") if isinstance(anchor, dict) else ""
-                ) or rule.get("template_fingerprint", "")
-                if isinstance(anchor, dict) and saved_fingerprint == template_fingerprint:
-                    return dict(anchor)
-        return None
 
     def matching_region_anchors(self, *, form: str, template_fingerprint: str) -> list[dict[str, Any]]:
         """Return only region anchors whose stored page fingerprint exactly matches."""
