@@ -692,6 +692,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     """Map paired English PDF labels to Data destinations without order guessing."""
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.field_extract import is_suspicious_value
+    from aofdesk.services.urdu_quality import calibrate_confidence, confidence_threshold
 
     catalog = label_catalog or {}
     prepared = []
@@ -830,10 +831,17 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         pairing_confidence = float(selected.get("pairing_confidence") or 0)
         english_confidence = float(selected.get("english_confidence", 1.0))
         value_confidence = float(selected.get("value_confidence", 1.0))
-        confidence = round(min(pairing_confidence, english_confidence, value_confidence) * 100, 1)
-        field_key = normalize_label(item.get("field", ""))
-        strict = any(token in field_key for token in ("account number", "iban", "cnic", "identity no", "date", "amount"))
-        confidence_threshold = 98.0 if strict else 90.0
+        raw_confidence = min(pairing_confidence, english_confidence, value_confidence)
+        calibration = calibrate_confidence(raw_confidence, str(item.get("field", "default")))
+        calibrated_confidence = calibration["calibrated"]
+        confidence = (
+            round(calibrated_confidence * 100, 1)
+            if calibrated_confidence is not None else None
+        )
+        field_confidence_threshold = round(
+            confidence_threshold(str(item.get("field", "default"))) * 100, 1
+        )
+        urdu_diagnostics = selected.get("urdu_ocr_diagnostics") or {}
         results.append({
             "field": item.get("field", target),
             "value": value,
@@ -841,7 +849,9 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "source": (
                 "Ambiguous label mapping" if ambiguous else
                 "Rejected field match" if validation_error else
-                "AcroForm" if selected.get("source_value") == "acroform" else "Native PDF text"
+                "AcroForm" if selected.get("source_value") == "acroform" else
+                "Image-region OCR" if selected.get("source_value") == "ocr" else
+                "Native PDF text"
             ),
             "source_label": selected.get("english_label", ""),
             "source_urdu_label": selected.get("urdu_label", ""),
@@ -849,11 +859,15 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "target_cell": target,
             "target_sheet": target_sheet,
             "confidence": confidence,
-            "confidence_threshold": confidence_threshold,
+            "confidence_raw": round(raw_confidence * 100, 1),
+            "confidence_calibration_status": calibration["status"],
+            "confidence_threshold": field_confidence_threshold,
             "pairing_confidence": pairing_confidence,
             "english_confidence": english_confidence,
             "value_confidence": value_confidence,
             "urdu_confidence": selected.get("urdu_confidence"),
+            "urdu_calibrated_confidence": urdu_diagnostics.get("calibrated_confidence"),
+            "urdu_calibration_status": urdu_diagnostics.get("calibration_status"),
             "urdu_disagreement": bool(selected.get("urdu_disagreement", False)),
             "urdu_alternates": selected.get("urdu_alternates") or [],
             "source_english": selected.get("source_english", "text"),
