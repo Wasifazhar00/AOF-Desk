@@ -951,7 +951,7 @@ def _semantic_label_error(item: dict, extracted: dict) -> str:
             "An expected monthly debit/credit amount is not the same as total "
             "monthly turnover; enter turnover only from an explicit source."
         )
-    if "addressline2" in target and source in ("presentaddress", "permanentaddress"):
+    if target.startswith("addressline2") and source in ("presentaddress", "permanentaddress"):
         return (
             "A complete present/permanent address cannot be copied into the "
             "separate address-line-2 field; use a separately labelled city/tehsil value."
