@@ -119,7 +119,25 @@ def apply_saved_region_anchor(window):
 
     def task(progress, cancel_token):
         cancel_token.raise_if_cancelled()
-        progress("Saved region OCR", 0, 0, None, "Preparing exact-match region…")
+        progress("Saved region OCR", 0, 0, None, "Rechecking the current PDF layout…")
+        # The preview can become stale if the operator changes the selected PDF
+        # after scanning. Revalidate the page fingerprint immediately before OCR.
+        import fitz
+        with fitz.open(pdf_path) as document:
+            page_index = selection["page_index"]
+            if page_index < 0 or page_index >= len(document):
+                raise RuntimeError("The saved region page is no longer present in this PDF. Scan again.")
+            page = document[page_index]
+            current_fingerprint = LabelLearningStore.page_template_fingerprint(
+                [float(page.rect.width), float(page.rect.height)], page.get_text("text")
+            )
+        if current_fingerprint != selection["template_fingerprint"]:
+            raise RuntimeError(
+                "The PDF page changed after the region scan. No OCR was applied. "
+                "Scan the current PDF again and select a fresh exact-match region."
+            )
+        cancel_token.raise_if_cancelled()
+        progress("Saved region OCR", 0, 0, None, "Reading the verified saved region…")
         result = ocr_pdf_region_data(pdf_path, selection["page_index"], tuple(selection["rect"]))
         cancel_token.raise_if_cancelled()
         progress("Saved region OCR", 1, 1, 0, "Saved region OCR finished.")
@@ -202,9 +220,9 @@ def complete_manual_region_ocr(window, payload):
         destination = str(candidate.get("target_sheet") or "Data") + "!" + str(candidate.get("target_cell") or "")
         answer = QMessageBox.question(
             window, "Remember this field location?",
-            f"Save this verified mapping for future '{form_scope}' PDFs?\\n\\n"
-            f"PDF label: {alias}\\nData field: {candidate['field']}\\n"
-            f"Destination: {destination}\\nTemporary sample for confirmation: {value}\\n\\n"
+            f"Save this verified mapping for future '{form_scope}' PDFs?\n\n"
+            f"PDF label: {alias}\nData field: {candidate['field']}\n"
+            f"Destination: {destination}\nTemporary sample for confirmation: {value}\n\n"
             "Only the page-relative box and mapping are saved. The sample value, selected image and customer data are not stored.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
