@@ -217,3 +217,9 @@ AOF mixed-row parsing completion — 19 December 2026
 - Add regression coverage for Pattern E alias attachment, empty-value protection, and Pattern D' section-heading exclusion.
 - NBP P0 tests, full regression suite and Ruff passed on commit 2db99c2b4af00e864f52556d1083042970e29e24.
 - Request final Windows x64 installer and portable package build for this exact main-branch head. Real AOF PDF validation remains required for OCR/layout accuracy.
+
+Final Windows x64 build request — 19 December 2026
+- Build from main after focused NBP tests, full regression and Ruff passed on the current source head.
+- Include the opt-in LynxTSR table-structure adapter and fail-closed legacy fallbacks; keep the model feature disabled by default and do not bundle model weights.
+- Run offline OCR smoke test, installer packaging and portable package generation.
+- This build does not certify held-out AOF accuracy, real LynxTSR model performance, or PyMuPDF redistribution licensing.
