@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import sys
 
 from PIL import Image
 
@@ -22,6 +23,12 @@ def test_indra_tiny_returns_review_only_candidate(monkeypatch, tmp_path):
             assert str(image.dtype) == "uint8"
             return page
 
+    fake_numpy = SimpleNamespace(
+        uint8="uint8",
+        asarray=lambda image, dtype=None: SimpleNamespace(dtype="uint8"),
+        ascontiguousarray=lambda value: value,
+    )
+    monkeypatch.setitem(sys.modules, "numpy", fake_numpy)
     monkeypatch.setattr(indra_runtime, "indra_model_dir", lambda: tmp_path)
     monkeypatch.setattr(indra_runtime, "_load_converter", lambda _folder: FakeConverter())
     result = indra_runtime.run_indra_second_opinion(Image.new("RGB", (100, 40)), "ACCOUNT")
