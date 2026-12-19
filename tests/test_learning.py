@@ -205,3 +205,41 @@ def test_audit_and_region_fingerprint_are_local_metadata(tmp_path):
     assert store.matching_region_anchors(form="NBP", template_fingerprint="different") == []
     restored = LabelLearningStore(tmp_path / "rules.json")
     assert restored.audit[-1]["alias"] == "Account title"
+
+
+
+def test_region_anchor_match_ignores_target_sheet_default_filter(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    fingerprint = store.page_template_fingerprint([595, 842], "Static NBP form headings")
+    store.teach("CNIC", "CNIC Number", form="NBP", target_sheet="Data",
+                target_cell="E13", region_anchor={
+                    "page_index": 0, "rect": [0.1, 0.2, 0.6, 0.3],
+                    "page_size": [595, 842], "template_fingerprint": fingerprint,
+                })
+    assert store.matching_region_anchor(
+        "CNIC", form="NBP", template_fingerprint=fingerprint
+    )["page_index"] == 0
+
+
+def test_merge_rules_only_combines_identical_destinations(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Client Name", "Account Name", form="NBP", target_sheet="Data",
+                target_cell="E5", urdu_alias="کلائنٹ نام")
+    store.teach("Applicant Name", "Account Name", form="NBP", target_sheet="Data",
+                target_cell="E5")
+    merged = store.merge_rules([0, 1], approved_by="Operator")
+    assert merged["aliases"] == ["Client Name", "Applicant Name"]
+    assert merged["urdu_aliases"] == ["کلائنٹ نام"]
+    assert len(store.rules) == 1
+    assert store.rules[0]["hit_count"] == 0
+    assert store.audit[-1]["action"] == "merge_rules"
+
+
+def test_merge_rules_refuses_different_destinations(tmp_path):
+    import pytest
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Phone", "Primary phone", form="NBP", target_sheet="Data", target_cell="E20")
+    store.teach("Phone", "Emergency phone", form="NBP", target_sheet="Data", target_cell="E21")
+    with pytest.raises(ValueError, match="different form profiles or Data destinations"):
+        store.merge_rules([0, 1])
+    assert len(store.rules) == 2
