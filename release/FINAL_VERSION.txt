@@ -177,3 +177,9 @@ Final AOF structural build validation — 19 December 2026
 - Include 12-column review grid, section filtering, holder-specific review-only rows and revision approval.
 - Validate Unicode-safe blank/duplicate detection, holder-aware consistency, portable revision learning and page-level provenance.
 - Build installer and portable application only after the full Windows test suite and Ruff succeed.
+
+
+AOF completion and visual-check calibration — 19 December 2026
+- Include page completion percentages that combine reviewed field candidates and measurable signature/photo/declaration checklist results.
+- Keep blank/duplicate detection Unicode-safe for Urdu text and measure ink inside signature/photo box interiors rather than printed borders.
+- Run the complete Windows suite, Ruff, offline OCR smoke test, installer and portable package against this final structural head.
