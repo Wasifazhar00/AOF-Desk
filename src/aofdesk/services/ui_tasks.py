@@ -36,10 +36,13 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
     def task(progress, cancel_token):
         from .backup import backup_file, cleanup_working_copies
         from .workbook import inspect_workbook, prepare_working_copy
+        from .template_store import install_template
 
         cancel_token.raise_if_cancelled()
-        progress("Workbook setup", 0, 0, None, "Creating a safety backup of the selected original…")
+        progress("Workbook setup", 0, 0, None, "Backing up the source and installing the complete workbook in AOF Desk storage…")
         backup = Path(backup_path) if backup_path else backup_file(source_path)
+        cancel_token.raise_if_cancelled()
+        template_path = install_template(source_path)
         cancel_token.raise_if_cancelled()
         if native:
             com = None
@@ -64,7 +67,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
                 if com is not None:
                     com.CoUninitialize()
         else:
-            working = prepare_working_copy(source_path, working_dir=folder)
+            working = prepare_working_copy(template_path, working_dir=folder)
         try:
             cancel_token.raise_if_cancelled()
             progress("Workbook inspection", 90, 100, None,
