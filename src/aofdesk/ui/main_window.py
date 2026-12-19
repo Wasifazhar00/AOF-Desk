@@ -352,6 +352,12 @@ class MainWindow(MainWindowPages, QMainWindow):
             "Continue →": "Move to the next workflow step after required items are ready.",
             "← Back": "Return to the previous workflow step.",
             "Cancel": "Request cancellation at the next safe processing checkpoint.",
+            "Select all": "Mark every available form sheet for preview, printing and PDF export.",
+            "Select none": "Clear the form selection without deleting any workbook sheets.",
+            "Save approved changes": "Write only the values you reviewed and approved into a separate output workbook.",
+            "Refresh preview": "Rebuild the preview using the latest selected workbook and form sheets.",
+            "Remove selected rule": "Delete the selected reusable label mapping from this portable app.",
+            "Restore backup": "Restore the chosen backup after making a safety copy of the current workbook.",
         }
         for button in root.findChildren(QPushButton):
             if not button.toolTip().strip():
@@ -2432,7 +2438,14 @@ class MainWindow(MainWindowPages, QMainWindow):
 def main():
     app = QApplication([])
     app.setApplicationName("AOF Desk")
-    window = MainWindow()
+    try:
+        window = MainWindow()
+    except OSError as exc:
+        QMessageBox.critical(
+            None, "Portable folder is not writable",
+            str(exc) + "\n\nMove the complete extracted AOF Desk folder to a writable location and start it again. No Windows AppData fallback will be used.",
+        )
+        return
     window.show()
     window.start_startup_asset_check(frozen=bool(getattr(sys, "frozen", False)))
     app.exec()
