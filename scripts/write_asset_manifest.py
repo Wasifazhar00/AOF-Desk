@@ -39,6 +39,7 @@ def build_manifest(bundle_root: Path) -> dict:
         "models/indra_default/lm_cjk.npz",
         "models/indra_default/lm_world.npz",
         "models/indra_default/LICENSE",
+        "models/indra_default/PERSONAL_USE_NOTICE.txt",
     ]
     for relative in model_files:
         if not (bundle_root / relative).is_file():
