@@ -47,3 +47,29 @@ def test_same_pdf_label_can_be_learned_for_two_distinct_destinations(tmp_path):
     assert store.resolve("Phone Number", form="AOF", target_sheet="Data") is None
     assert store.resolve("Phone Number", form="AOF", target_sheet="Data",
                          target_cell="E20")["field"] == "Customer Contact Number"
+
+
+
+def test_urdu_alias_and_enabled_toggle_are_first_class(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("CNIC Number", "CNIC", form="NBP AOF",
+                target_sheet="Data", target_cell="E13",
+                urdu_alias="شناختی کارڈ نمبر")
+    assert store.resolve("شناختی کارڈ نمبر", form="NBP AOF")["field"] == "CNIC"
+    rule = store.rules[0]
+    assert rule["hit_count"] == 1
+    assert rule["last_used_at"]
+    store.set_enabled(0, False)
+    assert store.resolve("CNIC Number", form="NBP AOF") is None
+    store.set_enabled(0, True)
+    assert store.resolve("CNIC Number", form="NBP AOF")["field"] == "CNIC"
+    assert store.rules[0]["enabled"] is True
+
+
+def test_learning_backup_retention_is_bounded_to_twenty(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("First", "Field")
+    for index in range(25):
+        store.teach(f"Alias {index}", f"Field {index}")
+    backups = list((tmp_path / "rule_backups").glob("label_rules_*.json"))
+    assert len(backups) <= 20
