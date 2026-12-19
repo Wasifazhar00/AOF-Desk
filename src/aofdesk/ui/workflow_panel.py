@@ -78,7 +78,7 @@ class WorkflowPanel(QFrame):
         self.error.hide()
 
     def set_busy(self, title, detail):
-        """Use an indeterminate bar when the underlying operation has no measurable units."""
+        """Start with a visible determinate percentage until measured progress arrives."""
         self.title.setText("WORKING · " + title.upper())
         self.title.setStyleSheet("")
         self.detail.setText(detail)
