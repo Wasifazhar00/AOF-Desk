@@ -374,8 +374,8 @@ def _is_section_header_row(cells: list[tuple[str, tuple | None]]) -> bool:
         return False
     heading = nonempty[0]
     if re.match(
-        r"^(?:[A-Z]\\.\\s*)?[A-Za-z][A-Za-z0-9 /&(),.'-]{2,}\\b"
-        r"(?:\\s+information)?\\s+section\\s*$",
+        r"^(?:[A-Z]\.\s*)?[A-Za-z][A-Za-z0-9 /&(),.'-]{2,}\b"
+        r"(?:\s+information)?\s+section\s*$",
         heading, re.I,
     ):
         return True
