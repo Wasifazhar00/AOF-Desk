@@ -254,9 +254,9 @@ def complete_manual_region_ocr(window, payload):
     )
     if second_opinion.get("status") == "candidate" and second_opinion.get("text"):
         review_message += (
-            "\\n\\nIndependent Indra Tiny suggestion (not applied):\\n"
+            "\\n\\nIndependent Indra multilingual suggestion (Urdu/English; not applied):\\n"
             + str(second_opinion["text"])
-            + "\\n\\nCompare this Latin-only suggestion with the PDF. It never replaces the primary OCR automatically."
+            + "\\n\\nCompare this multilingual suggestion with the PDF. It never replaces the primary OCR automatically."
         )
     QMessageBox.information(window, "Value recovered", review_message)
 
