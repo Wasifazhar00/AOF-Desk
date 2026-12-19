@@ -519,7 +519,8 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             return []  # Pattern D / section heading, not a field.
         if not english or english.casefold() in {"account opening form"}:
             return []
-        parts = _cached_cell_parts(page, _bbox, parts_cache)        ocr_conf = 0.0
+        parts = _cached_cell_parts(page, _bbox, parts_cache)
+        ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
         urdu_diagnostics = dict(ocr_diagnostics or {})
@@ -742,7 +743,8 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     for slot, alias in aliases.items():
                         field_index = 0 if slot == 0 else 1
                         if field_index < len(previous_row_fields):
-                            target = previous_row_fields[field_index]                            if not target.get("urdu_label"):
+                            target = previous_row_fields[field_index]
+                            if not target.get("urdu_label"):
                                 target["urdu_label"] = alias
                                 target["source_urdu"] = "text"
                             else:
