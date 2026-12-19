@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QFileDialog
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QFileDialog, QAbstractItemView
 
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.main_window import MainWindow
