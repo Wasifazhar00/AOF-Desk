@@ -1,13 +1,11 @@
-"""Urdu-only bounding-box OCR with offline LRU and SQLite persistence."""
+"""Urdu-only bounding-box OCR with a session-only in-memory LRU cache."""
 from __future__ import annotations
 
 from collections import OrderedDict
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
-import sqlite3
 import threading
 import unicodedata
 
@@ -23,39 +21,11 @@ _CACHE = OrderedDict()
 _CACHE_LIMIT = 512
 _CACHE_HITS = 0
 _CACHE_MISSES = 0
-_CACHE_PERSISTENT_HITS = 0
 _FINGERPRINT_CACHE: dict[tuple[str, int, int], str] = {}
-
-
-def _cache_path() -> Path:
-    root = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "AOFDesk" / "Cache"
-    root.mkdir(parents=True, exist_ok=True)
-    return root / "urdu_bbox_ocr.sqlite3"
 
 
 def _hint_key(hint: str) -> str:
     return re.sub(r"\s+", " ", str(hint or "")).strip().casefold()
-
-
-def _persistent_get(key: str):
-    try:
-        with sqlite3.connect(_cache_path(), timeout=2) as db:
-            db.execute("CREATE TABLE IF NOT EXISTS urdu_ocr (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL)")
-            row = db.execute("SELECT payload FROM urdu_ocr WHERE cache_key=?", (key,)).fetchone()
-        return json.loads(row[0]) if row else None
-    except (OSError, sqlite3.Error, ValueError):
-        return None
-
-
-def _persistent_put(key: str, value: dict):
-    try:
-        with sqlite3.connect(_cache_path(), timeout=2) as db:
-            db.execute("CREATE TABLE IF NOT EXISTS urdu_ocr (cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL)")
-            db.execute("INSERT OR REPLACE INTO urdu_ocr(cache_key,payload) VALUES(?,?)",
-                       (key, json.dumps(value, ensure_ascii=False)))
-    except (OSError, sqlite3.Error):
-        # OCR remains functional if the optional local cache is unavailable.
-        return
 
 
 def _pdf_fingerprint(path: Path) -> str:
@@ -178,20 +148,12 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         raise ValueError("Urdu OCR bounding box is invalid.")
     key_data = (_pdf_fingerprint(path), int(page_index), rect, _hint_key(normalized_urdu_hint))
     key = hashlib.sha256(repr(key_data).encode("utf-8")).hexdigest()
-    global _CACHE_HITS, _CACHE_MISSES, _CACHE_PERSISTENT_HITS
+    global _CACHE_HITS, _CACHE_MISSES
     with _LOCK:
         if key in _CACHE:
             _CACHE_HITS += 1
             _CACHE.move_to_end(key)
             return {**_CACHE[key], "cache_hit": True}
-    cached = _persistent_get(key)
-    if cached is not None:
-        with _LOCK:
-            _CACHE_HITS += 1
-            _CACHE_PERSISTENT_HITS += 1
-            _CACHE[key] = cached
-            _CACHE.move_to_end(key)
-        return {**cached, "cache_hit": True}
     with _LOCK:
         _CACHE_MISSES += 1
 
@@ -209,7 +171,6 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         _CACHE[key] = result
         while len(_CACHE) > _CACHE_LIMIT:
             _CACHE.popitem(last=False)
-    _persistent_put(key, result)
     return result
 
 
@@ -221,6 +182,5 @@ def cache_stats() -> dict:
             "memory_limit": _CACHE_LIMIT,
             "hits": _CACHE_HITS,
             "misses": _CACHE_MISSES,
-            "persistent_hits": _CACHE_PERSISTENT_HITS,
             "hit_rate": round(_CACHE_HITS / total, 4) if total else None,
         }
