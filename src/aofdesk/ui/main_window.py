@@ -1623,17 +1623,61 @@ class MainWindow(MainWindowPages, QMainWindow):
             found = sum(1 for item in candidates if not item.get("not_found"))
             missing = [item.get("field", "") for item in candidates if item.get("not_found")]
             profile = (result.get("diagnostics") or {}).get("document_profile") or {}
+            structure = (result.get("diagnostics") or {}).get("aof_structure") or {}
             section_summary = "; ".join(
                 f"p{item['page']}: {', '.join(item['sections'])}"
                 for item in profile.get("sections", []) if item.get("sections")
             )
+            page_progress = []
+            for page_info in structure.get("pages", []):
+                page_number = page_info.get("page")
+                flagged_count = sum(
+                    1 for candidate in candidates
+                    if str(candidate.get("page", "")) == str(page_number)
+                    and (candidate.get("validation_error") or candidate.get("ambiguous")
+                         or candidate.get("not_found") or candidate.get("suspicious_value"))
+                )
+                role = str(page_info.get("role") or "unknown").replace("_", " ")
+                if page_info.get("blank"):
+                    page_progress.append(f"Page {page_number}: blank · skipped")
+                elif page_info.get("duplicate_of"):
+                    page_progress.append(
+                        f"Page {page_number}: duplicate of page {page_info['duplicate_of']} · skipped"
+                    )
+                elif role == "declaration":
+                    page_progress.append(f"Page {page_number}: declaration · skipped")
+                else:
+                    detail = f"Page {page_number}: {role} · {page_info.get('field_count', 0)} fields · {flagged_count} flagged"
+                    signature = page_info.get("signature") or {}
+                    photo = page_info.get("photo") or {}
+                    if signature.get("detected"):
+                        detail += " · signature " + str(signature.get("status", "unverified"))
+                    if photo.get("detected"):
+                        detail += " · photo " + str(photo.get("status", "unverified"))
+                    page_progress.append(detail)
             summary = (
                 (f"AOF profile · {profile.get('page_count', len(pages))} pages. " +
                  (section_summary + "\\n" if section_summary else ""))
                 + f"{len(pages)} pages · {sum(page.word_count for page in pages)} extracted words · "
-                f"{result.get('ocr_pages', 0)} pages OCR processed · {found} matched / "
-                f"{len(schema)} Data fields searched. Review every value before approval."
+                + f"{result.get('ocr_pages', 0)} pages OCR processed · {found} matched / "
+                + f"{len(schema)} Data fields searched. Review every value before approval."
             )
+            if page_progress:
+                summary += "\\n\\nPAGE COMPLETION\\n" + "\\n".join(page_progress)
+            if structure.get("order_warnings"):
+                summary += "\\nPAGE ORDER / DUPLICATES: " + " ".join(structure["order_warnings"])
+            if structure.get("missing_echoes"):
+                summary += "\\nMISSING SPECIMEN ECHOES: " + ", ".join(
+                    item.get("field", "") for item in structure["missing_echoes"][:8]
+                )
+            if structure.get("signature_count_warning"):
+                summary += "\\nSIGNATURE CHECK: " + structure["signature_count_warning"]
+            if structure.get("revision_learning_required"):
+                revision = structure.get("revision_match") or {}
+                summary += (
+                    "\\nNEW / UNAPPROVED AOF REVISION · " + str(revision.get("revision_id", ""))
+                    + ". Verify detected labels and confirm this layout before relying on revision-specific rules."
+                )
             if missing:
                 summary += " Not found: " + ", ".join(missing[:10]) + ("…" if len(missing) > 10 else "")
             if result.get("ocr_errors"):
