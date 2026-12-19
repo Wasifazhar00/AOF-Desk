@@ -2025,10 +2025,13 @@ class MainWindow(MainWindowPages, QMainWindow):
                     confidence_parts.append(f"Pair {item['pairing_confidence'] * 100:.0f}%")
                 if item.get("urdu_confidence") is not None:
                     confidence_parts.append(f"Urdu raw {item['urdu_confidence']:.0f}%")
-                if item.get("urdu_calibrated_confidence") is not None:
+                urdu_calibration_status = str(item.get("urdu_calibration_status") or "")
+                if urdu_calibration_status in ("calibrated", "calibrated_extrapolated") and item.get("urdu_calibrated_confidence") is not None:
                     confidence_parts.append(
                         f"Urdu calibrated {item['urdu_calibrated_confidence']:.0f}%"
                     )
+                elif urdu_calibration_status:
+                    confidence_parts.append(f"Urdu calibration {urdu_calibration_status}")
                 confidence_display = " · ".join(confidence_parts) or "Not scored"
                 provenance = (
                     f"Label: {item.get('source_english', 'unknown')} · "
