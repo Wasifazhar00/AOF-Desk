@@ -97,6 +97,22 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 if value in (None, ""):
                     raise ValueError("Empty update rejected; choose Clear explicitly.")
                 cell.Value = value
+                provenance = item.get("provenance") or {}
+                if provenance:
+                    details = [
+                        f"Source PDF page: {provenance.get('page', 'unknown')}",
+                        f"Source method: {provenance.get('method', 'unknown')}",
+                        f"Source label: {provenance.get('label', '')}",
+                        f"Source bounding box: {provenance.get('bbox', '')}",
+                        f"Section: {provenance.get('section', '')}",
+                        f"Holder: {provenance.get('holder_index', 1)}",
+                        f"Occurrence: {provenance.get('occurrence_role', 'primary')}",
+                    ]
+                    try:
+                        cell.ClearComments()
+                    except Exception:
+                        pass
+                    cell.AddComment("\n".join(details))
             elif decision != "keep":
                 raise ValueError("Unknown review decision: " + decision)
         workbook.ForceFullCalculation = True
