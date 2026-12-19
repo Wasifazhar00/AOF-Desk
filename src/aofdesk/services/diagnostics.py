@@ -33,7 +33,7 @@ def collect_redacted_diagnostics() -> dict:
         },
         "ai_engines": {
             "lynxtsr": _lynxtsr_status(),
-            "indra_tiny": _indra_status(),
+            "indra_default": _indra_status(),
         },
         "offline_ocr": {
             "executable_found": bool(binary and binary.is_file()),
