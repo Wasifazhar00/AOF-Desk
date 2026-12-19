@@ -139,4 +139,4 @@ AOF workflow expansion:
 
 Final validation note: AOF duplicate conflicts are surfaced in the review queue and block auto-accept until resolved.
 
-Build validation includes the batch-picker regression correction.
+AOF routing accepts 3–5 page Account Opening Forms from the supported AOF template family and rejects account statements.
