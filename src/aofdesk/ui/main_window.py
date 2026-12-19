@@ -2510,9 +2510,19 @@ class MainWindow(MainWindowPages, QMainWindow):
                 corrected_value, candidate.get("value_type", "Text"))
             if decision == "update":
                 approved_values[candidate.get("field", "")] = corrected_value
-            updates.append({"sheet": candidate.get("target_sheet") or "Data",
-                            "cell": target_cell, "decision": decision, "value": corrected_value})
-        related_issues = validate_related_values(approved_values)
+            updates.append({
+                "sheet": candidate.get("target_sheet") or "Data",
+                "cell": target_cell, "decision": decision, "value": corrected_value,
+                "provenance": {
+                    "page": candidate.get("source_page", candidate.get("page")),
+                    "bbox": candidate.get("source_bbox") or candidate.get("row_bbox"),
+                    "method": candidate.get("source_method") or candidate.get("source"),
+                    "label": candidate.get("source_label", ""),
+                    "section": candidate.get("section", ""),
+                    "holder_index": candidate.get("holder_index", 1),
+                    "occurrence_role": candidate.get("occurrence_role", "primary"),
+                },
+            })        related_issues = validate_related_values(approved_values)
         if related_issues:
             QMessageBox.warning(
                 self, "Related field validation failed",
