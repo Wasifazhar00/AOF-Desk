@@ -357,8 +357,8 @@ class LabelLearningStore:
         for rule in self.rules:
             if not rule.get("enabled", True):
                 continue
-            keys = {rule.get("normalized_alias", ""), rule.get("normalized_urdu_alias", "")}
-            for key in keys - {""}:
+            keys = _rule_alias_keys(rule)
+            for key in keys:
                 groups.setdefault((key, rule.get("form", "*")), []).append(rule)
         result = []
         for (alias, form), rules in groups.items():
