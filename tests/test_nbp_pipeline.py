@@ -177,3 +177,34 @@ def test_review_only_skips_same_source_already_assigned_to_data_but_keeps_other_
     candidates = _review_only_candidates(fields, configured, {}, data_schema)
     assert [item["field"] for item in candidates] == ["Title of Account (page 4 copy)"]
     assert candidates[0]["page"] == 4
+
+
+def test_learning_urdu_alias_and_field_type_hint_are_used_for_mapping_and_validation(tmp_path):
+    from aofdesk.services.learning import LabelLearningStore
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Printed CNIC", "National ID", form="NBP", target_sheet="Data",
+                target_cell="E13", urdu_alias="شناختی نمبر", field_type="CNIC")
+    fields = [{
+        "english_label": "Unknown printed heading",
+        "urdu_label": "شناختی نمبر",
+        "value": "not-a-cnic",
+        "page": 1,
+        "row_bbox": (10, 10, 100, 20),
+        "pairing_confidence": 1.0,
+        "english_confidence": 1.0,
+        "value_confidence": 1.0,
+    }]
+    schema = [{
+        "field": "National ID",
+        "pdf_label": "ID",
+        "target_cell": "E13",
+        "target_sheet": "Data",
+        "value_type": "Text",
+        "occurrence": 1,
+    }]
+    candidates = map_nbp_fields_to_schema(fields, schema, learning_store=store, form="NBP")
+    assert candidates[0]["value"] == ""
+    assert candidates[0]["value_type"] == "CNIC"
+    assert candidates[0]["validation_error"]
