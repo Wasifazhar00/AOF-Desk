@@ -1363,7 +1363,10 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.batch_status.setText("Batch mode: no PDFs queued.")
             self.batch_continue_button.setEnabled(False)
         try:
-            self.pdf_path = Path(path)
+            selected_pdf = Path(path).expanduser().resolve()
+            if not self.pdf_path or Path(self.pdf_path).expanduser().resolve() != selected_pdf:
+                self.aof_structure = {}
+            self.pdf_path = selected_pdf
             self.pdf_label.setText(self.pdf_path.name)
             if not self.workbook_path:
                 self.workflow_panel.show_step(
