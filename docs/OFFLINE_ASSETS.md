@@ -13,7 +13,7 @@ AOF Desk performs no network access, telemetry, model download, or cloud request
 
 scripts/build_windows.ps1 stops if any required asset is missing. After the Tesseract files and PyInstaller assets are in place, scripts/write_asset_manifest.py writes asset_manifest.json under the PyInstaller _internal directory. It records SHA-256 and size for every file in the assets tree and the bundled Tesseract tree. The frozen application checks the manifest before showing the main window and fails closed if a file is missing or changed.
 
-The manifest is generated from the exact bytes copied into the release bundle, including the LynxTSR and Indra Tiny model folders and their licence notices. Redacted diagnostics report whether each runtime is loaded and how many successful calls it has made during the current session. Do not hand-edit it. Rebuild after replacing a model, wordlist, confusion matrix, calibration file, or fixture.
+The manifest is generated from the exact bytes copied into the release bundle, including the LynxTSR and Indra multilingual model folders and their licence notices. Redacted diagnostics report whether each runtime is loaded and how many successful calls it has made during the current session. Do not hand-edit it. Rebuild after replacing a model, wordlist, confusion matrix, calibration file, or fixture.
 
 ## Calibration
 
