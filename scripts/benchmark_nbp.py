@@ -28,6 +28,16 @@ def score_form(expected_fields: list[dict], candidates: list[dict]) -> dict:
     label_total = label_correct = exact_total = exact_correct = 0
     empty_total = empty_correct = 0
     populated_total = populated_correct = 0
+    axis = {
+        "section": {"total": 0, "correct": 0, "unavailable": 0},
+        "holder": {"total": 0, "correct": 0, "unavailable": 0},
+        "source_coordinates": {"total": 0, "correct": 0, "unavailable": 0},
+    }
+    stage_ledger = {
+        "native_text": 0, "indra_layout": 0, "indra_urdu_ocr": 0,
+        "lynxtsr_grid": 0, "pairing": 0, "tesseract_second_opinion": 0,
+        "legacy_or_unattributed": 0,
+    }
     for expected in expected_fields:
         target = (
             str(expected.get("target_sheet") or "Data").strip().casefold(),
@@ -62,6 +72,74 @@ def score_form(expected_fields: list[dict], candidates: list[dict]) -> dict:
             populated_total += 1
             populated_correct += int(exact)
 
+        # Optional ground-truth axes are scored only when the ground truth
+        # explicitly supplies them. Missing candidate metadata is reported,
+        # never guessed or silently counted as correct.
+        if "section" in expected:
+            axis["section"]["total"] += 1
+            if candidate is None or "section" not in candidate:
+                axis["section"]["unavailable"] += 1
+            else:
+                axis["section"]["correct"] += int(
+                    normalize_value(candidate.get("section"))
+                    == normalize_value(expected.get("section"))
+                )
+        if "holder_index" in expected:
+            axis["holder"]["total"] += 1
+            if candidate is None or "holder_index" not in candidate:
+                axis["holder"]["unavailable"] += 1
+            else:
+                axis["holder"]["correct"] += int(
+                    int(candidate.get("holder_index") or 1)
+                    == int(expected.get("holder_index") or 1)
+                )
+        if "source_label_bbox" in expected and "source_value_bbox" in expected:
+            axis["source_coordinates"]["total"] += 1
+            label_box = candidate.get("source_label_bbox") if candidate else None
+            value_box = candidate.get("source_value_bbox") if candidate else None
+            if not label_box or not value_box:
+                axis["source_coordinates"]["unavailable"] += 1
+            else:
+                tolerance = float(expected.get("bbox_tolerance_points", 3.0))
+                expected_label = expected["source_label_bbox"]
+                expected_value = expected["source_value_bbox"]
+                def bbox_close(actual, wanted):
+                    return (
+                        len(actual) == 4 and len(wanted) == 4
+                        and all(abs(float(a) - float(w)) <= tolerance
+                                for a, w in zip(actual, wanted))
+                    )
+                axis["source_coordinates"]["correct"] += int(
+                    bbox_close(label_box, expected_label)
+                    and bbox_close(value_box, expected_value)
+                )
+
+        # Attribute the field's evidence to the stages that actually supplied
+        # it. This is a provenance ledger, not a claim of causal accuracy.
+        if candidate:
+            source_value = str(candidate.get("source_value") or "").casefold()
+            source_english = str(candidate.get("source_english") or "").casefold()
+            source_urdu = str(candidate.get("source_urdu") or "").casefold()
+            diagnostics = candidate.get("urdu_ocr_diagnostics") or {}
+            if source_value in {"text", "acroform"} or source_english in {"text", "acroform"}:
+                stage_ledger["native_text"] += 1
+            if source_urdu == "indra":
+                stage_ledger["indra_urdu_ocr"] += 1
+            if source_urdu in {"ocr", "tesseract"}:
+                stage_ledger["legacy_or_unattributed"] += 1
+            if candidate.get("layout_engine") == "indra":
+                stage_ledger["indra_layout"] += 1
+            if candidate.get("table_engine") == "lynxtsr":
+                stage_ledger["lynxtsr_grid"] += 1
+            if candidate.get("pairing_engine"):
+                stage_ledger["pairing"] += 1
+            if diagnostics.get("tesseract_second_opinion"):
+                stage_ledger["tesseract_second_opinion"] += 1
+            if not any(candidate.get(key) for key in (
+                "layout_engine", "table_engine", "pairing_engine"
+            )):
+                stage_ledger["legacy_or_unattributed"] += 1
+
     return {
         "expected_fields": len(expected_fields),
         "label_pairing_correct": label_correct,
@@ -76,6 +154,17 @@ def score_form(expected_fields: list[dict], candidates: list[dict]) -> dict:
         "populated_exact_match_rate": (
             populated_correct / populated_total if populated_total else None
         ),
+        "five_axis": {
+            key: {
+                **value,
+                "accuracy": (
+                    value["correct"] / (value["total"] - value["unavailable"])
+                    if value["total"] > value["unavailable"] else None
+                ),
+            }
+            for key, value in axis.items()
+        },
+        "stage_provenance_ledger": stage_ledger,
     }
 
 
@@ -95,6 +184,11 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
         "field_exact_correct": 0, "empty_expected": 0, "empty_correct": 0,
         "populated_expected": 0, "populated_exact_correct": 0,
     }
+    five_axis_totals = {
+        key: {"total": 0, "correct": 0, "unavailable": 0}
+        for key in ("section", "holder", "source_coordinates")
+    }
+    stage_ledger_totals = {}
     per_form = []
     seen_form_ids = set()
     held_out_flags = []
@@ -121,6 +215,11 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
             "populated_exact_correct",
         ):
             totals[key] += metrics[key]
+        for axis_name, axis_metrics in metrics["five_axis"].items():
+            for metric_name in ("total", "correct", "unavailable"):
+                five_axis_totals[axis_name][metric_name] += axis_metrics[metric_name]
+        for stage_name, count in metrics["stage_provenance_ledger"].items():
+            stage_ledger_totals[stage_name] = stage_ledger_totals.get(stage_name, 0) + count
         per_form.append({
             "form_id": f"form-{totals['forms']:03d}",
             **metrics,
@@ -161,6 +260,17 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
         "populated_exact_match_rate": rate(
             totals["populated_exact_correct"], totals["populated_expected"]
         ),
+        "five_axis": {
+            key: {
+                **value,
+                "accuracy": (
+                    value["correct"] / (value["total"] - value["unavailable"])
+                    if value["total"] > value["unavailable"] else None
+                ),
+            }
+            for key, value in five_axis_totals.items()
+        },
+        "stage_provenance_ledger": stage_ledger_totals,
         "per_form": per_form,
         "privacy": "Aggregate metrics only; no extracted values or customer identifiers are included.",
     }
@@ -185,6 +295,26 @@ def render_markdown(report: dict) -> str:
         f"| Field exact-match rate | {percent(report['field_exact_match_rate'])} | {report['field_exact_correct']} / {report['expected_fields']} |",
         f"| Empty-value correctness | {percent(report['empty_value_correctness'])} | {report['empty_correct']} / {report['empty_expected']} |",
         f"| Populated-field exact-match rate | {percent(report['populated_exact_match_rate'])} | {report['populated_exact_correct']} / {report['populated_expected']} |",
+        "",
+        "## Five-axis validation",
+        "",
+        "| Axis | Accuracy | Scored | Unavailable metadata |",
+        "|---|---:|---:|---:|",
+        *[
+            f"| {name.replace('_', ' ').title()} | {percent(item['accuracy'])} | {item['correct']} / {item['total'] - item['unavailable']} | {item['unavailable']} |"
+            for name, item in report.get("five_axis", {}).items()
+        ],
+        "",
+        "## Stage provenance ledger",
+        "",
+        "| Stage | Candidate evidence count |",
+        "|---|---:|",
+        *[
+            f"| {name.replace('_', ' ').title()} | {count} |"
+            for name, count in report.get("stage_provenance_ledger", {}).items()
+        ],
+        "",
+        "Stage counts describe recorded provenance, not causal contribution. An axis is not scored when required candidate metadata is absent.",
         "",
         "A qualified report requires at least 5 forms, 100 expected fields, and every form marked split=held_out. Otherwise results are provisional and must not support a public accuracy claim.",
         "Only operator-verified held-out forms belong in this benchmark. Keep PDFs and ground-truth files local; this report contains aggregate metrics only.",
