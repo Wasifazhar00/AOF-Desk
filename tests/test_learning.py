@@ -62,7 +62,7 @@ def test_urdu_alias_and_enabled_toggle_are_first_class(tmp_path):
     store.set_enabled(0, False)
     assert store.resolve("CNIC Number", form="NBP AOF") is None
     store.set_enabled(0, True)
-    assert store.resolve("CNIC Number", form="NBP AOF")["field"] == "CNIC"
+    assert store.resolve("CNIC Number", form="NBP AOF", target_sheet="Data")["field"] == "CNIC"
     assert store.rules[0]["enabled"] is True
 
 
@@ -99,8 +99,8 @@ def test_learning_dry_run_conflicts_import_preview_and_form_bundle(tmp_path):
 def test_learning_backup_restore_replaces_snapshot_safely(tmp_path):
     store = LabelLearningStore(tmp_path / "label_rules.json")
     store.teach("Old label", "Old field", form="NBP")
-    backup = next((tmp_path / "rule_backups").glob("label_rules_*.json"))
     store.teach("New label", "New field", form="NBP")
+    backup = next((tmp_path / "rule_backups").glob("label_rules_*.json"))
     assert store.restore_snapshot(backup) == 1
     assert store.resolve("Old label", form="NBP")["field"] == "Old field"
     assert store.resolve("New label", form="NBP") is None
