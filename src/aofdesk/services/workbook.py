@@ -50,6 +50,8 @@ def save_cell_updates(source: str | Path, destination: str | Path,
                 raise ValueError("Update target sheet or cell is invalid.")
             target = wb[sheet][cell]
             target.value = value
+            if decision == "clear":
+                target.comment = None
             provenance = item.get("provenance") or {}
             if decision == "update" and provenance:
                 details = [
