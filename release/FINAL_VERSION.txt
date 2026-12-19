@@ -255,3 +255,5 @@ Final multilingual Indra build refresh — 19 December 2026
 - Bundle the exact upstream MODEL_LICENSE text as models/indra_default/LICENSE and the AOF Desk personal-use notice beside it; hash both in the offline manifest.
 - Verify model assets and license, run full Indra CPU inference smoke test, all Windows tests, Ruff, Tesseract offline smoke test, and generate fresh installer and portable artifacts.
 \n\nFINAL VERSION regression update: parse inline label/value pairs in merged bilingual table cells (including Account Opening Date) and keep ordinary blank value cells unchanged. Regression coverage: tests/test_inline_colon_cells.py.\n
+
+FINAL VERSION regression follow-up: corrected the inline merged-cell whitespace matcher before packaging.\n
