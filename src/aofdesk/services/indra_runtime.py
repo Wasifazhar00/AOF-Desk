@@ -16,7 +16,7 @@ from pathlib import Path
 from aofdesk.services.asset_integrity import bundled_root
 
 MODEL_FILES = (
-    "det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx",
+    "det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json",
 )
 
 
