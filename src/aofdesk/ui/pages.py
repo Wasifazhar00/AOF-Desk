@@ -394,8 +394,11 @@ class MainWindowPages:
         self.cell_input.setPlaceholderText("Target cell (optional)")
         self.operator_input = QLineEdit()
         self.operator_input.setPlaceholderText("Operator name (optional, local audit only)")
+        self.field_type_input = QLineEdit()
+        self.field_type_input.setPlaceholderText("Format hint (optional: CNIC, phone, date, IBAN…)")
         for widget in (self.alias_input, self.urdu_alias_input, self.field_input,
-                       self.form_input, self.sheet_input, self.cell_input, self.operator_input):
+                       self.form_input, self.sheet_input, self.cell_input,
+                       self.field_type_input, self.operator_input):
             editor.addWidget(widget)
         rules_box.addLayout(editor)
 
