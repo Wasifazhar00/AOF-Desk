@@ -12,7 +12,7 @@ dependencies = ["PySide6==6.12.1", "openpyxl==3.1.5", "PyMuPDF==1.28.2", "pytess
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "pytest-qt==4.5.0", "pytest-timeout==2.4.0", "ruff==0.17.8", "pyinstaller==6.22.3"]
 table-grid = ["lynxtsr[cpu]==0.2.0"]
-indra-tiny = ["indra-ocr==1.3.1"]
+indra-default = ["indra-ocr==1.3.1"]
 
 [project.scripts]
 aof-desk = "aofdesk.ui.main_window:main"
