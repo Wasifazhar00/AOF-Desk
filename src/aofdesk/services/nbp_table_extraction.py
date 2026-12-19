@@ -150,13 +150,15 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
     """Cluster positioned words into visual rows and spatial columns."""
     visual_rows: list[list[tuple]] = []
     for word in sorted(words, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
-        x0, y0, x1, y1, text = word[:5]
+        _x0, y0, _x1, y1, _text = word[:5]
         height = max(1.0, float(y1) - float(y0))
-        center = (float(y0) + float(y1)) / 2
         target = next((
             row for row in visual_rows
-            if abs(sum((item[1] + item[3]) / 2 for item in row) / len(row) - center)
-            <= max(3.0, height * 0.55)
+            if any(
+                max(0.0, min(float(y1), float(item[3])) - max(float(y0), float(item[1])))
+                >= min(height, max(1.0, float(item[3]) - float(item[1]))) * 0.4
+                for item in row
+            )
         ), None)
         if target is None:
             visual_rows.append([word])
