@@ -53,7 +53,7 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
     for name in ("det.onnx", "rec.onnx", "order.onnx", "meta.json",
                  "rec_cjk.onnx", "rec_rtl.onnx", "rec_world.onnx", "rec_hw.onnx",
                  "hw.onnx", "script.onnx", "rotcls.onnx", "tsr_refine.onnx",
-                 "lm.npz", "lm_cjk.npz", "lm_world.npz", "LICENSE"):
+                 "lm.npz", "lm_cjk.npz", "lm_world.npz", "LICENSE", "PERSONAL_USE_NOTICE.txt"):
         (models / "indra_default" / name).write_bytes(name.encode())
     tessdata = tmp_path / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
