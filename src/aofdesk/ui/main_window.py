@@ -2607,6 +2607,118 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.warning(self, "Cannot save rule", str(exc))
 
 
+    def merge_selected_learning_rules(self):
+        """Merge only selected mappings with identical form and Data destination."""
+        selected = self.rules_table.selectionModel().selectedRows()
+        indices = []
+        for selected_row in selected:
+            item = self.rules_table.item(selected_row.row(), 0)
+            if item is not None:
+                index = item.data(Qt.ItemDataRole.UserRole)
+                if index is not None:
+                    indices.append(int(index))
+        if len(indices) < 2:
+            QMessageBox.information(
+                self, "Select rules to merge",
+                "Select at least two rows in Rules. Merging is allowed only when every rule has the same form, field and Data destination.",
+            )
+            return
+        answer = QMessageBox.question(
+            self, "Confirm safe rule merge",
+            "Combine the selected aliases into one reusable rule? This is allowed only when all selected rules have the same form profile and exact Data destination. Usage and override counts will be combined.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            merged = self.learning.merge_rules(
+                indices, approved_by=self.operator_input.text()
+            )
+            self.refresh_rules_list()
+            self.refresh_learning_history()
+            QMessageBox.information(
+                self, "Rules merged",
+                f"Combined {len(indices)} aliases for {merged.get('field')} "
+                f"({merged.get('target_sheet') or 'Data'}!{merged.get('target_cell') or 'schema'}). "
+                "Different destinations are never merged.",
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Rules not merged", str(exc))
+
+    def preview_saved_region_anchors(self):
+        """Show only saved regions whose full page fingerprint matches this PDF."""
+        table = getattr(self, "learning_region_preview_table", None)
+        if table is None:
+            return
+        table.setRowCount(0)
+        if not self.pdf_path or not self.pdf_path.is_file():
+            QMessageBox.information(
+                self, "Choose a PDF first",
+                "Select the form PDF in Import Files, then scan for reusable region anchors.",
+            )
+            return
+        try:
+            import fitz
+            from aofdesk.services.learning import LabelLearningStore
+            form = self.current_form_scope()
+            matched = 0
+            with fitz.open(str(self.pdf_path)) as document:
+                for page_index, page in enumerate(document):
+                    fingerprint = LabelLearningStore.page_template_fingerprint(
+                        [float(page.rect.width), float(page.rect.height)],
+                        page.get_text("text"),
+                    )
+                    rules = self.learning.matching_region_anchors(
+                        form=form, template_fingerprint=fingerprint
+                    )
+                    for rule in rules:
+                        anchor = rule.get("region_anchor") or {}
+                        rect = anchor.get("rect") or []
+                        if len(rect) != 4:
+                            continue
+                        row = table.rowCount()
+                        table.insertRow(row)
+                        values = [
+                            rule.get("alias", ""),
+                            f"Page {page_index + 1}",
+                            ", ".join(f"{float(value):.3f}" for value in rect),
+                            rule.get("form", "*"),
+                            "Exact match",
+                        ]
+                        for column, value in enumerate(values):
+                            item = QTableWidgetItem(str(value))
+                            item.setData(Qt.ItemDataRole.UserRole, {
+                                "page_index": page_index,
+                                "rect": list(rect),
+                                "page_size": [float(page.rect.width), float(page.rect.height)],
+                                "template_fingerprint": fingerprint,
+                                "alias": rule.get("alias", ""),
+                                "field": rule.get("field", ""),
+                                "target_sheet": rule.get("target_sheet", "Data"),
+                                "target_cell": rule.get("target_cell", ""),
+                            })
+                            table.setItem(row, column, item)
+                        matched += 1
+            if matched:
+                QMessageBox.information(
+                    self, "Matching saved regions found",
+                    f"Found {matched} exact page-layout match(es) in this PDF. "
+                    "Review the page and coordinates before using a saved region. "
+                    "Pages with changed dimensions or static text are excluded.",
+                )
+            else:
+                QMessageBox.information(
+                    self, "No exact region matches",
+                    "No saved region anchor matched this PDF's page dimensions and static text. "
+                    "Use Read selected PDF area to teach a fresh region; no approximate match was applied.",
+                )
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Region preview unavailable",
+                explain_error(exc, "scanning saved PDF region anchors"),
+            )
+
     def choose_learning_conflict_winner(self):
         selected = self.rules_table.selectionModel().selectedRows()
         if not selected:
