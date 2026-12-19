@@ -214,6 +214,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         QSettings.setDefaultFormat(QSettings.Format.IniFormat)
         QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_root))
         self.settings = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "AOFDesk", "AOFDesk")
+        self._learning_suppressed_fields = set(self.settings.value("learning/suppressed_fields", [], type=list))
         self.setStyleSheet(STYLE)
 
         root = QWidget()
@@ -574,6 +575,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             fields = getattr(self, "_learning_suppressed_fields", set())
             fields.add(str(self.candidates[row].get("field", "")))
             self._learning_suppressed_fields = fields
+            self.settings.setValue("learning/suppressed_fields", sorted(fields))
         for name in ("learning_suggestion", "remember_suggestion_button", "dismiss_suggestion_button"):
             widget = getattr(self, name, None)
             if widget is not None:
