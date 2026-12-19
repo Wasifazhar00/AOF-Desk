@@ -20,6 +20,8 @@ def test_grid_assigns_native_words_and_maps_crop_pixels_to_pdf_points():
     cells = result.rows[0]
     assert [cell.text for cell in cells] == ["Account", "12345"]
     assert cells[0].bbox == (100, 200, 300, 280)
+    assert (cells[0].row_index, cells[0].col_index) == (0, 0)
+    assert (cells[1].row_index, cells[1].col_index) == (0, 1)
     assert cells[1].bbox == (300, 200, 500, 280)
     assert result.engine == "lynxtsr"
     assert result.engine_version == "test"
