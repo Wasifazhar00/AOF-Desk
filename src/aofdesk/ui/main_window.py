@@ -1203,6 +1203,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             index = max(0, min(self.batch_pdf_index, len(self.batch_pdf_paths) - 1))
             self.batch_pdf_index = index
             self.pdf_path = self.batch_pdf_paths[index]
+            self.aof_structure = {}
             self.pdf_label.setText(
                 f"{self.pdf_path.name} · batch {index + 1} of {len(self.batch_pdf_paths)}"
             )
@@ -1304,6 +1305,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.batch_consolidated_path = target
         self.batch_pdf_index = 0
         self.pdf_path = self.batch_pdf_paths[0]
+        self.aof_structure = {}
         self.pdf_label.setText(f"{self.pdf_path.name} · batch 1 of {len(self.batch_pdf_paths)}")
         self.batch_status.setText(
             f"Batch queued: {len(self.batch_pdf_paths)} AOF PDF(s). " +
