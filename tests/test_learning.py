@@ -174,3 +174,34 @@ def test_learning_audit_records_operator_without_customer_values(tmp_path):
     assert restored.audit[-1]["approved_by"] == "Operator A"
     assert "customer_value" not in restored.audit[-1]
     assert restored.audit[-1]["timestamp"]
+
+
+def test_selective_import_preview_applies_only_checked_rows(tmp_path):
+    import json
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Existing", "Old field", form="NBP", target_sheet="Data", target_cell="E5")
+    incoming = tmp_path / "incoming.json"
+    incoming.write_text(json.dumps({"rules": [
+        {"alias": "Existing", "field": "Changed field", "form": "NBP", "target_sheet": "Data", "target_cell": "E5"},
+        {"alias": "New", "field": "New field", "form": "NBP", "target_sheet": "Data", "target_cell": "E6"},
+    ]}), encoding="utf-8")
+    preview = store.preview_import(incoming)
+    assert [item["status"] for item in preview] == ["Changed", "New"]
+    assert store.apply_import_preview(preview, [1]) == 1
+    assert store.resolve("Existing", form="NBP", target_sheet="Data", target_cell="E5")["field"] == "Old field"
+    assert store.resolve("New", form="NBP", target_sheet="Data", target_cell="E6")["field"] == "New field"
+
+
+def test_audit_and_region_fingerprint_are_local_metadata(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    fingerprint = store.page_template_fingerprint([595, 842], "NBP account opening form")
+    anchor = {"page_index": 0, "rect": [0.1, 0.2, 0.8, 0.3],
+              "page_size": [595, 842], "template_fingerprint": fingerprint}
+    store.teach("Account title", "Account Name", form="NBP", region_anchor=anchor,
+                approved_by="Operator A", field_type="text")
+    assert store.audit[-1]["approved_by"] == "Operator A"
+    assert store.rules[0]["field_type"] == "text"
+    assert len(store.matching_region_anchors(form="NBP", template_fingerprint=fingerprint)) == 1
+    assert store.matching_region_anchors(form="NBP", template_fingerprint="different") == []
+    restored = LabelLearningStore(tmp_path / "rules.json")
+    assert restored.audit[-1]["alias"] == "Account title"
