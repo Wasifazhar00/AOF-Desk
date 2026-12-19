@@ -59,7 +59,8 @@ class LabelLearningStore:
     def teach(self, alias: str, field: str, *, form: str = "*",
               target_sheet: str = "", target_cell: str = "",
               note: str = "", region_anchor: dict[str, Any] | None = None,
-              urdu_alias: str = "", approved_by: str = "") -> None:
+              urdu_alias: str = "", approved_by: str = "",
+              field_type: str = "", template_fingerprint: str = "") -> None:
         alias_key = normalize_label(alias)
         field_key = str(field).strip()
         if not alias_key or not field_key:
