@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from functools import lru_cache
+import copy
 from openpyxl import load_workbook
 
 
@@ -24,7 +26,7 @@ def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, st
         wb.close()
 
 
-def read_extraction_schema(path: str | Path) -> list[dict]:
+def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
     """Read the existing PDF_Extractor field targets and matching rules."""
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -50,7 +52,7 @@ def read_extraction_schema(path: str | Path) -> list[dict]:
         wb.close()
 
 
-def read_label_catalog(path: str | Path) -> dict[str, list[str]]:
+def _read_label_catalog_uncached(path: str | Path) -> dict[str, list[str]]:
     """Read English label synonyms from the user's editable Labels sheet."""
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -78,7 +80,7 @@ def read_label_catalog(path: str | Path) -> dict[str, list[str]]:
         wb.close()
 
 
-def read_urdu_character_map(path: str | Path) -> dict[int, str]:
+def _read_urdu_character_map_uncached(path: str | Path) -> dict[int, str]:
     """Load the workbook's Unicode-codepoint to base-letter map."""
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -261,3 +263,52 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
         return results
     finally:
         wb.close()
+
+
+
+@lru_cache(maxsize=64)
+def _cached_workbook_metadata(
+    kind: str, path_text: str, modified_ns: int, file_size: int
+):
+    """Cache reusable workbook structure; the file fingerprint invalidates edits.
+
+    Master/customer values are deliberately never stored in this cache.
+    """
+    path = Path(path_text)
+    if kind == "extraction_schema":
+        return _read_extraction_schema_uncached(path)
+    if kind == "label_catalog":
+        return _read_label_catalog_uncached(path)
+    if kind == "urdu_character_map":
+        return _read_urdu_character_map_uncached(path)
+    raise ValueError(f"Unknown workbook metadata cache kind: {kind}")
+
+
+def _read_cached_metadata(kind: str, path: str | Path):
+    resolved = Path(path).expanduser().resolve()
+    stat = resolved.stat()
+    result = _cached_workbook_metadata(
+        kind, str(resolved), stat.st_mtime_ns, stat.st_size
+    )
+    # Return independent objects so a caller cannot mutate cached metadata.
+    return copy.deepcopy(result)
+
+
+def read_extraction_schema(path: str | Path) -> list[dict]:
+    """Read cached extraction rules, refreshing automatically after file edits."""
+    return _read_cached_metadata("extraction_schema", path)
+
+
+def read_label_catalog(path: str | Path) -> dict[str, list[str]]:
+    """Read cached label aliases, refreshing automatically after file edits."""
+    return _read_cached_metadata("label_catalog", path)
+
+
+def read_urdu_character_map(path: str | Path) -> dict[int, str]:
+    """Read cached Urdu character mappings, refreshing after file edits."""
+    return _read_cached_metadata("urdu_character_map", path)
+
+
+def clear_workbook_metadata_cache() -> None:
+    """Clear reusable metadata after an in-app workbook configuration edit."""
+    _cached_workbook_metadata.cache_clear()
