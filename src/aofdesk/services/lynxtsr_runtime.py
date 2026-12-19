@@ -1,0 +1,84 @@
+"""Optional offline LynxTSR inference bridge.
+
+The model is loaded only when explicitly requested and only from a caller-
+provided local weights directory. No network fallback is permitted here.
+PyMuPDF remains authoritative for text and PDF-point coordinates.
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Iterable, Sequence
+
+from aofdesk.services.lynxtsr_adapter import GridCell, GridResult, adapt_structure_grid
+
+
+class LynxTSRUnavailable(RuntimeError):
+    """The optional runtime or local model files are unavailable."""
+
+
+def _weights_fingerprint(folder: Path) -> str:
+    digest = hashlib.sha256()
+    for name in ("eyes_splitter.onnx", "head.onnx"):
+        path = folder / name
+        if not path.is_file():
+            raise LynxTSRUnavailable(
+                f"Missing local LynxTSR weight: {path}. Runtime downloads are disabled."
+            )
+        file_hash = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                file_hash.update(chunk)
+        digest.update(name.encode("utf-8"))
+        digest.update(file_hash.hexdigest().encode("ascii"))
+    return digest.hexdigest()
+
+
+def recognize_table_grid(
+    image,
+    native_words: Iterable[Sequence],
+    *,
+    crop_size: tuple[int, int],
+    pdf_crop_bbox: Sequence[float],
+    weights_dir: str | Path,
+) -> GridResult:
+    """Run LynxTSR structure-only inference on one upright table crop.
+
+    image is a PIL image or uint8 OpenCV array. native_words are PyMuPDF
+    word tuples in PDF points. No LynxOCR or other text recognition is run.
+    The caller must render the crop and express crop_size in image pixels.
+    """
+    folder = Path(weights_dir).expanduser().resolve()
+    model_hash = _weights_fingerprint(folder)
+    try:
+        from lynxtsr import TableReader
+    except ImportError as exc:
+        raise LynxTSRUnavailable(
+            'Install the optional runtime with: pip install "aof-desk[table-grid]"'
+        ) from exc
+
+    # Explicit local path plus CPU mode prevents implicit Hugging Face downloads.
+    reader = TableReader(weights=folder, device="cpu", build="fp32")
+    table = reader.read(image)
+    predicted_rows: list[list[GridCell]] = [
+        [] for _ in range(int(table.n_rows))
+    ]
+    for cell in table.cells:
+        predicted_rows[int(cell.row)].append(
+            GridCell(
+                bbox=tuple(float(value) for value in cell.box),
+                row_span=int(cell.row_span),
+                col_span=int(cell.col_span),
+            )
+        )
+    for row in predicted_rows:
+        row.sort(key=lambda item: item.bbox[0])
+
+    return adapt_structure_grid(
+        predicted_rows,
+        native_words,
+        crop_size=crop_size,
+        pdf_crop_bbox=pdf_crop_bbox,
+        engine_version="lynxtsr-0.2.0",
+        model_sha256=model_hash,
+    )
