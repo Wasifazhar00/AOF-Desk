@@ -37,3 +37,9 @@ def test_calibrator_bins_are_applied_to_ocr_confidence(monkeypatch):
     result = urdu_quality.calibrate_confidence(0.85, "urdu_label")
     assert result["calibrated"] == 0.94
     assert result["status"] == "calibrated"
+
+
+def test_threshold_aliases_apply_strict_banking_field_thresholds():
+    assert urdu_quality.confidence_threshold("CNIC Number") == 0.98
+    assert urdu_quality.confidence_threshold("Date of Birth") == 0.97
+    assert urdu_quality.confidence_threshold("Account Number") == 0.98
