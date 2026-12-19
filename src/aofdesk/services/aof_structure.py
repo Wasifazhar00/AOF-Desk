@@ -68,7 +68,7 @@ def _page_role(text: str) -> tuple[str, list[str], float]:
     if not found:
         return "data" if len((text or "").split()) > 12 else "unknown", [], 0.25
     # A page can legitimately contain a declaration plus specimen card or KYC.
-    priority = ("specimen", "annexure_kyc", "branch_verification", "declaration", "data")
+    priority = ("specimen", "annexure_kyc", "branch_verification", "data", "declaration")
     primary = next(role for role in priority if role in found)
     return primary, found, min(0.99, 0.65 + 0.12 * len(found))
 
@@ -147,24 +147,25 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str) -> dic
             "ink_ratio": round(ratio, 4), "status": "ink detected" if present else "appears empty"}
 
 
-def _section_for_field(field: dict, page_text: str) -> str:
-    label = str(field.get("english_label") or field.get("field") or "")
+def _section_for_field(field: dict, page: fitz.Page) -> str:
     bbox = field.get("row_bbox") or field.get("source_bbox")
     if not bbox:
         return "Unassigned"
     try:
-        y = float(bbox[1])
+        field_y = float(bbox[1])
     except (TypeError, ValueError, IndexError):
         return "Unassigned"
     headings = []
-    for match in re.finditer(r"[^\n]{2,90}", page_text or ""):
-        value = " ".join(match.group(0).split()).strip(" :-")
-        key = normalize_text(value)
-        if any(normalize_text(term) == key for term in SECTION_PATTERNS):
-            # Recover approximate line order from extracted text only. Coordinates
-            # are added below when available; fallback remains explicit.
-            headings.append(value)
-    return headings[-1] if len(headings) == 1 else "Unassigned"
+    for block in page.get_text("dict", sort=True).get("blocks", []):
+        for line in block.get("lines", []):
+            value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
+            key = normalize_text(value)
+            if key and any(key == normalize_text(term) or key.startswith(normalize_text(term) + " ")
+                           for term in SECTION_PATTERNS):
+                line_bbox = line.get("bbox") or (0, 0, 0, 0)
+                headings.append((float(line_bbox[1]), value.strip(" :-")))
+    preceding = [item for item in headings if item[0] <= field_y]
+    return max(preceding, key=lambda item: item[0])[1] if preceding else "Unassigned"
 
 
 def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
@@ -266,6 +267,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     for page in pages:
         page["holder_index"] = holder_pages.get(page["page"], 1)
     # Tag every extracted field with page role, section and holder context.
+    with fitz.open(pdf_path) as section_doc:
+        section_page_map = {index + 1: page for index, page in enumerate(section_doc)}
     for field in extracted_fields:
         try:
             number = int(field.get("page") or 0)
@@ -275,7 +278,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             page = pages[number - 1]
             field["page_role"] = page["role"]
             field["holder_index"] = page["holder_index"]
-            field["section"] = _section_for_field(field, page_texts[number - 1])
+            field["section"] = _section_for_field(field, section_page_map[number])
     # Establish primary/echo relationships for repeated logical labels.
     by_label = defaultdict(list)
     for field in extracted_fields:
