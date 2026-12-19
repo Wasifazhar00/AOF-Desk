@@ -151,7 +151,8 @@ def test_pairing_confidence_is_independent_from_urdu_ocr_score():
         (0, 0, 200, 20),
         ocr_reader=lambda *_: {"text": "اکاؤنٹ نمبر", "confidence": 32},
     )
-    assert fields[0]["pairing_confidence"] == 0.95
+    assert 0.0 < fields[0]["pairing_confidence"] <= 1.0
+    assert fields[0]["pairing_confidence"] != 0.95
     assert fields[0]["urdu_confidence"] == 32
 
 
@@ -432,3 +433,41 @@ def test_alternate_contact_does_not_accept_next_of_kin_contact_no():
     candidate = map_nbp_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == ""
     assert "alternate-contact" in candidate["validation_error"]
+
+
+
+def test_borderless_geometry_fallback_clusters_rows_and_pairs_columns():
+    from aofdesk.services.nbp_table_extraction import _geometry_table_rows, pair_table_row
+
+    class WordPage:
+        def get_text(self, mode, **kwargs):
+            assert mode == "words"
+            return [
+                (10, 10, 32, 20, "Name", 0, 0, 0),
+                (90, 10, 110, 20, "Alice", 0, 0, 1),
+                (170, 10, 205, 20, "Mobile", 0, 0, 2),
+                (250, 10, 320, 20, "03001234567", 0, 0, 3),
+            ]
+
+    rows = _geometry_table_rows(WordPage())
+    assert len(rows) == 1
+    assert [text for text, _ in rows[0]] == ["Name", "Alice", "Mobile", "03001234567"]
+    fields = pair_table_row(None, 1, rows[0], (10, 10, 320, 20))
+    assert [item["value"] for item in fields] == ["Alice", "03001234567"]
+    assert all(item["source_label_bbox"] for item in fields)
+    assert all(item["source_value_bbox"] for item in fields)
+
+
+def test_pairing_confidence_changes_with_geometry_not_constant_defaults():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    close = pair_table_row(
+        None, 1, [("Account Number", (10, 10, 90, 20)), ("123456", (110, 10, 160, 20))],
+        (10, 10, 160, 20),
+    )[0]["pairing_confidence"]
+    far = pair_table_row(
+        None, 1, [("Account Number", (10, 10, 90, 20)), ("123456", (220, 10, 270, 20))],
+        (10, 10, 270, 20),
+    )[0]["pairing_confidence"]
+    assert close > far
+    assert close != far
