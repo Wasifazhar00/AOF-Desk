@@ -119,3 +119,5 @@ Alias-merge follow-up: preserve and resolve all merged English/Urdu aliases; inc
 
 - Complete saved-region workflow: scan exact page fingerprint matches, select a saved region, select its matching canonical review field, explicitly confirm, run offline English/Urdu OCR in the background, and return the result to the review queue only. Data is never written automatically.
 - Guardrails: verify exact page fingerprint, form profile, field identity, and target sheet/cell before OCR; reject mismatched selections. The original PDF remains untouched.
+
+Final region-anchor lint fix: remove duplicate method definition and unused timezone import. Re-run complete Windows validation for the latest main commit.
