@@ -22,7 +22,7 @@ MODEL_FILES = (
     "det.onnx", "rec.onnx", "order.onnx", "meta.json",
     "rec_cjk.onnx", "rec_rtl.onnx", "rec_world.onnx", "rec_hw.onnx",
     "hw.onnx", "script.onnx", "rotcls.onnx", "tsr_refine.onnx",
-    "lm.npz", "lm_cjk.npz", "lm_world.npz", "LICENSE",
+    "lm.npz", "lm_cjk.npz", "lm_world.npz", "LICENSE", "PERSONAL_USE_NOTICE.txt",
 )
 
 
