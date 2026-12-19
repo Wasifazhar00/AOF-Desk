@@ -180,6 +180,16 @@ class LabelLearningStore:
                              ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
+    def matching_region_anchors(self, *, form: str, template_fingerprint: str) -> list[dict[str, Any]]:
+        """Return only region anchors whose stored page fingerprint exactly matches."""
+        if not template_fingerprint:
+            return []
+        return [dict(rule) for rule in self.rules
+                if rule.get("enabled", True)
+                and rule.get("form", "*") in ("*", form)
+                and isinstance(rule.get("region_anchor"), dict)
+                and rule["region_anchor"].get("template_fingerprint") == template_fingerprint]
+
     def set_enabled(self, index: int, enabled: bool) -> None:
         if not 0 <= index < len(self.rules):
             raise IndexError("Learning rule index is out of range.")
