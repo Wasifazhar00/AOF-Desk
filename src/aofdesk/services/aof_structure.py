@@ -377,11 +377,9 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     hashes = {}
     duplicate_pages = []
     previous_roles = []
-    page_layouts = {}
     with fitz.open(pdf_path) as document:
         for index, page in enumerate(document):
             number = index + 1
-            page_layouts[number] = page.get_text("dict", sort=True)
             text = page_texts[index] if index < len(page_texts) else ""
             normalized = normalize_text(text)
             digest = sha256(normalized.encode("utf-8")).hexdigest()
@@ -530,7 +528,10 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     # Attach metadata to matching candidates; conflicts always block auto-accept.
     for candidate in candidates:
         key = normalize_text(candidate.get("source_label") or candidate.get("field"))
-        holder = int(candidate.get("holder_index") or 1)
+        candidate_source = next((item for item in extracted_fields
+                                 if normalize_text(item.get("english_label") or item.get("field")) == key
+                                 and str(item.get("page")) == str(candidate.get("page"))), None)
+        holder = int((candidate_source or {}).get("holder_index") or candidate.get("holder_index") or 1)
         occurrences = by_label.get((key, holder), [])
         if occurrences:
             primary = occurrences[0]
