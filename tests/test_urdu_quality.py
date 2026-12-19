@@ -93,7 +93,7 @@ def test_english_ocr_postprocessing_skips_urdu_dictionary_work(monkeypatch):
 
 def test_operator_calibration_overrides_bundled_default_from_portable_learning(monkeypatch, tmp_path):
     import json
-    
+
     learning = tmp_path / "Learning"
     learning.mkdir()
     (learning / "ocr_calibration.json").write_text(json.dumps({
