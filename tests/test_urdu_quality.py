@@ -105,9 +105,13 @@ def test_operator_calibration_overrides_bundled_default_from_portable_learning(m
         "field_thresholds": {"default": 0.9},
     }), encoding="utf-8")
     monkeypatch.setattr(urdu_quality, "portable_folder", lambda _name: learning)
+    original_asset_path = urdu_quality._asset_path
     monkeypatch.setattr(
         urdu_quality, "_asset_path",
-        lambda name: (_ for _ in ()).throw(AssertionError("bundled fallback should not be used")),
+        lambda name: (
+            (_ for _ in ()).throw(AssertionError("bundled calibration should not be used"))
+            if name == "ocr_calibration.json" else original_asset_path(name)
+        ),
     )
     urdu_quality.load_urdu_assets.cache_clear()
     try:
