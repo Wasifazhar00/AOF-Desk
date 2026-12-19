@@ -47,5 +47,5 @@ def test_indra_tiny_returns_review_only_candidate(monkeypatch, tmp_path):
 
 def test_indra_missing_model_fails_closed(monkeypatch, tmp_path):
     monkeypatch.setattr(indra_runtime, "indra_model_dir", lambda: tmp_path)
-    result = indra_runtime.run_indra_second_opinion(object(), "")
+    result = indra_runtime.run_indra_second_opinion(object(), "ACCOUNT")
     assert result["status"] == "unavailable"
