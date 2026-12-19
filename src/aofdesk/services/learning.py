@@ -34,16 +34,10 @@ def _writable_directory(path: Path) -> bool:
 
 
 def default_rules_path() -> Path:
-    # In the portable Windows build, keep approved rules beside the EXE when
-    # the folder is writable so the whole app folder can travel on a USB drive.
-    if getattr(sys, "frozen", False):
-        portable = Path(sys.executable).resolve().parent / "AOF-Desk-Data"
-        if _writable_directory(portable):
-            return portable / "label_rules.json"
-    local_root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
-    base = local_root / "AOF-Desk"
-    base.mkdir(parents=True, exist_ok=True)
-    return base / "label_rules.json"
+    """Keep learned label mappings inside the portable application folder."""
+    from .portable_paths import portable_folder
+    return portable_folder("Learning") / "label_rules.json"
+
 
 
 class LabelLearningStore:
