@@ -1,0 +1,100 @@
+import json
+
+import fitz
+
+from aofdesk.services.aof_structure import (
+    analyze_aof_structure, load_aof_structure_config, revision_status,
+)
+
+
+def _make_pdf(path, page_texts):
+    doc = fitz.open()
+    for text in page_texts:
+        page = doc.new_page()
+        if text:
+            page.insert_textbox(fitz.Rect(40, 40, 550, 780), text, fontsize=12)
+    doc.save(path)
+    doc.close()
+
+
+def test_page_roles_blank_duplicate_and_order(tmp_path):
+    path = tmp_path / "aof.pdf"
+    texts = [
+        "CUSTOMER INFORMATION\nAccount Number\n123456",
+        "TERMS AND CONDITIONS\nI hereby declare",
+        "SPECIMEN SIGNATURE CARD\nAccount Number\n123456",
+        "CUSTOMER INFORMATION\nAccount Number\n123456",
+        "",
+    ]
+    _make_pdf(path, texts)
+    result = analyze_aof_structure(path, texts, measure_regions=False)
+    assert [item["role"] for item in result["pages"]] == [
+        "data", "declaration", "specimen", "data", "blank"
+    ]
+    assert result["duplicate_pages"] == [{"page": 4, "duplicate_of": 1}]
+    assert result["pages"][4]["blank"] is True
+    assert result["order_warnings"]
+
+
+def test_cross_page_primary_echo_conflict_and_missing_specimen_echo(tmp_path):
+    path = tmp_path / "aof.pdf"
+    texts = [
+        "CUSTOMER INFORMATION\nAccount Number\n123456\nCustomer Name\nA Person",
+        "TERMS AND CONDITIONS\nI hereby declare",
+        "SPECIMEN SIGNATURE CARD\nAccount Number\n654321\nCustomer Name",
+    ]
+    _make_pdf(path, texts)
+    fields = [
+        {"english_label": "Account Number", "value": "123456", "page": 1,
+         "row_bbox": (50, 100, 200, 120)},
+        {"english_label": "Account Number", "value": "654321", "page": 3,
+         "row_bbox": (50, 100, 200, 120)},
+        {"english_label": "Customer Name", "value": "A Person", "page": 1,
+         "row_bbox": (50, 150, 200, 170)},
+    ]
+    candidates = [{"field": "Account Number", "source_label": "Account Number",
+                   "value": "123456", "page": 1}]
+    result = analyze_aof_structure(path, texts, fields, candidates, measure_regions=False)
+    account = next(item for item in result["consistency"] if item["field"] == "account number")
+    assert account["status"] == "conflict"
+    assert fields[0]["occurrence_role"] == "primary"
+    assert fields[1]["occurrence_role"] == "echo"
+    assert candidates[0]["cross_page_conflict"] is True
+    assert any(item["field"] == "customer name" for item in result["missing_echoes"])
+
+
+def test_page_role_routing_fingerprint_and_revision_learning_are_portable(tmp_path, monkeypatch):
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(tmp_path / "portable"))
+    config = load_aof_structure_config()
+    assert "declaration" in config["skip_roles"]
+    assert config["stitch_rules"] == []
+    path = tmp_path / "aof.pdf"
+    texts = ["CUSTOMER INFORMATION\nAccount Number\n123",
+             "TERMS AND CONDITIONS", "SPECIMEN SIGNATURE CARD"]
+    _make_pdf(path, texts)
+    result = analyze_aof_structure(path, texts, measure_regions=False)
+    first = revision_status(result["form_fingerprint"], 3, labels=["Account Number"])
+    second = revision_status(result["form_fingerprint"], 3, labels=["Account Number"])
+    assert first["status"] == "new_revision"
+    assert second["known"] is True
+    registry = json.loads((tmp_path / "portable" / "Learning" / "aof_revisions.json").read_text())
+    assert len(registry["revisions"]) == 1
+
+
+def test_stitch_rules_only_suggest_and_never_auto_apply(tmp_path):
+    path = tmp_path / "aof.pdf"
+    texts = ["CUSTOMER INFORMATION\nAddress\n12 Main", "Continuation", "SPECIMEN SIGNATURE CARD"]
+    _make_pdf(path, texts)
+    candidates = [
+        {"field": "Address", "value": "12 Main", "page": 1, "source_label": "Address"},
+        {"field": "Address continuation", "value": "Street Road", "page": 2,
+         "source_label": "Address line 2"},
+    ]
+    result = analyze_aof_structure(
+        path, texts, [], candidates,
+        stitch_rules=[{"label_pattern": "^Address$", "continuation_label": "Address line 2",
+                       "join_with": ", "}],
+        measure_regions=False,
+    )
+    assert result["stitched_suggestions"][0]["value"] == "12 Main, Street Road"
+    assert result["stitched_suggestions"][0]["applied"] is False
