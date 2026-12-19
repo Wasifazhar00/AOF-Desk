@@ -85,3 +85,7 @@ Final validation request — lint cleanup and mixed-page QA (2026-12-19)
 Release candidate validation — AcroForm QA evidence (2026-12-19)
 - Validate AcroForm widget bounding boxes in the QA candidate grid.
 - Run the full 245-test suite, Ruff, offline OCR smoke test, installer and portable-folder packaging against the latest main commit.
+
+Performance validation — Urdu-only post-processing fast path (2026-12-19)
+- Skip Urdu confusion/wordlist matching for English-only OCR text so the native English path remains fast.
+- Validate the final AcroForm QA bounding-box changes and all OCR tests in a fresh Windows build.
