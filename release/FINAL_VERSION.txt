@@ -262,3 +262,5 @@ FINAL VERSION: rebuild with corrected inline-cell parser regex and merged-cell r
 FINAL VERSION: add regression for the exact empty-parenthesis wrapper emitted by the bilingual date cell.
 
 FINAL VERSION: include end-to-end table extraction regression for merged Account Opening Date row.
+
+FINAL VERSION: rebuild after correcting empty Urdu wrapper regex; merged-cell tests must pass before packaging.
