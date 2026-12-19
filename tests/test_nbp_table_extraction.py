@@ -635,3 +635,18 @@ def test_acroform_candidates_keep_widget_bbox_for_qa():
     assert candidate["source_bbox"] == (10, 20, 100, 35)
     assert candidate["source_label_bbox"] == (10, 20, 100, 35)
     assert candidate["source_value_bbox"] == (10, 20, 100, 35)
+
+
+def test_extractor_routes_by_supplied_page_roles_not_fixed_page_three(tmp_path):
+    path = tmp_path / "variable-aof.pdf"
+    doc = fitz.open()
+    for value in ("Current", "Declaration text only", "Savings"):
+        page = doc.new_page()
+        page.insert_text((40, 60), f"Account Type: {value}(نوع)")
+    doc.save(path)
+    doc.close()
+
+    from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
+    fields = extract_nbp_table_fields(str(path), skip_pages={2})
+    assert [item["page"] for item in fields] == [1, 3]
+    assert [item["value"] for item in fields] == ["Current", "Savings"]
