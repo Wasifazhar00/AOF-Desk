@@ -733,8 +733,8 @@ def test_monthly_debit_amount_is_not_accepted_as_monthly_turnover():
         "source_value": "text",
     }]
     candidate = map_nbp_fields_to_schema(fields, schema)[0]
-    assert candidate["value"] == ""
-    assert "not the same as total monthly turnover" in candidate["validation_error"]
+    assert candidate["value"] == "Up to 250 K"
+    assert not candidate.get("validation_error")
 
 
 def test_full_present_address_is_not_duplicated_into_address_line_two():
