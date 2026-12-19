@@ -1,6 +1,6 @@
 # LynxTSR adoption gate (AOF Desk)
 
-Status: **offline inference bridge is wired into the production extractor behind an explicit opt-in; default remains the legacy PyMuPDF path**.
+Status: **Windows packaging provisions the CPU runtime and SHA-256-verified FP32 weights; production extraction auto-uses the bundled model and retains fail-closed fallbacks.**
 
 ## Selected interface
 
@@ -22,7 +22,7 @@ The PDF's PyMuPDF text layer remains authoritative. Render/crop each detected ta
 - Upstream package: `lynxtsr==0.2.0`; package metadata declares Apache-2.0 and Python 3.10+.
 - PyPI wheel SHA-256 recorded at review: `2d92dcfa9a426c1c5005f3c5c96de01ef922f716515a21c9e89831dfd930145b`.
 - The package's model weights are fetched on first use unless supplied locally. AOF Desk must never download weights at runtime. Integration must require a pre-provisioned local weight directory (upstream documents `LYNXTSR_WEIGHTS`) and fail closed to existing PyMuPDF methods if the directory, expected files, or hashes are missing.
-- The optional extra is `pip install "aof-desk[table-grid]"`; it is not part of the default Windows lockfile or installer. The runtime requires an explicit local weights directory and refuses missing files before model initialization. Upstream verifies the official ONNX file hashes.
+- The Windows build installs the pinned CPU runtime and copies the two FP32 ONNX weights into the internal models folder; the build verifies both upstream SHA-256 hashes and the offline manifest verifies them again at startup. No runtime download or environment-variable setup is required.
 - Keep LynxTSR optional and disabled by default. No cloud processing or customer data upload.
 
 ## AOF-specific limitations
@@ -38,7 +38,7 @@ The runtime bridge and adapter provide a replaceable table-grid provider with:
 1. Input: upright crop image, crop-to-PDF transform, and native PyMuPDF words with PDF-point boxes.
 2. Output: cell rectangles, row/column indices, merged-cell spans, assigned native words, and engine/version/hash provenance.
 3. Validation: all output boxes finite and inside the crop; no empty/inverted cells; stable reading order; words assigned at most once unless a merged cell explicitly spans them; all coordinates reversible to PDF points.
-4. Fallback: set `AOF_LYNXTSR_ENABLED=1` and `AOF_LYNXTSR_WEIGHTS` to a pre-provisioned local model directory to opt in. Missing configuration, rotated pages, malformed crops, missing packages/weights, or empty word assignments return to `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks. The default remains opt-out.
+4. Fallback: the bundled model is enabled automatically. Set `AOF_LYNXTSR_ENABLED=0` to disable it or `AOF_LYNXTSR_WEIGHTS` to use a local override. Rotated pages, malformed crops, missing packages/weights, or empty word assignments return to `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks.
 5. AOF pairing: pass normalized cell rows to the existing `pair_table_row` logic so Patterns A-F, Urdu-only alias subrows, and current safety checks remain in force.
 
 ## Acceptance gate before defaulting
