@@ -2094,14 +2094,18 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not self.candidates or not self.pdf_path:
             QMessageBox.information(self, "No extraction", "Run extraction before appending")
             return
-        target = self.output_workbook_path or self.active_workbook_path()
-        if not target or not Path(target).is_file():
+        workbook = self.output_workbook_path or self.active_workbook_path()
+        if not workbook:
             QMessageBox.information(self, "Workbook unavailable", "Open a working workbook first")
             return
-        answer = QMessageBox.question(self, "Append to batch register",
-            "Append this extraction as a NEW row in AOF_Batch_Register? Existing rows and Data sheet are not overwritten.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-        if answer != QMessageBox.StandardButton.Yes:
+        default = str(Path(workbook).with_name("AOF-Batch-Register.xlsx"))
+        target, _ = QFileDialog.getSaveFileName(self, "Choose separate AOF batch register",
+                                                default, "Excel workbook (*.xlsx)")
+        if not target:
+            return
+        if Path(target).resolve() == Path(workbook).resolve():
+            QMessageBox.warning(self, "Choose a separate file",
+                "The batch register must be separate so the original AOF form workbook and its layout remain untouched.")
             return
         try:
             approved = self._approved_batch_candidates()
@@ -2109,7 +2113,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 QMessageBox.information(self, "Nothing approved", "Set verified field rows to Update before appending.")
                 return
             append_batch_register(target, approved, self.pdf_path)
-            QMessageBox.information(self, "Record appended", f"Appended {len(approved)} approved field(s) to AOF_Batch_Register.")
+            QMessageBox.information(self, "Record appended", f"Appended {len(approved)} approved field(s) to the separate AOF_Batch_Register workbook.")
         except Exception as exc:
             QMessageBox.critical(self, "Append failed", explain_error(exc, "appending batch register"))
 

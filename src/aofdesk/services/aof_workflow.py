@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
@@ -31,8 +31,7 @@ def classify_aof_document(page_texts: list[str]) -> dict:
     joined = "\n".join(page_texts).casefold()
     markers = ("account opening form", "account opening", "national bank of pakistan", "nbp")
     matched = [marker for marker in markers if marker in joined]
-    has_aof_heading = bool(re.search(r"account\s+opening(?:\s+form)?", joined))
-    if count not in AOF_PAGE_COUNTS or not has_aof_heading:
+    if count not in AOF_PAGE_COUNTS or not matched:
         return {"document_type": "unsupported", "page_count": count,
                 "confidence": 0.0, "matched_markers": matched, "sections": []}
     sections = []
@@ -190,14 +189,21 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
                           source_pdf: str | Path, *, timestamp: str | None = None) -> Path:
     """Append one record to an app-owned register sheet; never overwrite Data."""
     path = Path(workbook_path)
-    wb = load_workbook(path, keep_vba=path.suffix.casefold() == ".xlsm")
+    if path.exists():
+        wb = load_workbook(path, keep_vba=path.suffix.casefold() == ".xlsm")
+    else:
+        wb = Workbook()
     try:
         sheet_name = "AOF_Batch_Register"
         if sheet_name in wb.sheetnames:
             ws = wb[sheet_name]
+        elif (len(wb.sheetnames) == 1 and wb.active.max_row == 1
+              and wb.active.max_column == 1 and wb.active["A1"].value is None):
+            ws = wb.active
+            ws.title = sheet_name
         else:
             ws = wb.create_sheet(sheet_name)
-            ws.sheet_state = "visible"
+        ws.sheet_state = "visible"
         record = {"Processed At": timestamp or datetime.now(timezone.utc).isoformat(),
                   "Source PDF": Path(source_pdf).name}
         for item in candidates:
