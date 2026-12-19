@@ -43,3 +43,21 @@ def test_threshold_aliases_apply_strict_banking_field_thresholds():
     assert urdu_quality.confidence_threshold("CNIC Number") == 0.98
     assert urdu_quality.confidence_threshold("Date of Birth") == 0.97
     assert urdu_quality.confidence_threshold("Account Number") == 0.98
+
+
+def test_urdu_bbox_ocr_pipeline_applies_postprocessing(monkeypatch):
+    from aofdesk.services import urdu_bbox_ocr
+
+    monkeypatch.setattr(
+        urdu_bbox_ocr, "_run_urdu",
+        lambda _image, psm: {
+            "text": "اکاؤنٹـ نمبر", "confidence": 82.0,
+            "word_confidences": [82.0], "psm": psm,
+        },
+    )
+    result = urdu_bbox_ocr._run_best_urdu_pass(object())
+    assert result["raw_text"] == "اکاؤنٹـ نمبر"
+    assert result["text"] == "اکاؤنٹ نمبر"
+    assert result["wordlist_matches"]
+    assert result["auto_corrected"] is False
+    assert result["calibration_status"] == "uncalibrated"
