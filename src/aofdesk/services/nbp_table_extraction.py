@@ -538,6 +538,11 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             rows = _table_rows(page)
             if not rows:
                 rows = _geometry_table_rows(page)
+                if diagnostics is not None:
+                    diagnostics.setdefault("geometry_fallback_pages", []).append({
+                        "page": page_no, "rows": len(rows),
+                        "native_word_count": len(page.get_text("words", sort=True) or []),
+                    })
             rows.extend(_inline_rows_from_page(page, page_dict, rows))
             # Cache per-cell character geometry. The old implementation split
             # every label cell once to count Urdu OCR work and then split it a
