@@ -1040,6 +1040,10 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         else:
             aliases = [str(item.get("field", "")).strip(),
                        str(item.get("pdf_label", "")).strip()]
+            # The supplied Data sheet defines Address Line 2 as City / Tehsil.
+            # The PDF has a distinct City label; never use the full address for it.
+            if value_type.replace(" ", "") == "addr2":
+                aliases.extend(["City", "Tehsil", "City / Tehsil"])
         for label in tuple(aliases):
             aliases.extend(catalog.get(label, []))
         if learning_store:
@@ -1111,7 +1115,16 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         # Repeated generic labels are safe only when the workbook explicitly
         # assigns different occurrence numbers. Two destinations both asking
         # for occurrence 1 must never receive the same source field silently.
-        ambiguous = (
+        # One explicit workbook mapping intentionally duplicates the PDF's
+        # City value into both Address Line 2 (City / Tehsil) and City / State.
+        owner_fields = [normalize_label(owner.get("field", "")) for owner in selected_owners]
+        allowed_city_duplicate = (
+            selected_label == "city"
+            and any(name.startswith("address line 2") for name in owner_fields)
+            and any(name.startswith("city") for name in owner_fields)
+            and all(name.startswith(("address line 2", "city")) for name in owner_fields)
+        )
+        ambiguous = False if allowed_city_duplicate else (
             len(selected_owners) > 1
             and len(set(owner_occurrences)) != len(owner_occurrences)
             if selected_label else any(
