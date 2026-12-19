@@ -191,9 +191,11 @@ class _CancelOnCall:
             raise OperationCancelled("cancelled")
 
 
-def test_workbook_setup_cancellation_removes_uncommitted_working_copy(tmp_path):
+def test_workbook_setup_cancellation_removes_uncommitted_working_copy(tmp_path, monkeypatch):
     from aofdesk.services.worker import OperationCancelled
 
+    portable_root = tmp_path / "portable-data"
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(portable_root))
     source = tmp_path / "master.xlsx"
     _make_template(source)
     working_dir = tmp_path / "working"
@@ -207,7 +209,7 @@ def test_workbook_setup_cancellation_removes_uncommitted_working_copy(tmp_path):
         raise AssertionError("Expected cancellation before workbook inspection")
 
     assert list(working_dir.glob("*_AOF-Desk_Working_*.xlsx")) == []
-    assert list((tmp_path / "AOF-Desk Backups").glob("master_*.xlsx"))
+    assert list((portable_root / "Backups").glob("master_*.xlsx"))
 
 
 def test_new_customer_cancellation_keeps_previous_session_and_removes_new_copy(tmp_path):
