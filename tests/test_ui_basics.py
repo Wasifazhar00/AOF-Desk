@@ -215,7 +215,7 @@ def test_background_progress_shows_stage_estimate_when_total_is_unknown(qapp):
     assert window.progress_bar.minimum() == 0
     assert window.progress_bar.maximum() == 100
     assert window.progress_bar.value() > 0
-    assert "Stage estimate" in window.workflow_panel.percent.text()
+    assert "Stage estimate" in window.progress_eta.text()
     window.close()
 
 
