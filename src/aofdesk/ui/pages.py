@@ -378,6 +378,11 @@ class MainWindowPages:
         self.field_input.setPlaceholderText("Exact field label from Data")
         self.form_input = QLineEdit()
         self.form_input.setPlaceholderText("Form profile (auto-filled; * = global)")
+        self.form_scope_combo.currentIndexChanged.connect(
+            lambda _index: self.form_input.setText(
+                self.current_form_scope() if self.current_form_scope() != "*" else ""
+            )
+        )
         self.sheet_input = QLineEdit("Data")
         self.sheet_input.setReadOnly(True)
         self.cell_input = QLineEdit()
@@ -412,8 +417,12 @@ class MainWindowPages:
         self.rules_form_filter = QLineEdit()
         self.rules_form_filter.setPlaceholderText("Filter by form…")
         self.rules_form_filter.textChanged.connect(self.refresh_rules_list)
+        self.rules_field_filter = QLineEdit()
+        self.rules_field_filter.setPlaceholderText("Filter by field…")
+        self.rules_field_filter.textChanged.connect(self.refresh_rules_list)
         filters.addWidget(self.rules_search, 2)
         filters.addWidget(self.rules_form_filter, 1)
+        filters.addWidget(self.rules_field_filter, 1)
         box.addLayout(filters)
 
         self.rules_summary = QLabel(
@@ -421,13 +430,14 @@ class MainWindowPages:
         )
         self.rules_summary.setWordWrap(True)
         box.addWidget(self.rules_summary)
-        self.rules_table = QTableWidget(0, 9)
+        self.rules_table = QTableWidget(0, 10)
         self.rules_table.setHorizontalHeaderLabels(
             ["Alias", "Urdu alias", "Field", "Form", "Target", "Region?", "Enabled", "Last used", "Hits", "Overrides"]
         )
         self.rules_table.setAlternatingRowColors(True)
         self.rules_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.rules_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.rules_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.rules_table.setSortingEnabled(True)
         self.rules_table.horizontalHeader().setStretchLastSection(True)
         self.rules_table.itemChanged.connect(self._learning_rule_item_changed)
         box.addWidget(self.rules_table, 1)
