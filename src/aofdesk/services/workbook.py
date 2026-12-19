@@ -110,11 +110,11 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
             ws = wb["AOF_Extraction"]
             expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
             actual = [ws.cell(1, column).value for column in range(1, 11)]
-            if actual != expected:
+            if actual != expected[:10]:
                 raise ValueError("A sheet named AOF_Extraction already exists with a different layout. Rename it in the working copy; AOF Desk will not overwrite it.")
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = "A1:P1"
-        for column, width in {"A": 28, "B": 20, "C": 18, "D": 28, "E": 36, "F": 12, "G": 20, "H": 14, "I": 18, "J": 36}.items():
+        for column, width in {"A": 28, "B": 20, "C": 18, "D": 28, "E": 36, "F": 12, "G": 20, "H": 14, "I": 18, "J": 36, "K": 30, "L": 18, "M": 24, "N": 14, "O": 18, "P": 14}.items():
             ws.column_dimensions[column].width = width
         if getattr(wb, "calculation", None) is not None:
             wb.calculation.calcMode = "auto"
@@ -135,7 +135,7 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
             ws = wb.create_sheet("AOF_Extraction")
             ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"])
             ws.freeze_panes = "A2"
-            ws.auto_filter.ref = "A1:J1"
+            ws.auto_filter.ref = "A1:P1"
         ws = wb["AOF_Extraction"]
         expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
         actual = [ws.cell(1, column).value for column in range(1, 11)]
@@ -194,7 +194,7 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         if "AOF_Extraction" not in wb.sheetnames:
             return {}
         ws = wb["AOF_Extraction"]
-        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
+        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"
         actual = [ws.cell(1, column).value for column in range(1, 11)]
         if actual != expected:
             raise ValueError("The AOF_Extraction sheet has a different layout.")
