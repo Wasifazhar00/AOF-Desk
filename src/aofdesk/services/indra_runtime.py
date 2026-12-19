@@ -19,6 +19,8 @@ from aofdesk.services.asset_integrity import bundled_root
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
+_CANDIDATE_COUNT = 0
+
 MODEL_FILES = (
     "det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json",
 )
@@ -48,6 +50,8 @@ def indra_status() -> dict:
         "model_files_found": not missing,
         "missing_model_files": missing,
         "scope": "Latin-script printed OCR and layout; not Urdu OCR",
+        "runtime_loaded": _load_converter.cache_info().currsize > 0,
+        "successful_candidates": _CANDIDATE_COUNT,
     }
 
 
@@ -107,6 +111,8 @@ def run_indra_second_opinion(image, source_text: str = "") -> dict:
             text = "\n".join(item["text"] for item in lines)
         if not text:
             return {"status": "empty", "engine": "Indra OCR Tiny 1.3.1"}
+        global _CANDIDATE_COUNT
+        _CANDIDATE_COUNT += 1
         return {
             "status": "candidate",
             "engine": "Indra OCR Tiny 1.3.1",
