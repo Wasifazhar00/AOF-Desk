@@ -614,8 +614,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         page["flagged_count"] = sum(
             1 for item in page_candidates
             if item.get("validation_error") or item.get("ambiguous")
-            or item.get("not_found") or item.get("suspicious_value")
-            or item.get("cross_page_conflict")
+            or item.get("not_found") or item.get("suspicious_value") or item.get("review_only")
+            or item.get("cross_page_conflict") or item.get("review_only")
         )
         checks_total = page["candidate_count"]
         checks_passed = page["candidate_count"] - page["flagged_count"]
