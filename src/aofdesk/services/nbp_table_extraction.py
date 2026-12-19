@@ -510,7 +510,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         ).strip()
         # Urdu is sometimes wrapped in parentheses whose glyphs are mapped
         # to the English font run; after script separation this leaves "()".
-        english_text = re.sub(r"^\\s*(?:\\(\\s*\\)\\s*)+", "", english_text).strip()
+        english_text = re.sub(r"^\s*(?:\(\s*\)\s*)+", "", english_text).strip()
         match = re.match(
             r"^\s*(?P<eng>[A-Za-z][A-Za-z0-9 /().,'&-]{1,78}?)"
             r"\s*[:：]\s*(?P<val>.+?)\s*$",
