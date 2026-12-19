@@ -170,3 +170,10 @@ AOF structural validation retry 2 — 19 December 2026
 - Update review-grid regression for the two new Section and Holder/Echo columns.
 - Preserve Unicode Urdu text in duplicate-page hashes so Urdu-only pages are not misclassified as blank.
 - Re-run complete Windows tests and Ruff before producing installer and portable artifacts.
+
+
+Final AOF structural build validation — 19 December 2026
+- Include corrected skip_pages API and regression coverage for variable page order.
+- Include 12-column review grid, section filtering, holder-specific review-only rows and revision approval.
+- Validate Unicode-safe blank/duplicate detection, holder-aware consistency, portable revision learning and page-level provenance.
+- Build installer and portable application only after the full Windows test suite and Ruff succeed.
