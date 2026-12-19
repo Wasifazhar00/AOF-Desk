@@ -51,6 +51,7 @@ class LabelLearningStore:
             try:
                 payload = json.loads(self.path.read_text(encoding="utf-8"))
                 self.rules = payload.get("rules", [])
+                self.audit = payload.get("audit", [])
                 self.audit = payload.get("audit", []) if isinstance(payload.get("audit", []), list) else []
             except (OSError, json.JSONDecodeError, AttributeError):
                 self.rules = []
@@ -369,6 +370,7 @@ class LabelLearningStore:
             raise ValueError("The selected backup contains no valid mappings.")
         self.save()
         self.rules = restored
+        self._record_audit("restore", {"alias": "*", "field": str(len(restored)) + " rules", "form": "*"})
         self.save(backup=False)
         return len(restored)
 
