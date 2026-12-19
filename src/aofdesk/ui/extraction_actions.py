@@ -236,36 +236,54 @@ def complete_sheet_corrections(window, payload):
 
 
 def approve_selected_learning(window):
-    """Persist one edited label mapping only after explicit operator approval."""
-    row = window.candidate_table.currentRow()
-    if row < 0 or row >= len(window.candidates):
-        QMessageBox.information(window, "Select a field", "Select the field row whose label mapping you want to teach.")
+    """Persist selected corrected label mappings after one explicit confirmation."""
+    rows = sorted({index.row() for index in window.candidate_table.selectionModel().selectedRows()})
+    if not rows:
+        current = window.candidate_table.currentRow()
+        rows = [current] if current >= 0 else []
+    rows = [row for row in rows if 0 <= row < len(window.candidates)]
+    if not rows:
+        QMessageBox.information(window, "Select a field", "Select one or more corrected review rows first.")
         return
-    candidate = window.candidates[row]
-    alias = str(candidate.get("source_label", "")).strip()
-    field = str(candidate.get("field", "")).strip()
     scope = window.current_form_scope().strip()
-    if not alias or not field:
-        QMessageBox.warning(window, "Mapping incomplete", "Both the PDF label and Data field are required.")
-        return
     if scope in ("", "*"):
-        QMessageBox.information(window, "Choose a form profile", "Select a specific PDF label profile before saving a reusable mapping.")
+        QMessageBox.information(window, "Choose a form profile",
+            "Select the detected PDF profile in Extract & Review before saving a reusable mapping.")
         return
-    answer = QMessageBox.question(window, "Approve reusable label mapping?",
-        f"Save this rule for future '{scope}' PDFs?\n\nPDF label: {alias}\nData field: {field}\nDestination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '')}\n\nTemporary sample for confirmation: {candidate.get('value', '')}\n\nOnly the mapping is saved, never the sample value or extracted customer data.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+    mappings = []
+    for row in rows:
+        candidate = window.candidates[row]
+        alias = str(candidate.get("source_label", "")).strip()
+        field = str(candidate.get("field", "")).strip()
+        if alias and field:
+            target = (candidate.get("target_sheet") or "Data") + "!" + (candidate.get("target_cell") or "schema")
+            mappings.append((alias, field, target, candidate))
+    if not mappings:
+        QMessageBox.warning(window, "Mapping incomplete", "Selected rows need both a PDF label and a Data field.")
+        return
+    summary = "\\n".join(f"{alias} → {field} ({target})" for alias, field, target, _ in mappings)
+    answer = QMessageBox.question(window, "Remember selected mappings?",
+        f"Save {len(mappings)} mapping(s) for future '{scope}' PDFs?\\n\\n{summary}\\n\\n"
+        "Only labels and destinations are saved. Extracted customer values are never stored.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No)
     if answer != QMessageBox.StandardButton.Yes:
         return
-    window._workflow_start("Approve label learning", "Saving the operator-approved label-to-Data-field mapping locally.")
+    window._workflow_start("Save label learning", "Saving operator-approved mappings locally.")
     try:
-        window.learning.teach(alias, field, form=scope,
-            target_sheet=candidate.get("target_sheet") or "Data",
-            target_cell=candidate.get("target_cell") or "",
-            note="Operator-approved label mapping")
+        for alias, field, _, candidate in mappings:
+            window.learning.teach(alias, field, form=scope,
+                target_sheet=candidate.get("target_sheet") or "Data",
+                target_cell=candidate.get("target_cell") or "",
+                note="Operator-approved label mapping")
         window.refresh_rules_list()
-        window.status.setText("Label mapping approved and saved locally for " + scope)
-        window._workflow_complete("Learning saved", "The approved mapping is stored locally and can be reused offline for this form profile.")
-        QMessageBox.information(window, "Learning saved", "This approved label mapping will be reused for matching forms.")
+        window.status.setText(f"{len(mappings)} label mapping(s) approved for {scope}")
+        window._workflow_complete("Learning saved",
+            f"Saved {len(mappings)} approved mapping(s). They can be reused offline.")
+        QMessageBox.information(window, "Learning saved",
+            f"Saved {len(mappings)} mapping(s) for future {scope} forms.")
     except Exception as exc:
-        window._workflow_failed("Approve label learning", exc, "Confirm the PDF label, exact Data field and form profile. Keep the mapping target-specific when identical labels mean different fields.")
-        QMessageBox.critical(window, "Could not save learning rule", explain_error(exc, "saving a learning rule"))
+        window._workflow_failed("Save label learning", exc,
+            "Confirm the PDF labels, exact Data fields and form profile.")
+        QMessageBox.critical(window, "Could not save learning rule",
+            explain_error(exc, "saving label learning"))
