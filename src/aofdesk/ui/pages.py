@@ -283,10 +283,11 @@ class MainWindowPages:
         scope_note.setWordWrap(True)
         box.addWidget(scope_note)
 
-        self.candidate_table = QTableWidget(0, 10)
+        self.candidate_table = QTableWidget(0, 12)
         self.candidate_table.setHorizontalHeaderLabels(
             ["English field", "Candidate value", "PDF page", "Provenance",
-             "Confidence", "Target", "Mapping", "PDF label (editable)", "Source bbox", "Decision"])
+             "Confidence", "Target", "Mapping", "PDF label (editable)", "Source bbox", "Decision",
+             "Section", "Holder / echo"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         self.candidate_table.setAlternatingRowColors(True)
         self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
