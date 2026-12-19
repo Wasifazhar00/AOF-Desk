@@ -248,3 +248,9 @@ The final Windows build must also:
 - Run the focused tests, full regression suite and Ruff lint before packaging, then run the real-weight synthetic CPU smoke tests and offline Tesseract smoke test.
 
 - Include the bundled personal-use notice beside the full Indra model licence and include both in the offline SHA-256 asset manifest.
+
+
+Final multilingual Indra build refresh — 19 December 2026
+- Pin Indra OCR 1.3.1 default multilingual model weights to Hugging Face tag v1.2.0 and use the upstream package's official model file patterns with math weights excluded.
+- Bundle the exact upstream MODEL_LICENSE text as models/indra_default/LICENSE and the AOF Desk personal-use notice beside it; hash both in the offline manifest.
+- Verify model assets and license, run full Indra CPU inference smoke test, all Windows tests, Ruff, Tesseract offline smoke test, and generate fresh installer and portable artifacts.
