@@ -105,3 +105,33 @@ def test_benchmark_reports_unavailable_axes_instead_of_guessing():
     assert metrics["five_axis"]["holder"]["unavailable"] == 1
     assert metrics["five_axis"]["source_coordinates"]["unavailable"] == 1
     assert metrics["five_axis"]["section"]["accuracy"] is None
+
+
+
+def test_benchmark_attributes_each_recorded_pipeline_stage():
+    expected = [{
+        "target_sheet": "Data", "target_cell": "E5",
+        "pdf_label": "Title of Account", "page": 1,
+        "expected_value": "Verified Name",
+    }]
+    candidate = {
+        "target_sheet": "Data", "target_cell": "E5",
+        "source_label": "Title of Account", "page": 1,
+        "value": "Verified Name", "not_found": False,
+        "source_value": "text", "source_english": "text",
+        "stage_provenance": {
+            "native_text": "pymupdf",
+            "layout": "pymupdf_native_blocks",
+            "table_structure": "pymupdf_find_tables",
+            "pairing": "aof_row_pairing",
+            "urdu_recognition": "tesseract_urdu_bbox",
+            "second_opinion": "not_run",
+        },
+    }
+    ledger = score_form(expected, [candidate])["stage_provenance_ledger"]
+    assert ledger["native_text"] == 1
+    assert ledger["pairing"] == 1
+    assert ledger["legacy_or_unattributed"] == 1
+    assert ledger["indra_layout"] == 0
+    assert ledger["lynxtsr_grid"] == 0
+    assert ledger["tesseract_second_opinion"] == 0
