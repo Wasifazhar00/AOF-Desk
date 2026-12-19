@@ -58,3 +58,35 @@ def test_regular_two_cell_pattern_a_keeps_an_empty_value_cell():
     assert len(fields) == 1
     assert fields[0]["english_label"] == label
     assert fields[0]["value"] == ""
+
+
+def test_full_table_extractor_reads_date_from_merged_first_row(tmp_path, monkeypatch):
+    from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
+
+    monkeypatch.setenv("AOF_LYNXTSR_ENABLED", "0")
+    path = tmp_path / "merged-date-aof.pdf"
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    # Reproduce the NBP layout: first row spans the full table width, while
+    # the following rows use two columns.
+    for y in (40, 80, 120, 160):
+        page.draw_line((40, y), (550, y), color=(0, 0, 0), width=0.7)
+    page.draw_line((40, 40), (40, 160), color=(0, 0, 0), width=0.7)
+    page.draw_line((550, 40), (550, 160), color=(0, 0, 0), width=0.7)
+    page.draw_line((295, 80), (295, 160), color=(0, 0, 0), width=0.7)
+    page.insert_text((50, 65), "() Account Opening Date: 09-12-2026", fontsize=10)
+    page.insert_text((50, 105), "Account Number", fontsize=10)
+    page.insert_text((305, 105), "1234567890", fontsize=10)
+    page.insert_text((50, 145), "Title of Account", fontsize=10)
+    page.insert_text((305, 145), "TEST CUSTOMER", fontsize=10)
+    document.save(path)
+    document.close()
+
+    fields = extract_nbp_table_fields(str(path), ocr_urdu_labels=False)
+    date_field = next(
+        field for field in fields
+        if field["english_label"] == "Account Opening Date"
+    )
+    assert date_field["value"] == "09-12-2026"
+    assert date_field["page"] == 1
+    assert any(field["english_label"] == "Account Number" for field in fields)
