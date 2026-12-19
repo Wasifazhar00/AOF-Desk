@@ -745,6 +745,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     catalog = label_catalog or {}
     prepared = []
     alias_owners: dict[str, set[str]] = {}
+    learned_types: dict[str, str] = {}
     context_text = " ".join(
         str(field.get("value", ""))
         for field in fields
@@ -779,9 +780,14 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         if learning_store:
             for rule in learning_store.rules:
                 rule_target = str(rule.get("target_cell", "")).strip().upper()
-                if (rule_target == target and rule.get("form", "*") in ("*", form)
-                        and rule.get("alias")):
-                    aliases.append(str(rule["alias"]).strip())
+                if (rule.get("enabled", True) and rule_target == target
+                        and rule.get("form", "*") in ("*", form)):
+                    if rule.get("alias"):
+                        aliases.append(str(rule["alias"]).strip())
+                    if rule.get("urdu_alias"):
+                        aliases.append(str(rule["urdu_alias"]).strip())
+                    if rule.get("field_type"):
+                        learned_types[target] = str(rule["field_type"]).strip()
         aliases = list(dict.fromkeys(alias for alias in aliases if alias))
         normalized = {normalize_label(alias) for alias in aliases if normalize_label(alias)}
         for alias in normalized:
@@ -815,7 +821,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         matches = []
         for field in fields:
             label = normalize_label(field.get("english_label", ""))
-            if label and label in normalized:
+            urdu_label = normalize_label(field.get("urdu_label", ""))
+            if (label and label in normalized) or (urdu_label and urdu_label in normalized):
                 matches.append(field)
         matches.sort(key=lambda field: (int(field.get("page", 0)), field.get("row_bbox", ())))
         occurrence = max(1, int(item.get("occurrence") or 1))
@@ -826,9 +833,11 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         # destination ambiguous. A shared generic alias (e.g. "Branch") must
         # not poison a more specific extracted label ("Branch Name").
         selected_label = normalize_label(selected.get("english_label", "")) if selected else ""
+        selected_urdu_label = normalize_label(selected.get("urdu_label", "")) if selected else ""
+        selected_match_labels = {selected_label, selected_urdu_label} - {""}
         selected_owners = [
             other for other, other_aliases, other_normalized, other_na in prepared
-            if not other_na and selected_label and selected_label in other_normalized
+            if not other_na and selected_match_labels.intersection(other_normalized)
         ]
         owner_occurrences = [
             max(1, int(other.get("occurrence") or 1))
@@ -866,8 +875,11 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             })
             continue
         value = str(selected.get("value", "") or "")
-        semantic_error = _semantic_label_error(item, selected)
-        value_error = _semantic_value_error(item, value) if value else ""
+        validation_item = dict(item)
+        if learned_types.get(target):
+            validation_item["value_type"] = learned_types[target]
+        semantic_error = _semantic_label_error(validation_item, selected)
+        value_error = _semantic_value_error(validation_item, value) if value else ""
         validation_error = semantic_error or value_error
         if ambiguous:
             collision_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
