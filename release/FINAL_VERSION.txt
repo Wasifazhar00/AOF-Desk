@@ -157,3 +157,9 @@ AOF structural safeguards expansion — 19 December 2026
 - Persist pending/approved AOF revision fingerprints and scope learned mappings to an operator-approved revision.
 - Write source provenance to the app-owned AOF_Extraction worksheet and as comments on approved Data cells without changing the visible Data layout.
 - Run complete Windows tests, Ruff, offline OCR smoke test, installer and portable package build against this exact main-branch head. Signature/photo detection remains a heuristic and requires validation against real AOF templates.
+
+
+AOF structural validation retry — 19 December 2026
+- Corrected test-collection syntax in the expanded provenance writer and reviewed-save UI.
+- Include dynamic page-role routing (no fixed page-three exclusion), page/holder consistency, revision learning, section review, and source provenance checks in this build.
+- Require the complete Windows test and Ruff stages to pass before packaging.
