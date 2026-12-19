@@ -87,6 +87,7 @@ class LabelLearningStore:
                 "page_index": int(region_anchor.get("page_index", 0)),
                 "rect": [float(value) for value in region_anchor.get("rect", [])],
                 "page_size": [float(value) for value in region_anchor.get("page_size", [])],
+                "template_fingerprint": str(region_anchor.get("template_fingerprint") or ""),
             }
         self.rules = [r for r in self.rules if not (
             r.get("normalized_alias") == alias_key and
@@ -199,6 +200,15 @@ class LabelLearningStore:
                                         ensure_ascii=False, indent=2), encoding="utf-8")
 
     
+    def matching_region_anchor(self, label: str, *, form: str,
+                               template_fingerprint: str) -> dict[str, Any] | None:
+        """Return a saved OCR region only when the exact page-layout fingerprint matches."""
+        for rule in self.matching_rules(label, form=form):
+            anchor = rule.get("region_anchor")
+            if anchor and anchor.get("template_fingerprint") == template_fingerprint:
+                return dict(anchor)
+        return None
+
     def matching_rules(self, label: str, *, form: str = "*",
                        target_sheet: str = "", target_cell: str = "") -> list[dict[str, Any]]:
         """Return all enabled matches without mutating usage metadata."""
@@ -418,7 +428,11 @@ class LabelLearningStore:
                         or rect[2] <= rect[0] or rect[3] <= rect[1]
                         or any(value <= 0 for value in page_size)):
                     continue
-                clean_anchor = {"page_index": page_index, "rect": rect, "page_size": page_size}
+                fingerprint = str(anchor.get("template_fingerprint") or "")
+                if fingerprint and not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+                    continue
+                clean_anchor = {"page_index": page_index, "rect": rect, "page_size": page_size,
+                                "template_fingerprint": fingerprint}
             validated.append({
                 "alias": alias, "normalized_alias": normalize_label(alias),
                 "field": field, "form": form, "target_sheet": target_sheet,
