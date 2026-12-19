@@ -104,7 +104,7 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
         ):
             totals[key] += metrics[key]
         per_form.append({
-            "form_id": str(form.get("id") or f"form-{totals['forms']:03d}"),
+            "form_id": f"form-{totals['forms']:03d}",
             **metrics,
         })
 
