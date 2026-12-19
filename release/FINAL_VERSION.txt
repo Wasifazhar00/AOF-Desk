@@ -104,3 +104,4 @@ Learning workspace completion: tabbed Rules/Suggestions/Conflicts/Region Anchors
 Learning final QA fixes: legacy region-anchor compatibility, exact fingerprint lookup, audited toggles/conflict resolution, editable field-type hints and import selection.
 Final UI regression fix: preserve the ten-column extraction review grid while the Learning rules editor uses eleven columns.
 Learning test alignment: exact fingerprint lookup and eleven-column rule-table assertions.
+Region-anchor lookup hardened to match only the exact saved page fingerprint with normalized alias fallback.
