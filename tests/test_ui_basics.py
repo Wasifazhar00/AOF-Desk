@@ -409,3 +409,16 @@ def test_learning_workspace_has_editable_rule_table_and_dry_run(qapp):
     assert window.learning_test_result.text().startswith("Dry-run")
     assert window.learning_history_list is not None
     window.close()
+
+
+def test_learning_workspace_has_visible_subtabs_and_editable_rule_table(qapp):
+    QSettings("AOFDesk", "AOFDesk").remove("ui_mode")
+    window = MainWindow()
+    assert not window.nav.isRowHidden(5)
+    assert window.learning_tabs.count() == 6
+    assert [window.learning_tabs.tabText(i) for i in range(window.learning_tabs.count())] == [
+        "Rules", "Suggestions", "Conflicts", "Region anchors", "Import / Export", "History / Backups"
+    ]
+    assert window.rules_table.columnCount() == 10
+    assert window.rules_table.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
+    window.close()
