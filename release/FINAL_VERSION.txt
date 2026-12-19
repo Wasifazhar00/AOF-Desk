@@ -257,3 +257,4 @@ Final multilingual Indra build refresh — 19 December 2026
 \n\nFINAL VERSION regression update: parse inline label/value pairs in merged bilingual table cells (including Account Opening Date) and keep ordinary blank value cells unchanged. Regression coverage: tests/test_inline_colon_cells.py.\n
 
 FINAL VERSION regression follow-up: corrected the inline merged-cell whitespace matcher before packaging.\n
+FINAL VERSION: rebuild with corrected inline-cell parser regex and merged-cell regression coverage.
