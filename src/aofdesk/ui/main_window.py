@@ -764,7 +764,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not names:
             QMessageBox.information(self, "Select sheets", "Tick at least one form sheet first.")
             return
-        default = source.with_name(source.stem + "_selected_forms.pdf")
+        from aofdesk.services.portable_paths import portable_folder
+        default = portable_folder("Output") / (source.stem + "_selected_forms.pdf")
         path, _ = QFileDialog.getSaveFileName(self, "Export selected forms", str(default), "PDF files (*.pdf)")
         if not path:
             return
@@ -2192,10 +2193,14 @@ class MainWindow(MainWindowPages, QMainWindow):
             return
         original = self.workbook_path or source
         suffix = source.suffix.lower()
+        from aofdesk.services.portable_paths import portable_folder
+        default_output = portable_folder("Output") / (
+            original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer")
+            + "_reviewed" + suffix
+        )
         path, _ = QFileDialog.getSaveFileName(
             self, "Save reviewed workbook as a new file",
-            str(original.with_name(original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer") + "_reviewed" + suffix)),
-            "Excel workbook (*.xlsx *.xlsm)")
+            str(default_output), "Excel workbook (*.xlsx *.xlsm)")
         if not path:
             return
         try:
@@ -2328,8 +2333,10 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.warning(self, "Cannot save rule", str(exc))
 
     def export_rules(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export learning rules",
-                                               "AOF-Desk-label-rules.json", "JSON (*.json)")
+        from aofdesk.services.portable_paths import portable_folder
+        default_rules = portable_folder("Learning") / "AOF-Desk-label-rules.json"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export learning rules", str(default_rules), "JSON (*.json)")
         if path:
             self._workflow_start("Export learning rules", "Saving approved label mappings to a JSON file. Customer values are not included.")
             try:
