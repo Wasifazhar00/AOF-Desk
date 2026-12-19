@@ -483,7 +483,8 @@ def test_ocr_word_boxes_are_converted_to_pdf_coordinates(monkeypatch, tmp_path):
     document.close()
 
     class FakeImage:
-        pass
+        def filter(self, *_args):
+            return self
 
     class FakePix:
         width = 500
