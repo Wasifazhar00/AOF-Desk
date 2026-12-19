@@ -237,9 +237,13 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         "aof_structure": preliminary_structure,
     }
     skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
+    extract_roles = set(structure_config.get("extract_roles") or [
+        "data", "specimen", "branch_verification", "annexure_kyc",
+    ])
     skipped_pages = {
         item["page"] for item in preliminary_structure.get("pages", [])
-        if item.get("blank") or item.get("duplicate_of") or item.get("role") in skipped_roles
+        if item.get("blank") or item.get("duplicate_of")
+        or item.get("role") in skipped_roles or item.get("role") not in extract_roles
     }
     stage_started = time.perf_counter()
     fields = extract_nbp_table_fields(
