@@ -431,4 +431,6 @@ def test_learning_advanced_region_preview_and_merge_controls_exist(qapp):
     buttons = [button.text() for button in window.findChildren(QPushButton)]
     assert "Merge selected · same destination only" in buttons
     assert "Scan current PDF for matching anchors" in buttons
+    assert "Apply selected anchor to selected review field" in buttons
+    assert callable(window.apply_selected_region_anchor)
     window.close()
