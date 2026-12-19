@@ -303,6 +303,8 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         pdf_path, page_texts, fields, candidates,
         stitch_rules=structure_config.get("stitch_rules"),
         expected_specimen_echoes=structure_config.get("expected_specimen_echoes"),
+        signature_ink_threshold=structure_config.get("signature_ink_threshold"),
+        photo_ink_threshold=structure_config.get("photo_ink_threshold"),
     )
     # Keep joint-holder values visible as read-only rows until the operator
     # maps them to explicit, separate Data destinations.
