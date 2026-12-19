@@ -1,15 +1,15 @@
 # LynxTSR adoption gate (AOF Desk)
 
-Status: **research complete; integration remains opt-in and is not yet enabled**.
+Status: **offline inference bridge implemented; production extraction remains opt-in and disabled by default**.
 
 ## Selected interface
 
-Use the official `lynxtsr` package's structure-only API, not `WholeTableReader`:
+Use the official `lynxtsr` package's structure-only API, not `WholeTableReader`. AOF Desk exposes this through `aofdesk.services.lynxtsr_runtime.recognize_table_grid`:
 
 ```python
 from lynxtsr import TableReader
 
-reader = TableReader()
+reader = TableReader(weights=local_weights_dir, device="cpu", build="fp32")
 structure = reader.read(table_image)
 assigned = structure.assign(native_words)
 html = structure.to_html(assigned)
@@ -22,7 +22,7 @@ The PDF's PyMuPDF text layer remains authoritative. Render/crop each detected ta
 - Upstream package: `lynxtsr==0.2.0`; package metadata declares Apache-2.0 and Python 3.10+.
 - PyPI wheel SHA-256 recorded at review: `2d92dcfa9a426c1c5005f3c5c96de01ef922f716515a21c9e89831dfd930145b`.
 - The package's model weights are fetched on first use unless supplied locally. AOF Desk must never download weights at runtime. Integration must require a pre-provisioned local weight directory (upstream documents `LYNXTSR_WEIGHTS`) and fail closed to existing PyMuPDF methods if the directory, expected files, or hashes are missing.
-- Do not add the package or weights to the default installer until model licensing, package/wheel hashes, Windows Python 3.11 compatibility, disk footprint, and offline startup are verified in CI.
+- The optional extra is `pip install "aof-desk[table-grid]"`; it is not part of the default Windows lockfile or installer. The runtime requires an explicit local weights directory and refuses missing files before model initialization. Upstream verifies the official ONNX file hashes.
 - Keep LynxTSR optional and disabled by default. No cloud processing or customer data upload.
 
 ## AOF-specific limitations
@@ -34,11 +34,11 @@ The PDF's PyMuPDF text layer remains authoritative. Render/crop each detected ta
 
 ## Required adapter contract
 
-The adapter must be a pure, replaceable table-grid provider with:
+The runtime bridge and adapter provide a replaceable table-grid provider with:
 1. Input: upright crop image, crop-to-PDF transform, and native PyMuPDF words with PDF-point boxes.
 2. Output: cell rectangles, row/column boundaries, merged-cell spans, assigned native words, and engine/version/hash provenance.
 3. Validation: all output boxes finite and inside the crop; no empty/inverted cells; stable reading order; words assigned at most once unless a merged cell explicitly spans them; all coordinates reversible to PDF points.
-4. Fallback: on missing weights, import/runtime/model errors, malformed geometry, or timeout, use `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks. Record the fallback reason without losing fields.
+4. Fallback: the bridge fails closed with a typed error on missing local weights or missing optional package. The caller must catch this and use `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks. Production fallback orchestration is not yet wired into the extractor.
 5. AOF pairing: pass normalized cell rows to the existing `pair_table_row` logic so Patterns A-F, Urdu-only alias subrows, and current safety checks remain in force.
 
 ## Acceptance gate before defaulting
@@ -54,4 +54,4 @@ The adapter must be a pure, replaceable table-grid provider with:
 - PyPI release metadata: https://pypi.org/project/lynxtsr/
 - Upstream documents the `TableReader` structure-only workflow, local weight configuration, Apache-2.0 license, one-upright-table input, and known Urdu/column-placement limitations.
 
-This document records a candidate integration boundary; it does not claim that LynxTSR has been integrated, benchmarked on AOF forms, or shown to improve AOF extraction.
+The runtime bridge is implemented and covered by mocked Windows CI tests. It has not yet been exercised with real model weights on Windows or wired into the production extraction path; it has not been benchmarked on held-out AOF forms or shown to improve AOF extraction.
