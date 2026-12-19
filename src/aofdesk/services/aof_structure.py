@@ -136,6 +136,8 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str, thresh
     if not label:
         return {"detected": False, "present": None, "label": None, "ink_ratio": None, "status": "not labelled"}
     rect = _rect_for_label(page, label)
+    if rect is not None and rect.width > 12 and rect.height > 12:
+        rect = fitz.Rect(rect.x0 + 3, rect.y0 + 3, rect.x1 - 3, rect.y1 - 3)
     try:
         ratio = _ink_ratio(page, rect)
     except Exception:
