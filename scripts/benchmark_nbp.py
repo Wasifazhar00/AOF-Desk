@@ -117,27 +117,39 @@ def score_form(expected_fields: list[dict], candidates: list[dict]) -> dict:
         # Attribute the field's evidence to the stages that actually supplied
         # it. This is a provenance ledger, not a claim of causal accuracy.
         if candidate:
+            provenance = candidate.get("stage_provenance") or {}
             source_value = str(candidate.get("source_value") or "").casefold()
             source_english = str(candidate.get("source_english") or "").casefold()
             source_urdu = str(candidate.get("source_urdu") or "").casefold()
             diagnostics = candidate.get("urdu_ocr_diagnostics") or {}
-            if source_value in {"text", "acroform"} or source_english in {"text", "acroform"}:
+            native_stage = str(provenance.get("native_text") or "").casefold()
+            layout_stage = str(provenance.get("layout") or candidate.get("layout_engine") or "").casefold()
+            table_stage = str(provenance.get("table_structure") or candidate.get("table_engine") or "").casefold()
+            pairing_stage = str(provenance.get("pairing") or candidate.get("pairing_engine") or "").casefold()
+            second_opinion = str(provenance.get("second_opinion") or "").casefold()
+            if native_stage in {"pymupdf", "native_text"} or (
+                not provenance and (
+                    source_value in {"text", "acroform"}
+                    or source_english in {"text", "acroform"}
+                )
+            ):
                 stage_ledger["native_text"] += 1
-            if source_urdu == "indra":
+            if source_urdu == "indra" or "indra" in str(provenance.get("urdu_recognition") or "").casefold():
                 stage_ledger["indra_urdu_ocr"] += 1
-            if source_urdu in {"ocr", "tesseract"}:
-                stage_ledger["legacy_or_unattributed"] += 1
-            if candidate.get("layout_engine") == "indra":
+            if "indra" in layout_stage:
                 stage_ledger["indra_layout"] += 1
-            if candidate.get("table_engine") == "lynxtsr":
+            if "lynxtsr" in table_stage:
                 stage_ledger["lynxtsr_grid"] += 1
-            if candidate.get("pairing_engine"):
+            if pairing_stage:
                 stage_ledger["pairing"] += 1
-            if diagnostics.get("tesseract_second_opinion"):
+            if second_opinion.startswith("tesseract") or diagnostics.get("tesseract_second_opinion"):
                 stage_ledger["tesseract_second_opinion"] += 1
-            if not any(candidate.get(key) for key in (
-                "layout_engine", "table_engine", "pairing_engine"
-            )):
+            if (
+                not provenance
+                or any("legacy_unattributed" in str(provenance.get(key) or "")
+                       for key in ("layout", "table_structure", "pairing"))
+                or source_urdu in {"ocr", "tesseract"}
+            ):
                 stage_ledger["legacy_or_unattributed"] += 1
 
     return {
