@@ -1672,6 +1672,16 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )
             if structure.get("signature_count_warning"):
                 summary += "\\nSIGNATURE CHECK: " + structure["signature_count_warning"]
+            if structure.get("holder_count", 1) > 1:
+                summary += f"\\nJOINT HOLDERS: {structure.get('holder_count')} holder blocks detected; additional holder values are review-only until mapped to separate Data destinations."
+            if structure.get("holder_fields"):
+                holder_labels = sorted({str(item.get("label") or "") for item in structure["holder_fields"]})
+                summary += "\\nADDITIONAL HOLDER FIELDS: " + ", ".join(holder_labels[:10])
+            if structure.get("stitched_suggestions"):
+                summary += "\\nADDRESS / EMPLOYMENT STITCH SUGGESTIONS (not auto-applied): " + "; ".join(
+                    str(item.get("field")) + " from pages " + ", ".join(str(page) for page in item.get("pages", []))
+                    for item in structure["stitched_suggestions"][:5]
+                )
             if structure.get("revision_learning_required"):
                 revision = structure.get("revision_match") or {}
                 summary += (
