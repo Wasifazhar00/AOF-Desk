@@ -49,9 +49,12 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
     (models / "lynxtsr" / "head.onnx").write_bytes(b"lynx-head")
     (models / "lynxtsr" / "LICENSE").write_text("Apache-2.0", encoding="utf-8")
     (models / "lynxtsr" / "NOTICE").write_text("LynxTSR notice", encoding="utf-8")
-    (models / "indra_tiny").mkdir(parents=True)
-    for name in ("det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json", "LICENSE"):
-        (models / "indra_tiny" / name).write_bytes(name.encode())
+    (models / "indra_default").mkdir(parents=True)
+    for name in ("det.onnx", "rec.onnx", "order.onnx", "meta.json",
+                 "rec_cjk.onnx", "rec_rtl.onnx", "rec_world.onnx", "rec_hw.onnx",
+                 "hw.onnx", "script.onnx", "rotcls.onnx", "tsr_refine.onnx",
+                 "lm.npz", "lm_cjk.npz", "lm_world.npz", "LICENSE"):
+        (models / "indra_default" / name).write_bytes(name.encode())
     tessdata = tmp_path / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
     (tessdata / "eng.traineddata").write_bytes(b"english-model")
@@ -64,5 +67,5 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
     paths = {entry["path"] for entry in manifest["files"]}
     assert "assets/urdu_wordlist.txt" in paths
     assert "models/lynxtsr/eyes_splitter.onnx" in paths
-    assert "models/indra_tiny/rec.onnx" in paths
+    assert "models/indra_default/rec.onnx" in paths
     assert "../tesseract/tessdata/urd.traineddata" in paths
