@@ -62,3 +62,12 @@ Portable UX and storage validation request — 19 December 2026
 - Replace navigation and form-sheet selection lists with large explanatory buttons and hover help.
 - Replace indeterminate progress animations with measured percentages and visible stage estimates when a task cannot expose item totals.
 - Run the complete Windows regression, Ruff, OCR smoke test, installer and portable package build against this exact main-branch head.
+
+Validation request — NBP OCR and quality pipeline (2026-12-19)
+- Enable cached Urdu label bounding-box OCR by default in the NBP profile and add a visible one-click rerun action.
+- Add borderless word-geometry table fallback and evidence-based pairing confidence.
+- Apply local Urdu normalization, confusion diagnostics, wordlist checks, and calibrated OCR confidence without silent character substitution.
+- Add partial embedded-image region OCR for mixed pages.
+- Show candidate provenance, confidence, and label/value source bounding boxes in the QA review grid.
+- Add privacy-preserving held-out NBP benchmark metrics; do not claim 99% without independent held-out results.
+- Run the complete Windows test, lint, offline OCR smoke test, installer, and portable package workflow.
