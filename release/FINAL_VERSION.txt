@@ -138,3 +138,5 @@ AOF workflow expansion:
 - Keep OCR/manual corrections review-only; auto-accept never writes Data without explicit save.
 
 Final validation note: AOF duplicate conflicts are surfaced in the review queue and block auto-accept until resolved.
+
+Build validation includes the batch-picker regression correction.
