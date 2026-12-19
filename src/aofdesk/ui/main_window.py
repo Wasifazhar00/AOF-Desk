@@ -38,7 +38,7 @@ from aofdesk.ui.pages import MainWindowPages
 from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections
 from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
-from PySide6.QtCore import Qt, QSettings, QTimer
+from PySide6.QtCore import Qt, QSettings, QTimer, Signal
 
 
 STYLE = """
@@ -118,6 +118,65 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
 
 
 
+
+class WorkflowButtonNavigation(QWidget):
+    """Accessible workflow navigation built from large explanatory buttons."""
+    currentRowChanged = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._buttons = []
+        self._current = -1
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(7)
+
+    def addItems(self, labels):
+        for index, label in enumerate(labels):
+            button = QPushButton(str(label), self)
+            button.setCheckable(True)
+            button.setMinimumHeight(48)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setStyleSheet(
+                "QPushButton{text-align:left;padding:11px 13px;border-radius:10px;}"
+                "QPushButton:checked{background:#e6efff;color:#174783;border:2px solid #3974c6;}"
+            )
+            button.clicked.connect(lambda checked=False, row=index: self.setCurrentRow(row))
+            self._buttons.append(button)
+            self._layout.addWidget(button)
+
+    def count(self):
+        return len(self._buttons)
+
+    def currentRow(self):
+        return self._current
+
+    def setCurrentRow(self, row):
+        if not 0 <= int(row) < len(self._buttons):
+            return
+        row = int(row)
+        if row == self._current:
+            return
+        self._current = row
+        for index, button in enumerate(self._buttons):
+            button.setChecked(index == row)
+        self.currentRowChanged.emit(row)
+
+    def setRowHidden(self, row, hidden):
+        if 0 <= int(row) < len(self._buttons):
+            self._buttons[int(row)].setVisible(not hidden)
+
+    def isRowHidden(self, row):
+        return not self._buttons[int(row)].isVisible()
+
+    def item(self, row):
+        return self._buttons[int(row)]
+
+    def set_button_tooltip(self, row, explanation):
+        if 0 <= int(row) < len(self._buttons):
+            self._buttons[int(row)].setToolTip(explanation)
+
+
 class MainWindow(MainWindowPages, QMainWindow):
     def __init__(self):
         super().__init__()
@@ -145,7 +204,11 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.batch_pdf_paths = []
         self.batch_pdf_index = -1
         self.learning = LabelLearningStore()
-        self.settings = QSettings("AOFDesk", "AOFDesk")
+        from aofdesk.services.portable_paths import portable_root
+        settings_root = portable_root()
+        QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+        QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_root))
+        self.settings = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "AOFDesk", "AOFDesk")
         self.setStyleSheet(STYLE)
 
         root = QWidget()
@@ -201,11 +264,21 @@ class MainWindow(MainWindowPages, QMainWindow):
         layout.addWidget(guide)
 
         split = QSplitter()
-        self.nav = QListWidget()
+        self.nav = WorkflowButtonNavigation()
         self.nav.setObjectName("workflowNav")
         self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
                            "4  Select forms", "5  Preview & print", "6  Teach labels",
                            "7  Backups & restore"])
+        for row, tip in enumerate((
+            "Choose your saved Excel template and the filled customer PDF.",
+            "Read PDF text and OCR, then check and correct extracted fields.",
+            "Approve exactly which verified values should be written to the customer copy.",
+            "Choose which printable form sheets to export for this customer.",
+            "Preview forms and create printable PDF output.",
+            "Teach AOF Desk alternate PDF labels after verifying their destinations.",
+            "Create or restore a backup of your workbook.",
+        )):
+            self.nav.set_button_tooltip(row, tip)
         self.nav.setFixedWidth(218)
         self.nav.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         self.stack = QStackedWidget()
@@ -242,6 +315,13 @@ class MainWindow(MainWindowPages, QMainWindow):
         step_footer.addWidget(self.next_step_button)
         layout.addLayout(step_footer)
 
+        # Add hover explanations to all action buttons that do not have a
+        # more specific tooltip supplied by their page.
+        for button in root.findChildren(QPushButton):
+            if not button.toolTip().strip():
+                label = button.text().replace("&", "").strip()
+                if label:
+                    button.setToolTip(f"Click to {label.rstrip('…→ ')}.")
         self.setCentralWidget(root)
         self.nav.setCurrentRow(0)
         self.set_ui_mode(self.mode_combo.currentText())
@@ -1198,10 +1278,23 @@ class MainWindow(MainWindowPages, QMainWindow):
     def _on_background_progress(self, event):
         self.progress_stage.setText(event.stage)
         if event.percent is None:
-            self.progress_bar.setRange(0, 0)
-            self.progress_eta.setText("Working…")
-            # Keep the workflow panel indeterminate instead of displaying a false 0%.
-            self.workflow_panel.set_busy(event.stage, event.message or "Working…")
+            # Legacy phases without totals get a visible stage estimate instead
+            # of an infinite animation. Measured percentages always take priority.
+            phase = str(event.stage).casefold()
+            phase_progress = {
+                "checking": 4, "startup": 4, "backup": 12, "workbook setup": 18,
+                "workbook inspection": 28, "pdf reading": 34, "pdf text": 40,
+                "ocr": 58, "field matching": 72, "mapping": 78,
+                "review": 86, "writing": 92, "export": 96,
+            }
+            estimate = next((value for key, value in phase_progress.items() if key in phase), 10)
+            current = max(self.progress_bar.value(), estimate)
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(current)
+            self.progress_eta.setText(f"Stage estimate · {current}%")
+            self.workflow_panel.update_progress(
+                event.stage, (event.message or "Working…") + " · stage estimate", current,
+            )
             return
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(event.percent)
