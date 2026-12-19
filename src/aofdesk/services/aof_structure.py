@@ -38,7 +38,7 @@ ROLE_PATTERNS = {
     ),
 }
 SECTION_PATTERNS = (
-    "customer information", "account information", "account holder declaration",
+    "customer information", "account information", "account holder declaration", "accountholder declaration",
     "next of kin", "fatca", "crs", "declaration", "specimen signature",
     "branch use", "annexure", "employment details", "business details",
 )
