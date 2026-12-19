@@ -79,6 +79,13 @@ def score_form(expected_fields: list[dict], candidates: list[dict]) -> dict:
     }
 
 
+def benchmark_qualification(form_count: int, expected_fields: int, held_out_flags: list[bool]) -> str:
+    """Only sufficiently large, explicitly held-out datasets qualify for publication."""
+    if form_count >= 5 and expected_fields >= 100 and len(held_out_flags) == form_count and all(held_out_flags):
+        return "qualified"
+    return "provisional"
+
+
 def run_benchmark(workbook: Path, truth_path: Path) -> dict:
     truth = json.loads(truth_path.read_text(encoding="utf-8"))
     if truth.get("schema_version") != 1 or not isinstance(truth.get("forms"), list):
@@ -122,14 +129,11 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
     def rate(correct, count):
         return correct / count if count else None
 
-    qualified = (
-        totals["forms"] >= 5
-        and totals["expected_fields"] >= 100
-        and all(held_out_flags)
-    )
     report = {
         "schema_version": 1,
-        "benchmark_qualification": "qualified" if qualified else "provisional",
+        "benchmark_qualification": benchmark_qualification(
+            totals["forms"], totals["expected_fields"], held_out_flags
+        ),
         "qualification_requirements": {
             "minimum_forms": 5,
             "minimum_expected_fields": 100,
