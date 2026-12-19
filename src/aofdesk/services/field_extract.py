@@ -104,35 +104,96 @@ def _value_after_label(line: str, end: int, aliases: list[str]) -> str:
     return tail.strip(" :：-\t")
 
 
+class _LabelMatch:
+    """Small re.Match-compatible result for normalized/fuzzy label matches."""
+
+    def __init__(self, line: str, start: int, end: int):
+        self._line = line
+        self._start = start
+        self._end = end
+
+    def start(self) -> int:
+        return self._start
+
+    def end(self) -> int:
+        return self._end
+
+    def group(self, index: int = 0) -> str:
+        if index not in (0, 1):
+            raise IndexError(index)
+        return self._line[self._start:self._end]
+
+
+def _normalized_words(text: str) -> list[str]:
+    import unicodedata
+
+    value = unicodedata.normalize("NFKC", str(text or "")).casefold()
+    value = value.replace("&", " and ")
+    return re.findall(r"[a-z0-9]+|[\u0600-\u06ff]+", value)
+
+
 def _find_label(line: str, alias: str, mode: str, known_aliases: list[str] | None = None):
-    # "Branch" is also part of unrelated labels such as Branch Manager and
-    # FOR BRANCH USE. Only the standalone printed Branch: value is a target.
     if alias.strip().casefold() == "branch" and re.search(
         r"\bbranch\s+(?:manager|name|code|office|use|officials?)\b",
         line, re.IGNORECASE,
     ):
         return None
-    escaped = re.escape(alias)
-    if mode == "starts":
-        return re.search(rf"^\s*{escaped}\b\s*[:：-]?", line, re.IGNORECASE)
-    if mode == "contains":
-        return re.search(escaped, line, re.IGNORECASE)
-    # Exact means exact wording. Mid-line labels follow another known field label.
-    for match in re.finditer(rf"(?<!\w){escaped}(?!\w)\s*[:：-]?", line, re.IGNORECASE):
-        prefix = line[:match.start()].strip()
-        remainder = line[match.end():].lstrip(" :：-\t")
-        # Do not accept a short Data label as the beginning of a longer PDF
-        # label (Title -> Title of Account, Name -> Name as per CNIC, etc.).
-        if re.match(
-            r"^(?:of|as|for|manager|name|code|number|no\.?|details|date|issue|expiry|line|type|account|use|officials?)\b",
-            remainder, re.IGNORECASE,
-        ):
-            continue
-        if not prefix or any(re.search(re.escape(other), prefix, re.IGNORECASE)
-                             for other in (known_aliases or [])):
-            return match
-    return None
 
+    parts = [part for part in re.split(r"\s+", alias.strip()) if part]
+    escaped = r"[\W_]*".join(re.escape(part) for part in parts)
+    if mode == "starts":
+        exact = re.search(rf"^\s*{escaped}\b\s*[:：-]?", line, re.IGNORECASE)
+    elif mode == "contains":
+        exact = re.search(escaped, line, re.IGNORECASE)
+    else:
+        exact = None
+        for match in re.finditer(rf"(?<!\w){escaped}(?!\w)\s*[:：-]?", line, re.IGNORECASE):
+            prefix = line[:match.start()].strip()
+            remainder = line[match.end():].lstrip(" :：-\t")
+            if re.match(
+                r"^(?:of|as|for|manager|name|code|number|no\.?|details|date|issue|expiry|line|type|account|use|officials?)\b",
+                remainder, re.IGNORECASE,
+            ):
+                continue
+            if not prefix or any(re.search(re.escape(other), prefix, re.IGNORECASE)
+                                 for other in (known_aliases or [])):
+                exact = match
+                break
+    if exact:
+        return exact
+
+    # Conservative typo-tolerant fallback for OCR spelling errors. Short
+    # one-word labels are excluded to avoid matching ordinary value text.
+    from difflib import SequenceMatcher
+
+    alias_words = _normalized_words(alias)
+    line_words = list(re.finditer(r"[\w]+", line, re.UNICODE))
+    if not alias_words or (len(alias_words) == 1 and len(alias_words[0]) < 5):
+        return None
+    expected = " ".join(alias_words)
+    threshold = 0.86 if len(alias_words) > 1 else 0.92
+    best = None
+    best_score = 0.0
+    for count in range(max(1, len(alias_words) - 1), min(len(line_words), len(alias_words) + 1) + 1):
+        for offset in range(0, len(line_words) - count + 1):
+            first, last = line_words[offset], line_words[offset + count - 1]
+            candidate = " ".join(_normalized_words(line[first.start():last.end()]))
+            score = SequenceMatcher(None, expected, candidate).ratio()
+            if score < threshold or score <= best_score:
+                continue
+            prefix = line[:first.start()].strip()
+            if prefix and not any(re.search(re.escape(other), prefix, re.IGNORECASE)
+                                  for other in (known_aliases or [])):
+                continue
+            remainder = line[last.end():].lstrip(" :：-\t")
+            if re.match(
+                r"^(?:of|as|for|manager|name|code|number|no\.?|details|date|issue|expiry|line|type|account|use|officials?)\b",
+                remainder, re.IGNORECASE,
+            ):
+                continue
+            best = _LabelMatch(line, first.start(), last.end())
+            best_score = score
+    return best
 
 def extract_labeled_candidates(pages: list[ExtractedPage],
                                learning_store: LabelLearningStore | None = None,
@@ -240,6 +301,12 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         seen_ocr = set()
         for page in pages:
             for text, source, confidence in _page_sources(page):
+                # Native text wins for this field/page; OCR is used only if it
+                # did not produce a candidate on that same page.
+                if source != "Native PDF text" and any(
+                    found.get("page") == page.page_number for found in native_occurrences
+                ):
+                    continue
                 lines = [re.sub(r"\s+", " ", line).strip() for line in text.splitlines()]
                 for index, line in enumerate(lines):
                     for alias in aliases:
