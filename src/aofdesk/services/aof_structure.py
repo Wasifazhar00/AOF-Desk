@@ -130,7 +130,7 @@ def _ink_ratio(page: fitz.Page, rect: fitz.Rect | None) -> float | None:
     return sum(1 for value in pixels if value < 105) / len(pixels)
 
 
-def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str) -> dict:
+def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str, threshold_override: float | None = None) -> dict:
     label = next((label for label in labels
                   if normalize_text(label) in normalize_text(page.get_text("text", sort=True))), None)
     if not label:
@@ -141,7 +141,7 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str) -> dic
         return {"detected": True, "present": None, "label": label,
                 "ink_ratio": None, "status": "region could not be measured"}
     # Threshold is deliberately reported as a heuristic, not a signature-authenticity test.
-    threshold = 0.012 if kind == "signature" else 0.035
+    threshold = float(threshold_override) if threshold_override is not None else (0.012 if kind == "signature" else 0.035)
     present = ratio >= threshold
     return {"detected": True, "present": present, "label": label,
             "ink_ratio": round(ratio, 4), "status": "ink detected" if present else "appears empty"}
@@ -367,6 +367,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                           candidates: list[dict] | None = None,
                           stitch_rules: list[dict] | None = None,
                           expected_specimen_echoes: list[str] | None = None,
+                          signature_ink_threshold: float | None = None,
+                          photo_ink_threshold: float | None = None,
                           *, measure_regions: bool = True) -> dict:
     """Classify pages and run AOF-specific structural safeguards."""
     extracted_fields = extracted_fields or []
@@ -393,11 +395,11 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             if blank:
                 role = "blank"
             page_fields = [item for item in extracted_fields if int(item.get("page") or 0) == number]
-            signatures = (_region_presence(page, SIGNATURE_LABELS, "signature")
+            signatures = (_region_presence(page, SIGNATURE_LABELS, "signature", signature_ink_threshold)
                           if measure_regions else {"detected": False, "present": None,
                                                    "label": None, "ink_ratio": None,
                                                    "status": "deferred"})
-            photo = (_region_presence(page, PHOTO_LABELS, "photo")
+            photo = (_region_presence(page, PHOTO_LABELS, "photo", photo_ink_threshold)
                      if measure_regions else {"detected": False, "present": None,
                                               "label": None, "ink_ratio": None,
                                               "status": "deferred"})
