@@ -64,4 +64,4 @@ def test_saved_template_uses_local_appdata_and_returns_writable_copy(tmp_path, m
     saved = get_saved_template()
 
     assert saved == expected
-    assert saved.open("r+b")
+    with saved.open("r+b"):\n        pass
