@@ -232,6 +232,15 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                     pdf_label = "Account Operation Mode"
                 elif normalized_field in ("contact no (other)", "contact no other") and normalized_hint == "contact no":
                     pdf_label = "Other Contact No"
+                # These Data destinations describe the customer's own business,
+                # not the employer fields used elsewhere in the AOF. The older
+                # extractor rows incorrectly pointed both at "Employer Name".
+                target_overrides = {
+                    "E8": "Business Name",
+                    "E11": "Nature of Business",
+                }
+                if target_key in target_overrides:
+                    pdf_label = target_overrides[target_key]
                 # The workbook's second address line is explicitly the city /
                 # tehsil field; the PDF prints it under the separate City label.
                 if value_type.casefold() == "addr2":
