@@ -29,7 +29,11 @@ def collect_redacted_diagnostics() -> dict:
         },
         "dependencies": {
             name: _version(name) for name in ("PySide6", "openpyxl", "PyMuPDF",
-                                               "pytesseract", "Pillow", "pywin32")
+                                               "pytesseract", "Pillow", "pywin32", "onnxruntime", "opencv-python-headless", "lynxtsr", "indra-ocr")
+        },
+        "ai_engines": {
+            "lynxtsr": _lynxtsr_status(),
+            "indra_tiny": _indra_status(),
         },
         "offline_ocr": {
             "executable_found": bool(binary and binary.is_file()),
@@ -45,6 +49,24 @@ def collect_redacted_diagnostics() -> dict:
         },
         "note": "This report contains technical environment status only. It does not include logs, PDFs, workbooks, extracted text, customer values, or personal file paths.",
     }
+
+
+def _lynxtsr_status() -> dict:
+    from .lynxtsr_runtime import default_weights_dir
+    folder = default_weights_dir()
+    return {
+        "package_version": _version("lynxtsr"),
+        "onnxruntime_version": _version("onnxruntime"),
+        "model_files_found": all(
+            (folder / name).is_file() for name in ("eyes_splitter.onnx", "head.onnx")
+        ),
+        "mode": "CPU table structure; native PyMuPDF text remains authoritative",
+    }
+
+
+def _indra_status() -> dict:
+    from .indra_runtime import indra_status
+    return indra_status()
 
 
 def _version(distribution: str) -> str | None:
