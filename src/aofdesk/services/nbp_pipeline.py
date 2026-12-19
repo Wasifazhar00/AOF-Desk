@@ -27,6 +27,24 @@ def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
         return has_aof
 
 
+def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
+    """Drop PDF labels that are not part of this workbook/form workflow."""
+    from aofdesk.services.learning import normalize_label
+
+    # Account opening date is printed on this PDF, but it has no Data-sheet
+    # destination and is not required on any of the user's target forms.
+    ignored = {
+        "accountopeningdate",
+        "dateofaccountopening",
+        "openingdate",
+        "accountopeningdt",
+    }
+    return [
+        item for item in fields
+        if normalize_label(item.get("english_label", "")) not in ignored
+    ]
+
+
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
     """Split the printed Branch: code/name header into its two Data destinations."""
     match = re.search(
@@ -287,6 +305,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     if widgets:
         diagnostics["acroform_fields"] = len(widgets)
     fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
+    # Do not surface irrelevant PDF fields merely because they are printed.
+    # The workbook's Data schema remains the authority for what is extracted.
+    fields = _exclude_unrequested_fields(fields)
 
     stage_started = time.perf_counter()
     configured = read_extraction_schema(workbook_path)
