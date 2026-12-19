@@ -2419,7 +2419,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             values = [
                 rule.get("alias", ""), rule.get("urdu_alias", ""), rule.get("field", ""),
                 rule.get("form", "*"), target, region,
-                "", rule.get("last_used_at") or "Never", str(rule.get("hit_count", 0)),
+                "", rule.get("last_used_at") or "Never", str(rule.get("hit_count", 0)), str(rule.get("override_count", 0)),
             ]
             searchable = " ".join(str(value) for value in values).casefold()
             if query and query not in searchable:
@@ -2542,6 +2542,23 @@ class MainWindow(MainWindowPages, QMainWindow):
         except Exception as exc:
             self._workflow_failed("Save learning rule", exc, "Enter the printed PDF label, optional Urdu label, exact Data field and a specific form profile.")
             QMessageBox.warning(self, "Cannot save rule", str(exc))
+
+
+    def choose_learning_conflict_winner(self):
+        selected = self.rules_table.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Select a rule", "Select the rule to keep as the conflict winner.")
+            return
+        row = selected[0].row()
+        index = self.rules_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+        try:
+            disabled = self.learning.choose_conflict_winner(int(index))
+            self.refresh_rules_list()
+            self.refresh_learning_history()
+            QMessageBox.information(self, "Conflict resolved",
+                f"Kept the selected mapping and disabled {disabled} conflicting rule(s).")
+        except Exception as exc:
+            QMessageBox.critical(self, "Conflict resolution failed", explain_error(exc, "resolving a learning conflict"))
 
     def test_learning_rule(self):
         label = self.alias_input.text().strip()
