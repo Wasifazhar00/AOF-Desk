@@ -8,7 +8,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from datetime import datetime
+import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,124 @@ class LabelLearningStore:
                 stale.unlink(missing_ok=True)
         self.path.write_text(json.dumps({"version": 1, "rules": self.rules},
                                         ensure_ascii=False, indent=2), encoding="utf-8")
+
+    
+    def matching_rules(self, label: str, *, form: str = "*",
+                       target_sheet: str = "", target_cell: str = "") -> list[dict[str, Any]]:
+        """Return all enabled matches without mutating usage metadata."""
+        key = normalize_label(label)
+        matches = [rule for rule in self.rules if rule.get("enabled", True)
+                   and key in (rule.get("normalized_alias"), rule.get("normalized_urdu_alias"))
+                   and rule.get("form", "*") in ("*", form)
+                   and rule.get("target_sheet", "") in ("", target_sheet)
+                   and (not target_cell or rule.get("target_cell", "") in ("", target_cell))]
+        return sorted(matches, key=lambda rule: (
+            rule.get("form") == form, rule.get("target_sheet") == target_sheet
+        ), reverse=True)
+
+    def test_mapping(self, label: str, *, form: str = "*",
+                     target_sheet: str = "Data", target_cell: str = "") -> dict[str, Any]:
+        """Dry-run a label resolution without changing the rule store."""
+        matches = self.matching_rules(label, form=form, target_sheet=target_sheet,
+                                      target_cell=target_cell)
+        destinations = {(item.get("target_sheet", ""), item.get("target_cell", ""),
+                         item.get("field", "")) for item in matches}
+        if not matches:
+            return {"status": "unmatched", "matches": []}
+        if len(destinations) > 1 and not target_cell:
+            return {"status": "conflict", "matches": matches}
+        return {"status": "matched", "winner": matches[0], "matches": matches}
+
+    def conflicts(self) -> list[dict[str, Any]]:
+        """Group enabled same-scope aliases that point at multiple destinations."""
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for rule in self.rules:
+            if not rule.get("enabled", True):
+                continue
+            keys = {rule.get("normalized_alias", ""), rule.get("normalized_urdu_alias", "")}
+            for key in keys - {""}:
+                groups.setdefault((key, rule.get("form", "*")), []).append(rule)
+        result = []
+        for (alias, form), rules in groups.items():
+            destinations = {(r.get("target_sheet", ""), r.get("target_cell", ""), r.get("field", ""))
+                            for r in rules}
+            if len(destinations) > 1:
+                result.append({"alias": alias, "form": form, "rules": rules,
+                               "reason": "The same normalized label and form scope resolve to multiple destinations."})
+        return result
+
+    def preview_import(self, source: str | Path) -> list[dict[str, Any]]:
+        """Classify incoming safe mapping metadata without changing local rules."""
+        payload = json.loads(Path(source).read_text(encoding="utf-8"))
+        incoming = payload.get("rules") if isinstance(payload, dict) else None
+        if not isinstance(incoming, list):
+            raise ValueError("Invalid label-rules file.")
+        preview = []
+        for item in incoming:
+            if not isinstance(item, dict):
+                continue
+            alias = str(item.get("alias") or "").strip()
+            field = str(item.get("field") or "").strip()
+            form = str(item.get("form") or "*").strip() or "*"
+            target_sheet = str(item.get("target_sheet") or "").strip()
+            target_cell = str(item.get("target_cell") or "").strip().upper()
+            if not alias or not field or len(alias) > 160 or len(field) > 160 or len(form) > 120:
+                continue
+            if target_sheet not in ("", "Data") or (target_cell and not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", target_cell)):
+                continue
+            normalized = normalize_label(alias)
+            existing = next((r for r in self.rules if r.get("normalized_alias") == normalized
+                             and r.get("form", "*") == form
+                             and r.get("target_sheet", "") == target_sheet
+                             and r.get("target_cell", "") == target_cell), None)
+            incoming_rule = {"alias": alias, "field": field, "form": form,
+                             "target_sheet": target_sheet, "target_cell": target_cell,
+                             "urdu_alias": str(item.get("urdu_alias") or "").strip(),
+                             "enabled": bool(item.get("enabled", True))}
+            if existing is None:
+                status = "New"
+            elif (existing.get("field") == field and
+                  existing.get("urdu_alias", "") == incoming_rule["urdu_alias"] and
+                  existing.get("enabled", True) == incoming_rule["enabled"]):
+                status = "Unchanged"
+            else:
+                status = "Changed"
+            preview.append({"status": status, "rule": incoming_rule})
+        return preview
+
+    def restore_snapshot(self, snapshot: str | Path) -> int:
+        """Restore a validated local rule backup, backing up current rules first."""
+        payload = json.loads(Path(snapshot).read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or not isinstance(payload.get("rules"), list):
+            raise ValueError("The selected learning backup is invalid.")
+        restored = []
+        for item in payload["rules"]:
+            if not isinstance(item, dict):
+                continue
+            alias = str(item.get("alias") or "").strip()
+            field = str(item.get("field") or "").strip()
+            if not alias or not field:
+                continue
+            restored.append({**item, "normalized_alias": normalize_label(alias),
+                             "normalized_urdu_alias": normalize_label(item.get("urdu_alias", ""))})
+        if not restored and payload["rules"]:
+            raise ValueError("The selected backup contains no valid mappings.")
+        self.save()
+        self.rules = restored
+        self.save(backup=False)
+        return len(restored)
+
+    def export_form_bundle(self, destination: str | Path, form: str) -> Path:
+        """Export one form's rules with a stable content hash and schema version."""
+        selected = [rule for rule in self.rules if rule.get("form", "*") == form]
+        canonical = json.dumps(selected, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        bundle = {"schema_version": 1, "form": form,
+                  "sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+                  "rules": selected}
+        target = Path(destination)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+        return target
 
     def export_rules(self, destination: str | Path) -> Path:
         target = Path(destination)
