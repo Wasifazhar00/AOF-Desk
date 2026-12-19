@@ -101,3 +101,4 @@ Learning workspace follow-up: editable rule table, dry-run and conflict tools, i
 Final Learning release: searchable editable rules, suggestions, bulk approvals, Urdu aliases, effectiveness tracking, dry-run/conflicts, selective-safe import preview, backups restore, form bundles, layout fingerprints and local audit metadata.
 Validation correction: explicit Data-scope assertions and backup restore fixture.
 Learning workspace completion: tabbed Rules/Suggestions/Conflicts/Region Anchors/Import-Export/History, selective import preview, Urdu matching, field-type validation hints, template fingerprints, audit trail, and global-rule safeguards.
+Learning final QA fixes: legacy region-anchor compatibility, exact fingerprint lookup, audited toggles/conflict resolution, editable field-type hints and import selection.
