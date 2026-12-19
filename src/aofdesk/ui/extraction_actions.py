@@ -61,6 +61,78 @@ def select_pdf_region(window):
         QMessageBox.information(window, "Operation already running", str(exc))
 
 
+def apply_saved_region_anchor(window):
+    """OCR a selected review field using an exact-fingerprint saved region."""
+    table = getattr(window, "learning_region_preview_table", None)
+    if table is None or table.currentRow() < 0:
+        QMessageBox.information(window, "Select a saved region",
+            "Scan the current PDF, then select one exact-match region in the preview table.")
+        return
+    row = window.candidate_table.currentRow()
+    if row < 0 or row >= len(window.candidates):
+        QMessageBox.information(window, "Select a review field",
+            "Select the field row that should receive the saved region's OCR result.")
+        return
+    candidate = window.candidates[row]
+    metadata_item = table.item(table.currentRow(), 0)
+    metadata = metadata_item.data(256) if metadata_item else None
+    if not isinstance(metadata, dict):
+        QMessageBox.warning(window, "Region data unavailable",
+            "Rescan the current PDF and select a valid region preview row.")
+        return
+    if (str(candidate.get("field", "")).strip() != str(metadata.get("field", "")).strip()
+            or str(candidate.get("target_cell", "")).strip().upper()
+            != str(metadata.get("target_cell", "")).strip().upper()
+            or str(candidate.get("target_sheet", "Data")).strip()
+            != str(metadata.get("target_sheet", "Data")).strip()):
+        QMessageBox.warning(window, "Destination does not match",
+            "The selected saved anchor belongs to a different canonical field or Data destination. "
+            "Select the corresponding review row; no OCR was run.")
+        return
+    if str(metadata.get("form", "*")) not in ("*", window.current_form_scope()):
+        QMessageBox.warning(window, "Form profile does not match",
+            "This saved anchor belongs to a different form profile.")
+        return
+    answer = QMessageBox.question(
+        window, "Apply saved region?",
+        f"Run offline OCR for '{candidate.get('field')}' using the saved box on page "
+        f"{int(metadata['page_index']) + 1}?\n\n"
+        "The page layout fingerprint matched exactly. The current PDF and Data sheet will not be modified. "
+        "The result will be placed in the review table for operator verification.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    if answer != QMessageBox.StandardButton.Yes:
+        return
+    selection = {
+        "page_index": int(metadata["page_index"]),
+        "rect": [float(value) for value in metadata["rect"]],
+        "page_size": list(metadata["page_size"]),
+        "template_fingerprint": str(metadata["template_fingerprint"]),
+    }
+    pdf_path = str(window.pdf_path)
+    window._workflow_start("Saved region OCR",
+        "Reading the exact-match saved region. Nothing is written to Data automatically.")
+    window._show_background_progress()
+    window._background_mode = "manual_region_ocr"
+
+    def task(progress, cancel_token):
+        cancel_token.raise_if_cancelled()
+        progress("Saved region OCR", 0, 0, None, "Preparing exact-match region…")
+        result = ocr_pdf_region_data(pdf_path, selection["page_index"], tuple(selection["rect"]))
+        cancel_token.raise_if_cancelled()
+        progress("Saved region OCR", 1, 1, 0, "Saved region OCR finished.")
+        return {"mode": "manual_region_ocr", "row": row,
+                "selection": selection, "result": result}
+
+    try:
+        window.progress_controller.start(task)
+    except RuntimeError as exc:
+        window._hide_background_progress()
+        window._background_mode = None
+        QMessageBox.information(window, "Operation already running", str(exc))
+
+
 def complete_manual_region_ocr(window, payload):
     """Apply worker OCR results and keep the value pending operator approval."""
     window._hide_background_progress()
