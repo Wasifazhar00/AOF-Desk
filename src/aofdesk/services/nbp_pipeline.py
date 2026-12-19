@@ -197,7 +197,8 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
 
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
-                       progress_cb=None, cancel_token=None) -> dict:
+                       progress_cb=None, cancel_token=None,
+                       ocr_urdu_labels: bool = True) -> dict:
     """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
@@ -223,7 +224,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     stage_started = time.perf_counter()
     fields = extract_nbp_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
-        diagnostics=diagnostics,
+        diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
     )
     for extracted_page in pages:
         fields.extend(_branch_header_fields(extracted_page.text, extracted_page.page_number))
@@ -232,6 +233,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     )
     from aofdesk.services.urdu_bbox_ocr import cache_stats
     diagnostics["urdu_ocr_cache"] = cache_stats()
+    diagnostics["urdu_ocr_enabled"] = bool(ocr_urdu_labels)
     if cancel_token and cancel_token.is_cancelled():
         return {"cancelled": True}
 
