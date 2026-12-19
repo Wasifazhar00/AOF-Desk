@@ -138,3 +138,4 @@ def test_revision_fingerprint_includes_urdu_label_changes():
     english_label = {"english_label": "Customer Name", "urdu_label": "کسٹمر نام"}
     changed_urdu = {"english_label": "Customer Name", "urdu_label": "صارف کا نام"}
     assert _fingerprint([english_label], pages) != _fingerprint([changed_urdu], pages)
+    assert _fingerprint([english_label], pages) != _fingerprint([english_label], pages + ["ANNEXURE"])
