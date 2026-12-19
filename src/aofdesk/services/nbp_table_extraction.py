@@ -944,14 +944,9 @@ def _semantic_label_error(item: dict, extracted: dict) -> str:
     if "relationship" in target or target == "relation":
         if not any(token in source for token in ("relationship", "relation", "relative", "next of kin")):
             return "A contact/person-name label cannot populate a relationship field."
-    if "turnover" in target and any(
-        token in source for token in ("debit amount", "credit amount", "debit", "credit")
-    ):
-        return (
-            "An expected monthly debit/credit amount is not the same as total "
-            "monthly turnover; enter turnover only from an explicit source."
-        )
-    if target.startswith("addressline2") and source in ("presentaddress", "permanentaddress"):
+    # The operator explicitly approved using the expected monthly
+    # debit/credit amount as the workbook's practical turnover proxy.
+    if target.startswith("address line 2") and source in ("present address", "permanent address"):
         return (
             "A complete present/permanent address cannot be copied into the "
             "separate address-line-2 field; use a separately labelled city/tehsil value."
