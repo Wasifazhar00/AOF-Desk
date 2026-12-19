@@ -34,7 +34,7 @@ from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.workflow_panel import WorkflowPanel
 from aofdesk.ui.pages import MainWindowPages
-from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections, approve_selected_learning
+from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections, approve_selected_learning, apply_saved_region_anchor
 from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtCore import Qt, QSettings, QTimer, Signal
@@ -2646,6 +2646,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Rules not merged", str(exc))
 
+    def apply_selected_region_anchor(self):
+        """Apply the selected exact-match region to the selected review row."""
+        apply_saved_region_anchor(self)
+
     def preview_saved_region_anchors(self):
         """Show only saved regions whose full page fingerprint matches this PDF."""
         table = getattr(self, "learning_region_preview_table", None)
@@ -2697,6 +2701,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                                 "field": rule.get("field", ""),
                                 "target_sheet": rule.get("target_sheet", "Data"),
                                 "target_cell": rule.get("target_cell", ""),
+                                "form": rule.get("form", "*"),
                             })
                             table.setItem(row, column, item)
                         matched += 1
