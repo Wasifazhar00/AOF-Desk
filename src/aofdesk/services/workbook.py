@@ -3,6 +3,7 @@ from pathlib import Path
 from datetime import datetime
 import shutil
 from openpyxl import load_workbook
+from openpyxl.comments import Comment
 from .backup import backup_file
 
 
@@ -47,7 +48,20 @@ def save_cell_updates(source: str | Path, destination: str | Path,
             sheet, cell = item.get("sheet"), item.get("cell")
             if sheet not in wb.sheetnames or not cell:
                 raise ValueError("Update target sheet or cell is invalid.")
-            wb[sheet][cell] = value
+            target = wb[sheet][cell]
+            target.value = value
+            provenance = item.get("provenance") or {}
+            if decision == "update" and provenance:
+                details = [
+                    f"Source PDF page: {provenance.get('page', 'unknown')}",
+                    f"Source method: {provenance.get('method', 'unknown')}",
+                    f"Source label: {provenance.get('label', '')}",
+                    f"Source bounding box: {provenance.get('bbox', '')}",
+                    f"Section: {provenance.get('section', '')}",
+                    f"Holder: {provenance.get('holder_index', 1)}",
+                    f"Occurrence: {provenance.get('occurrence_role', 'primary')}",
+                ]
+                target.comment = Comment("\n".join(details), "AOF Desk")
         # openpyxl preserves formulas but does not calculate them. Mark the
         # workbook for a full Excel recalculation so linked form sheets refresh
         # from the updated Data master sheet when the output is opened.
