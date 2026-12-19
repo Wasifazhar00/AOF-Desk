@@ -210,3 +210,10 @@ Final provenance cleanup — 19 December 2026
 
 Fingerprint regression precision — 19 December 2026
 - Isolate the page-count fingerprint assertion from section-heading changes so the regression verifies page count independently.
+
+AOF mixed-row parsing completion — 19 December 2026
+- Attach Urdu-only Pattern E continuation labels to the preceding English row by corresponding label-cell position; do not create standalone phantom fields or cross section boundaries.
+- Recognize merged Pattern D' headings such as "A. FATCA Information Section" by heading content and exclude them from field extraction.
+- Add regression coverage for Pattern E alias attachment, empty-value protection, and Pattern D' section-heading exclusion.
+- NBP P0 tests, full regression suite and Ruff passed on commit 2db99c2b4af00e864f52556d1083042970e29e24.
+- Request final Windows x64 installer and portable package build for this exact main-branch head. Real AOF PDF validation remains required for OCR/layout accuracy.
