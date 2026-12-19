@@ -54,7 +54,7 @@ def recognize_table_grid(
         from lynxtsr import TableReader
     except ImportError as exc:
         raise LynxTSRUnavailable(
-            'Install the optional runtime with: pip install "aof-desk[table-grid]"'
+            "The optional LynxTSR runtime is not installed; install the table-grid extra in the build environment."
         ) from exc
 
     # Explicit local path plus CPU mode prevents implicit Hugging Face downloads.
