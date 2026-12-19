@@ -322,11 +322,43 @@ class MainWindow(MainWindowPages, QMainWindow):
 
         # Add hover explanations to all action buttons that do not have a
         # more specific tooltip supplied by their page.
+        button_help = {
+            "Import / Update Excel Template": "Copy the complete Excel workbook into this portable app folder. Use again only when you add or change forms.",
+            "Choose filled PDF": "Select the completed customer PDF to read. The original PDF is not modified.",
+            "New customer · clear previous customer data": "Create a fresh working copy from the saved template so customer details cannot carry over.",
+            "Choose multiple customer PDFs": "Queue several PDFs for separate customer sessions. Each customer gets a fresh workbook copy.",
+            "Continue batch": "Move to the next queued customer only after the current customer's output has been saved.",
+            "Try sample practice": "Open fictional sample files so you can learn the workflow without using real customer information.",
+            "Re-run extraction": "Read the PDF again using native text first, then OCR for unresolved content.",
+            "Read selected PDF area": "Draw a box around a missed value and run OCR only on that selected region.",
+            "Load verified corrections": "Load values that were manually checked and saved on the workbook's extraction sheet.",
+            "Approve label learning": "Save a verified alternate PDF label so future forms can recognize it.",
+            "Keep all": "Leave all existing Data-sheet values unchanged.",
+            "Update all": "Approve every eligible detected value. Review carefully before saving.",
+            "Clear all": "Mark all eligible destination values for deletion. Use only when intentionally clearing them.",
+            "Choose output forms": "Select which printable form sheets should be generated for this customer.",
+            "Find relevant fields": "Inspect selected form formulas to identify which Data-sheet fields they use.",
+            "Preview selected sheets": "Preview the selected forms before exporting or printing.",
+            "Export selected sheets to PDF": "Create a PDF from the selected form sheets.",
+            "Print selected sheets": "Send the selected form sheets to the printer.",
+            "Save learning rule": "Store the verified relationship between an alternate PDF label and its Data destination.",
+            "Export rules": "Save reusable label mappings to a separate JSON file; customer values are not included.",
+            "Import rules": "Load previously exported label mappings into this portable app.",
+            "Back up workbook": "Create a timestamped safety copy before making recovery changes.",
+            "Restore selected backup": "Restore the selected backup after confirmation. The current workbook is backed up first.",
+            "Guided tour": "Open a visual walkthrough explaining the main workflow.",
+            "Help centre": "Read explanations and recovery instructions for each app feature.",
+            "Diagnostics": "Save a technical report without customer values or document contents.",
+            "Continue →": "Move to the next workflow step after required items are ready.",
+            "← Back": "Return to the previous workflow step.",
+            "Cancel": "Request cancellation at the next safe processing checkpoint.",
+        }
         for button in root.findChildren(QPushButton):
             if not button.toolTip().strip():
                 label = button.text().replace("&", "").strip()
-                if label:
-                    button.setToolTip(f"Click to {label.rstrip('…→ ')}.")
+                button.setToolTip(button_help.get(
+                    label, f"Click to {label.rstrip('…→ ')}."
+                ))
         self.setCentralWidget(root)
         self.nav.setCurrentRow(0)
         self.set_ui_mode(self.mode_combo.currentText())
