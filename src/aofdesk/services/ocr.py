@@ -31,10 +31,10 @@ def _postprocess_ocr_text(text: str, mean_confidence: float) -> dict:
 
     processed = postprocess_urdu_ocr(text)
     has_urdu = any(
-        "\\u0600" <= char <= "\\u06ff"
-        or "\\u0750" <= char <= "\\u077f"
-        or "\\ufb50" <= char <= "\\ufdff"
-        or "\\ufe70" <= char <= "\\ufeff"
+        0x0600 <= ord(char) <= 0x06FF
+        or 0x0750 <= ord(char) <= 0x077F
+        or 0xFB50 <= ord(char) <= 0xFDFF
+        or 0xFE70 <= ord(char) <= 0xFEFF
         for char in processed["text"]
     )
     calibration = (
