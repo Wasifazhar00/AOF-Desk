@@ -142,6 +142,7 @@ class LabelLearningStore:
                 rule["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
                 disabled += 1
         if disabled:
+            self._record_audit("resolve_conflict", winner)
             self.save()
         return disabled
 
@@ -195,6 +196,7 @@ class LabelLearningStore:
             raise IndexError("Learning rule index is out of range.")
         self.rules[index]["enabled"] = bool(enabled)
         self.rules[index]["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        self._record_audit("enable" if enabled else "disable", self.rules[index])
         self.save()
 
     def save(self, *, backup: bool = True) -> None:
