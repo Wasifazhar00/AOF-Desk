@@ -94,6 +94,7 @@ class LabelLearningStore:
             }
             if region_anchor.get("template_fingerprint"):
                 rule["region_anchor"]["template_fingerprint"] = str(region_anchor["template_fingerprint"])
+                rule["template_fingerprint"] = str(region_anchor["template_fingerprint"])
         self.rules = [r for r in self.rules if not (
             r.get("normalized_alias") == alias_key and
             r.get("form", "*") == rule["form"] and
@@ -202,11 +203,17 @@ class LabelLearningStore:
         """Return one exact alias/form/layout match, or None for a changed layout."""
         key = normalize_label(alias)
         for rule in self.rules:
-            if (rule.get("enabled", True)
-                    and key in (rule.get("normalized_alias"), rule.get("normalized_urdu_alias"))
+            aliases = {
+                rule.get("normalized_alias") or normalize_label(rule.get("alias", "")),
+                rule.get("normalized_urdu_alias") or normalize_label(rule.get("urdu_alias", "")),
+            }
+            if (rule.get("enabled", True) and key in aliases
                     and rule.get("form", "*") in ("*", form)):
                 anchor = rule.get("region_anchor")
-                if isinstance(anchor, dict) and anchor.get("template_fingerprint") == template_fingerprint:
+                saved_fingerprint = (
+                    anchor.get("template_fingerprint") if isinstance(anchor, dict) else ""
+                ) or rule.get("template_fingerprint", "")
+                if isinstance(anchor, dict) and saved_fingerprint == template_fingerprint:
                     return dict(anchor)
         return None
 
