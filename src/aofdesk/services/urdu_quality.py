@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 import re
 import sys
+
+from aofdesk.services.portable_paths import portable_folder
 import unicodedata
 
 
@@ -28,7 +30,14 @@ def _asset_path(name: str) -> Path:
 
 @lru_cache(maxsize=1)
 def load_urdu_assets() -> dict:
-    calibration = json.loads(_asset_path("ocr_calibration.json").read_text(encoding="utf-8"))
+    # Operator-trained calibration is mutable local app data, not a bundled
+    # customer-specific asset. It can be installed without rebuilding the app.
+    local_calibration = portable_folder("Learning") / "ocr_calibration.json"
+    calibration_path = (
+        local_calibration if local_calibration.is_file()
+        else _asset_path("ocr_calibration.json")
+    )
+    calibration = json.loads(calibration_path.read_text(encoding="utf-8"))
     confusion = json.loads(_asset_path("urdu_confusion_matrix.json").read_text(encoding="utf-8"))
     words = {
         line.strip() for line in _asset_path("urdu_wordlist.txt").read_text(encoding="utf-8").splitlines()
