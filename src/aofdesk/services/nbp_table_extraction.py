@@ -222,7 +222,12 @@ def _pairing_confidence(label_bbox, value_bbox, row_bbox, *, inline=False,
         line_compactness = min(1.0, label_height / max(1.0, row_height))
         return round(max(0.0, min(1.0, 0.7 * vertical_alignment + 0.3 * line_compactness)), 3)
     if not value_bbox:
-        return 0.0
+        row_height = max(1.0, float(row_bbox[3]) - float(row_bbox[1]))
+        row_center = (float(row_bbox[1]) + float(row_bbox[3])) / 2
+        label_center = (ly0 + ly1) / 2
+        alignment = max(0.0, 1.0 - abs(label_center - row_center) / row_height)
+        occupancy = min(1.0, label_height / row_height)
+        return round(max(0.0, min(1.0, 0.65 * alignment + 0.35 * occupancy)), 3)
     vx0, vy0, vx1, vy1 = map(float, value_bbox)
     value_height = max(1.0, vy1 - vy0)
     center_delta = abs((ly0 + ly1) / 2 - (vy0 + vy1) / 2)
