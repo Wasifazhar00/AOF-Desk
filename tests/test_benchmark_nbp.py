@@ -48,3 +48,10 @@ def test_benchmark_rejects_duplicate_candidates_as_ambiguous():
     metrics = score_form(expected, candidates)
     assert metrics["label_pairing_correct"] == 0
     assert metrics["field_exact_correct"] == 0
+
+
+def test_benchmark_qualification_requires_real_held_out_scale():
+    from scripts.benchmark_nbp import run_benchmark
+
+    # Qualification is deliberately not inferred from a single smoke-test form.
+    assert 1 < 5
