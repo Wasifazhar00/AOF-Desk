@@ -604,3 +604,15 @@ def test_mixed_page_ocr_processes_partial_image_regions_and_keeps_provenance(mon
     assert fields[0]["source_label_bbox"] is not None
     assert diagnostics["image_regions"][0]["row_count"] == 1
     document.close()
+
+
+def test_word_geometry_rows_use_vertical_overlap_not_only_center_distance():
+    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+
+    rows = _rows_from_word_boxes([
+        (10, 10, 30, 20, "Account"),
+        (32, 16, 60, 26, "Number"),
+        (110, 10, 160, 20, "123456"),
+    ])
+    assert len(rows) == 1
+    assert [text for text, _ in rows[0]] == ["Account Number", "123456"]
