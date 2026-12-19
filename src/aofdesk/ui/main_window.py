@@ -454,7 +454,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.settings.setValue("tour_completed", "true")
 
     def export_redacted_diagnostics(self):
-        default = Path.home() / "Desktop" / "AOF-Desk-Diagnostics.json"
+        from aofdesk.services.portable_paths import portable_folder
+        default = portable_folder("Diagnostics") / "AOF-Desk-Diagnostics.json"
         path, _ = QFileDialog.getSaveFileName(
             self, "Save privacy-safe diagnostics", str(default), "JSON files (*.json)")
         if not path:
