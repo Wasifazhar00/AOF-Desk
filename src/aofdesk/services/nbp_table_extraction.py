@@ -466,10 +466,21 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                         if _cached_cell_parts(page, label_bbox, parts_cache).urdu_bbox:
                             ocr_total += 1
             ocr_done = 0
+            ocr_disabled = False
 
             def page_ocr_reader(page_index, bbox, hint="", _ocr_total=ocr_total, _page_no=page_no):
-                nonlocal ocr_done
-                result = ocr_reader(page_index, bbox, hint)
+                nonlocal ocr_done, ocr_disabled
+                if ocr_disabled:
+                    return {"text": "", "confidence": 0, "disagreement": False}
+                try:
+                    result = ocr_reader(page_index, bbox, hint)
+                except Exception as exc:
+                    # Native English extraction must remain usable when a
+                    # portable OCR runtime/model is missing or damaged.
+                    ocr_disabled = True
+                    if diagnostics is not None:
+                        diagnostics["urdu_ocr_warning"] = str(exc)
+                    return {"text": "", "confidence": 0, "disagreement": False}
                 ocr_done += 1
                 if progress_cb:
                     progress_cb(
