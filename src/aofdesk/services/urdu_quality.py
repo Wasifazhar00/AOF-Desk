@@ -144,5 +144,20 @@ def calibrate_confidence(raw_score: float | None, field: str = "default") -> dic
 
 def confidence_threshold(field: str = "default") -> float:
     thresholds = load_urdu_assets()["calibration"].get("field_thresholds", {})
-    key = re.sub(r"[^a-z0-9]+", "_", str(field or "").casefold()).strip("_")
+    raw = re.sub(r"[^a-z0-9]+", "_", str(field or "").casefold()).strip("_")
+    compact = raw.replace("_", "")
+    if "accountnumber" in compact or "accountno" in compact:
+        key = "account_number"
+    elif "iban" in compact:
+        key = "iban"
+    elif "cnic" in compact or "identitynumber" in compact:
+        key = "cnic"
+    elif "date" in compact or compact == "dob":
+        key = "date"
+    elif "amount" in compact or "turnover" in compact:
+        key = "amount"
+    elif "name" in compact:
+        key = "name"
+    else:
+        key = raw
     return float(thresholds.get(key, thresholds.get("default", 0.9)))
