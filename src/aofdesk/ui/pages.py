@@ -351,7 +351,8 @@ class MainWindowPages:
                    ("Append to batch register", self.append_batch_record),
                    ("Export audit CSV", self.export_learning_audit_csv),
                    ("Set field auto-accept threshold", self.set_field_auto_accept_threshold),
-                   ("Apply eligible auto-accept", self.apply_confidence_auto_accept)]
+                   ("Apply eligible auto-accept", self.apply_confidence_auto_accept),
+                   ("Confirm AOF revision", self.approve_current_aof_revision)]
         for label, callback in actions:
             button = QPushButton(label)
             button.clicked.connect(callback)
