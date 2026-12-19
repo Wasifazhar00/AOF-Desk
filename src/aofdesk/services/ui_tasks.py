@@ -22,10 +22,8 @@ def _com_initialize():
 
 
 def _working_directory():
-    import os
-    return Path(os.environ.get(
-        "LOCALAPPDATA", str(Path.home() / "AppData" / "Local")
-    )) / "AOFDesk" / "Working"
+    from .portable_paths import portable_folder
+    return portable_folder("Working")
 
 
 def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_path=None):
@@ -37,12 +35,14 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
         from .backup import backup_file, cleanup_working_copies
         from .workbook import inspect_workbook, prepare_working_copy
         from .template_store import install_template, template_directory
+        from .portable_paths import portable_folder
 
         cancel_token.raise_if_cancelled()
-        progress("Workbook setup", 0, 0, None, "Backing up the source and installing the complete workbook in AOF Desk storage…")
-        managed_folder = (folder.parent / "Template").resolve() if working_dir else template_directory().resolve()\n        already_managed = source_path.parent == managed_folder
+        progress("Workbook setup", 0, 0, None, "Backing up the source and installing the complete workbook in the portable application folder…")
+        managed_folder = template_directory().resolve()
+        already_managed = source_path.parent == managed_folder
         backup = Path(backup_path) if backup_path else (
-            source_path if already_managed else backup_file(source_path)
+            source_path if already_managed else backup_file(source_path, portable_folder("Backups"))
         )
         cancel_token.raise_if_cancelled()
         template_path = install_template(source_path, destination_dir=managed_folder)
