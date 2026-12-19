@@ -203,6 +203,8 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
     _, data, selected_language = attempts[0]
     words, scores = [], []
     lines: dict[tuple, list[str]] = {}
+    positioned_words = []
+    scale = 360 / 72
     for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"], strict=True)):
         word = str(raw_word).strip()
         try:
@@ -215,10 +217,23 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
             key = (data["page_num"][index], data["block_num"][index],
                    data["par_num"][index], data["line_num"][index])
             lines.setdefault(key, []).append(word)
+            left = float(data.get("left", [0] * len(data["text"]))[index])
+            top = float(data.get("top", [0] * len(data["text"]))[index])
+            width = float(data.get("width", [0] * len(data["text"]))[index])
+            height = float(data.get("height", [0] * len(data["text"]))[index])
+            positioned_words.append((
+                round(clip.x0 + left / scale, 2),
+                round(clip.y0 + top / scale, 2),
+                round(clip.x0 + (left + width) / scale, 2),
+                round(clip.y0 + (top + height) / scale, 2),
+                word,
+                round(score, 1),
+            ))
     return {
         "text": "\n".join(" ".join(items) for items in lines.values()),
         "mean_word_confidence": round(sum(scores) / len(scores), 1) if scores else 0.0,
         "word_count": len(words),
+        "word_boxes": positioned_words,
         "engine": f"Tesseract {selected_language} (selected-region OCR)",
         "low_confidence_words": sum(1 for score in scores if score < 55),
         "page_index": page_index,
