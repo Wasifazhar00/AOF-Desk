@@ -1,4 +1,4 @@
-"""Exercise the bundled local AI models on synthetic images only."""
+"""Exercise bundled local AI models on synthetic images only."""
 from __future__ import annotations
 
 import argparse
@@ -30,18 +30,20 @@ def smoke_indra(folder: Path) -> None:
     image = Image.new("RGB", (1200, 360), "white")
     draw = ImageDraw.Draw(image)
     draw.text((40, 50), "ACCOUNT OPENING FORM", fill="black")
-    draw.text((40, 150), "Customer Name: SAMPLE PERSON", fill="black")
-    converter = indra_ocr.load(path=str(folder), variant="tiny", threads=2, mode="ocr", math=False)
+    draw.text((40, 150), "CUSTOMER NAME: SAMPLE PERSON", fill="black")
+    converter = indra_ocr.load(
+        path=str(folder), variant="default", threads=2, mode="ocr", math=False
+    )
     page = converter.ocr(np.ascontiguousarray(np.asarray(image.convert("L"), dtype=np.uint8)))
-    if page is None or not hasattr(page, "lines"):
-        raise RuntimeError("Indra Tiny did not return line/layout output.")
-    print(f"Indra Tiny CPU smoke test passed: {len(page.lines)} lines returned.")
+    if page is None or not hasattr(page, "lines") or not page.lines:
+        raise RuntimeError("Indra multilingual OCR did not return line/layout output.")
+    print(f"Indra multilingual CPU smoke test passed: {len(page.lines)} lines returned.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--lynxtsr", type=Path, required=True)
-    parser.add_argument("--indra", type=Path, required=True)
+    parser.add_argument("--indra-default", type=Path, required=True)
     args = parser.parse_args()
     smoke_lynxtsr(args.lynxtsr)
-    smoke_indra(args.indra)
+    smoke_indra(args.indra_default)
