@@ -50,6 +50,22 @@ def postprocess_urdu_ocr(text: str) -> dict:
     """Normalize OCR and expose dictionary/confusion evidence without auto-correcting."""
     assets = load_urdu_assets()
     normalized = _normalize(text, assets["confusion"].get("normalization", {}))
+    has_urdu = any(
+        0x0600 <= ord(char) <= 0x06FF
+        or 0x0750 <= ord(char) <= 0x077F
+        or 0xFB50 <= ord(char) <= 0xFDFF
+        or 0xFE70 <= ord(char) <= 0xFEFF
+        for char in normalized
+    )
+    if not has_urdu:
+        return {
+            "text": normalized,
+            "raw_text": str(text or ""),
+            "confusion_hits": [],
+            "wordlist_matches": [],
+            "wordlist_suggestions": [],
+            "auto_corrected": False,
+        }
     confusion_rules = assets["confusion"].get("confusions", [])
     alternatives = {
         str(rule.get("expected", "")): set(map(str, rule.get("alternatives", [])))
@@ -66,7 +82,13 @@ def postprocess_urdu_ocr(text: str) -> dict:
     word_tokens = {token for entry in wordlist for token in entry.split()}
     suggestions = []
     for token in tokens:
-        if token in word_tokens or len(token) < 3:
+        if token in word_tokens or len(token) < 3 or not any(
+            0x0600 <= ord(char) <= 0x06FF
+            or 0x0750 <= ord(char) <= 0x077F
+            or 0xFB50 <= ord(char) <= 0xFDFF
+            or 0xFE70 <= ord(char) <= 0xFEFF
+            for char in token
+        ):
             continue
         best = max(word_tokens, key=lambda candidate: SequenceMatcher(None, token, candidate).ratio(),
                    default="")
