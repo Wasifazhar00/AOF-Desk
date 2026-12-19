@@ -60,7 +60,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
                     progress(stage, mapped, 100, None, message)
 
                 working = prepare_working_copy_with_excel(
-                    source_path, working_dir=folder,
+                    template_path, working_dir=folder,
                     progress_callback=report_excel_progress,
                 )
             except Exception as exc:
@@ -84,7 +84,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
         cleanup_working_copies(folder, keep=working)
         progress("Workbook setup", 100, 100, 0, "Protected working copy is ready.")
         return {"mode": "workbook_setup", "source": str(source_path),
-                "working_copy": str(working), "backup": str(backup),
+                "template_path": str(template_path), "working_copy": str(working), "backup": str(backup),
                 "info": info, "native": bool(native)}
 
     return task
