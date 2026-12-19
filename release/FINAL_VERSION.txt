@@ -206,3 +206,7 @@ AOF revision identity hardening — 19 December 2026
 
 Final provenance cleanup — 19 December 2026
 - Clear stale cell provenance comments when an operator clears a Data value, in both openpyxl and native Excel save paths.
+
+
+Fingerprint regression precision — 19 December 2026
+- Isolate the page-count fingerprint assertion from section-heading changes so the regression verifies page count independently.
