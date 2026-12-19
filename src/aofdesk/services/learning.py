@@ -106,6 +106,18 @@ class LabelLearningStore:
         self.audit = self.audit[-500:]
         self.save()
 
+    def _record_audit(self, action: str, rule: dict[str, Any], approved_by: str = "") -> None:
+        self.audit.append({
+            "action": action,
+            "timestamp": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "approved_by": str(approved_by or rule.get("approved_by", "")).strip(),
+            "alias": str(rule.get("alias", "")),
+            "field": str(rule.get("field", "")),
+            "form": str(rule.get("form", "*")),
+            "target_cell": str(rule.get("target_cell", "")),
+        })
+        self.audit = self.audit[-500:]
+
     def resolve(self, label: str, *, form: str = "*",
                 target_sheet: str = "", target_cell: str = "") -> dict[str, Any] | None:
         key = normalize_label(label)
