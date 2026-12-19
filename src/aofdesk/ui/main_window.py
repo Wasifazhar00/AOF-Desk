@@ -587,11 +587,16 @@ class MainWindow(MainWindowPages, QMainWindow):
             if widget is not None:
                 widget.hide()
     def current_form_scope(self):
-
-        """Return the stored matching scope, not its user-facing display label."""
-        value = self.form_scope_combo.currentData()
-        return str(value if value is not None else (self.form_scope_combo.currentText() or "*"))
-
+        """Return the selected profile, scoped to an approved AOF revision when available."""
+        value = str(self.form_scope_combo.currentData()
+                    if self.form_scope_combo.currentData() is not None
+                    else (self.form_scope_combo.currentText() or "*"))
+        structure = getattr(self, "aof_structure", {}) or {}
+        revision = structure.get("revision_match") or {}
+        fingerprint = str(structure.get("form_fingerprint") or "")
+        if fingerprint and revision.get("status") == "approved":
+            return value + "::AOFREV:" + fingerprint[:16]
+        return value
     def _candidate_item_changed(self, item):
         """Keep review edits pending; learning requires a separate approval action."""
         if getattr(self, "_loading_candidates", False) or item is None:
