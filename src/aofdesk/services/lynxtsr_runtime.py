@@ -1,8 +1,8 @@
-"""Optional offline LynxTSR inference bridge.
+"""Offline LynxTSR inference bridge using the bundled CPU model by default.
 
-The model is loaded only when explicitly requested and only from a caller-
-provided local weights directory. No network fallback is permitted here.
-PyMuPDF remains authoritative for text and PDF-point coordinates.
+The model is loaded from the verified local distribution or an explicit local
+override. No network fallback is permitted. PyMuPDF remains authoritative for
+text and PDF-point coordinates.
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def recognize_table_grid(
         from lynxtsr import TableReader
     except ImportError as exc:
         raise LynxTSRUnavailable(
-            "The optional LynxTSR runtime is not installed; install the table-grid extra in the build environment."
+            "The LynxTSR runtime is missing from this installation; reinstall the complete AOF Desk package."
         ) from exc
 
     # Explicit local path plus CPU mode prevents implicit Hugging Face downloads.
