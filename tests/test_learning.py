@@ -121,3 +121,30 @@ def test_rule_override_effectiveness_and_template_fingerprint(tmp_path):
     same = store.page_template_fingerprint([595, 842], " AOF   Account Name ")
     changed = store.page_template_fingerprint([600, 842], "AOF Account Name")
     assert first == same and first != changed
+
+ 
+
+def test_conflict_winner_disables_competing_mapping(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Phone", "Primary phone", form="NBP", target_sheet="Data", target_cell="E20")
+    store.teach("Phone", "Emergency phone", form="NBP", target_sheet="Data", target_cell="E21")
+    assert store.choose_conflict_winner(0) == 1
+    assert store.rules[0]["enabled"] is True
+    assert store.rules[1]["enabled"] is False
+    assert store.resolve("Phone", form="NBP", target_sheet="Data")["field"] == "Primary phone"
+
+
+def test_form_bundle_import_rejects_tampered_hash(tmp_path):
+    import json
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Name", "Customer Name", form="NBP")
+    bundle = store.export_form_bundle(tmp_path / "bundle.json", "NBP")
+    payload = json.loads(bundle.read_text(encoding="utf-8"))
+    payload["rules"][0]["field"] = "Changed field"
+    bundle.write_text(json.dumps(payload), encoding="utf-8")
+    try:
+        store.preview_import(bundle)
+    except ValueError as exc:
+        assert "integrity" in str(exc).casefold()
+    else:
+        raise AssertionError("Tampered form bundle was accepted")
