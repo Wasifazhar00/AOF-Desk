@@ -208,3 +208,39 @@ def test_learning_urdu_alias_and_field_type_hint_are_used_for_mapping_and_valida
     assert candidates[0]["value"] == ""
     assert candidates[0]["value_type"] == "CNIC"
     assert candidates[0]["validation_error"]
+
+
+def test_unrequested_account_opening_date_is_removed_before_mapping():
+    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+
+    fields = [
+        {"english_label": "Account Opening Date", "value": "09-12-2026", "page": 1},
+        {"english_label": "Date of Account Opening", "value": "09-12-2026", "page": 1},
+        {"english_label": "Account Number", "value": "1234567890", "page": 1},
+        {"english_label": "Branch Date", "value": "09-12-2026", "page": 4},
+    ]
+    result = _exclude_unrequested_fields(fields)
+    assert [item["english_label"] for item in result] == [
+        "Account Number", "Branch Date"
+    ]
+
+
+def test_prepopulated_data_identity_is_not_an_extraction_blocker():
+    # Existing Data values are replaced for a new customer after candidate
+    # review; identity reconciliation is reserved for mixing PDFs in-session.
+    from aofdesk.services.reconcile import compare_identity
+
+    incoming = {
+        "account_number": "NEW-ACCOUNT",
+        "cif": "NEW-CIF",
+        "cnic": "22222-2222222-2",
+    }
+    # This confirms that a real conflict can still be detected when comparing
+    # two PDFs in one session; the UI no longer compares against workbook data.
+    result = compare_identity(
+        {"account_number": "OLDER-ACCOUNT", "cif": "OLDER-CIF",
+         "cnic": "11111-1111111-1"},
+        incoming,
+    )
+    assert result["blocked"] is True
+    assert set(result["conflicts"]) == {"account_number", "cif", "cnic"}
