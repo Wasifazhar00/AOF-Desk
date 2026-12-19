@@ -300,7 +300,24 @@ class LabelLearningStore:
             incoming_rule = {"alias": alias, "field": field, "form": form,
                              "target_sheet": target_sheet, "target_cell": target_cell,
                              "urdu_alias": str(item.get("urdu_alias") or "").strip(),
+                             "field_type": str(item.get("field_type") or "").strip(),
                              "enabled": bool(item.get("enabled", True))}
+            anchor = item.get("region_anchor")
+            if isinstance(anchor, dict):
+                try:
+                    page_index = int(anchor.get("page_index", -1))
+                    rect = [float(value) for value in anchor.get("rect", [])]
+                    page_size = [float(value) for value in anchor.get("page_size", [])]
+                    if (page_index >= 0 and len(rect) == 4 and len(page_size) == 2
+                            and all(0 <= value <= 1 for value in rect)
+                            and rect[2] > rect[0] and rect[3] > rect[1]
+                            and all(value > 0 for value in page_size)):
+                        incoming_rule["region_anchor"] = {
+                            "page_index": page_index, "rect": rect, "page_size": page_size,
+                            "template_fingerprint": str(anchor.get("template_fingerprint") or ""),
+                        }
+                except (TypeError, ValueError):
+                    pass
             if existing is None:
                 competing = next((rule for rule in self.rules if
                     rule.get("enabled", True)
@@ -360,12 +377,15 @@ class LabelLearningStore:
                 "last_used_at": previous.get("last_used_at"),
                 "hit_count": int(previous.get("hit_count", 0)),
                 "override_count": int(previous.get("override_count", 0)),
+                "field_type": str(item.get("field_type") or ""),
                 "note": "Imported operator-approved mapping",
+                **({"region_anchor": item["region_anchor"]} if item.get("region_anchor") else {}),
             }
             self.rules = [rule for rule in self.rules if not (
                 rule.get("normalized_alias") == key and rule.get("form", "*") == form
                 and rule.get("target_sheet", "") == sheet and rule.get("target_cell", "") == cell)]
             self.rules.append(clean)
+            self._record_audit("import", clean)
         self.save()
         return len(accepted)
 
