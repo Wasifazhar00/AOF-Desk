@@ -45,6 +45,25 @@ def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
     ]
 
 
+def _split_address_line_candidates(candidates: list[dict]) -> None:
+    """Remove a separately mapped City/Tehsil suffix from Address Line 1."""
+    from aofdesk.services.learning import normalize_label
+
+    address1 = next((item for item in candidates
+                     if normalize_label(item.get("field", "")).startswith("address line 1")), None)
+    address2 = next((item for item in candidates
+                     if normalize_label(item.get("field", "")).startswith("address line 2")), None)
+    if not (address1 and address2 and address1.get("value") and address2.get("value")):
+        return
+    line1 = str(address1["value"]).rstrip()
+    city = str(address2["value"]).strip()
+    if city and line1.casefold().endswith(city.casefold()):
+        address1["value"] = line1[: -len(city)].rstrip(" ,-/")
+        address1["source_line"] = (
+            f"{address1.get('source_label', '')}: {address1['value']}"
+        )
+
+
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
     """Split the printed Branch: code/name header into its two Data destinations."""
     match = re.search(
@@ -306,21 +325,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
-    # Split a trailing city out of Address Line 1 only when the workbook's
-    # Address Line 2 was independently populated from the PDF's City label.
-    from aofdesk.services.learning import normalize_label
-    address1 = next((item for item in candidates
-                     if normalize_label(item.get("field", "")).startswith("address line 1")), None)
-    address2 = next((item for item in candidates
-                     if normalize_label(item.get("field", "")).startswith("address line 2")), None)
-    if address1 and address2 and address1.get("value") and address2.get("value"):
-        line1 = str(address1["value"]).rstrip()
-        city = str(address2["value"]).strip()
-        if city and line1.casefold().endswith(city.casefold()):
-            address1["value"] = line1[: -len(city)].rstrip(" ,-/")
-            address1["source_line"] = (
-                f"{address1.get('source_label', '')}: {address1['value']}"
-            )
+    _split_address_line_candidates(candidates)
     review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
     structure = analyze_aof_structure(
