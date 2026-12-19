@@ -38,10 +38,11 @@ Each row must be manually verified against the original form. Run:
 python scripts/calibrate.py "C:\private\urdu-ocr-labels.json" --output "AOF-Desk-Data\Learning\ocr_calibration.json"
 ```
 
-After reviewing the generated calibration file, copy it to the app's local
-`assets/ocr_calibration.json` location for the next packaged build. Until genuine
-labels are supplied and the calibrated file is installed, the application correctly
-reports confidence as uncalibrated.
+The app automatically reads this file from `AOF-Desk-Data/Learning/ocr_calibration.json`
+at startup, overriding the bundled uncalibrated default. No rebuild or copy into the
+program folder is required. Restart AOF Desk after replacing the file. Until genuine
+labels are supplied and this local file exists, the application correctly reports
+confidence as uncalibrated.
 
 ## Privacy
 
