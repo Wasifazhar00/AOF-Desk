@@ -2245,7 +2245,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             structure["revision_learning_required"] = False
             structure["revision_match"] = {**revision, "status": "approved", "known": True}
             self.aof_structure = structure
-            self.pdf_summary.setText(self.pdf_summary.text() + "\n\nAOF revision confirmed. Revision-specific learning rules may now be used.")
+            self.pdf_summary.setText(self.pdf_summary.text() + "\n\nAOF revision confirmed. Rerun extraction to use revision-scoped learning rules.")
             QMessageBox.information(self, "Revision confirmed", "This AOF fingerprint is now approved in the portable local learning store.")
         else:
             QMessageBox.warning(self, "Revision not saved", "The local revision record could not be updated.")
