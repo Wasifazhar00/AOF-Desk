@@ -169,10 +169,10 @@ def write_reconciliation_report(path: str | Path, analysis: dict,
     story.extend([table, Spacer(1, 12), Paragraph("Items requiring attention", styles["Heading2"])])
     rows = [["Field", "Page", "Issue"]]
     rows.extend([[str(x.get("field", "")), str(x.get("page", "")),
-                  str(x.get("issues", ""))] for x in analysis.get("flagged", [])])
+                  str(x.get("issues", ""))] for x in analysis.get("flagged", [])[:10]])
     rows.extend([[x, "—", "Required field missing"] for x in analysis.get("missing_required", [])])
     rows.extend([[x.get("field", ""), ", ".join(x.get("pages", [])), x.get("type", "Duplicate")]
-                 for x in analysis.get("duplicate_fields", [])])
+                 for x in analysis.get("duplicate_fields", [])[:6]])
     if len(rows) == 1:
         rows.append(["None", "—", "No flagged items"])
     detail = Table(rows, colWidths=[150, 60, 240], repeatRows=1)
@@ -236,7 +236,9 @@ def export_learning_audit(path: str | Path, audit: list[dict],
         writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()
         for event in audit:
-            writer.writerow({"record_type": "learning_audit", **event})
+            row = {key: event.get(key, "") for key in columns}
+            row["record_type"] = "learning_audit"
+            writer.writerow(row)
         for item in candidates or []:
             writer.writerow({"record_type": "extraction_provenance",
                              "field": item.get("field", ""),

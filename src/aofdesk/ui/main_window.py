@@ -1173,6 +1173,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not preserve_batch:
             self.batch_pdf_paths = []
             self.batch_pdf_index = -1
+            self.batch_consolidated_path = None
             self.batch_status.setText("Batch mode: no PDFs queued.")
             self.batch_continue_button.setEnabled(False)
         self.form_discovery_table.setRowCount(0)
@@ -1281,9 +1282,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "Choose Yes for ONE consolidated workbook register, or No for separate customer workbooks.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
             if answer == QMessageBox.StandardButton.Yes:
-                default = str(Path(self.workbook_path).with_name("AOF-Batch-Register" + Path(self.workbook_path).suffix))
+                default = str(Path(self.workbook_path).with_name("AOF-Batch-Register.xlsx"))
                 destination, _ = QFileDialog.getSaveFileName(self, "Save consolidated batch workbook",
-                    default, "Excel workbooks (*.xlsx *.xlsm)")
+                    default, "Excel workbooks (*.xlsx)")
                 if not destination:
                     self.batch_pdf_paths = []
                     return
@@ -1329,6 +1330,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             completed = len(self.batch_pdf_paths)
             self.batch_pdf_paths = []
             self.batch_pdf_index = -1
+            self.batch_consolidated_path = None
             self.batch_status.setText(f"Batch complete: {completed} customer PDF(s) processed.")
             self.batch_continue_button.setEnabled(False)
             QMessageBox.information(
