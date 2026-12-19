@@ -376,9 +376,11 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     hashes = {}
     duplicate_pages = []
     previous_roles = []
+    page_layouts = {}
     with fitz.open(pdf_path) as document:
         for index, page in enumerate(document):
             number = index + 1
+            page_layouts[number] = page.get_text("dict", sort=True)
             text = page_texts[index] if index < len(page_texts) else ""
             normalized = normalize_text(text)
             digest = sha256(normalized.encode("utf-8")).hexdigest()
@@ -407,7 +409,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                 "word_count": len((text or "").split()),
                 "field_count": len(page_fields),
                 "signature": signatures, "photo": photo,
-                "declaration_acknowledged": None,
+                "declaration_acknowledged": _declaration_acknowledged(text, page),
+                "signature_box_count": _signature_box_count(text),
             })
             previous_roles.append(role)
     # Declaration pages should not precede the first substantive data page.
@@ -436,7 +439,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         if 1 <= number <= len(pages):
             page = pages[number - 1]
             field["page_role"] = page["role"]
-            field["holder_index"] = page["holder_index"]
+            field["holder_index"] = _holder_index_for_field(field, section_page_map[number], page["holder_index"])
             field["section"] = _section_for_field(field, section_page_map[number])
     # Establish primary/echo relationships for repeated logical labels.
     by_label = defaultdict(list)
@@ -491,15 +494,14 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                 missing_echoes.append({"field": key, "data_page": data_value.get("page"),
                                         "specimen_pages": sorted(specimen_pages)})
     # Holder signature completeness is only a heuristic when the document declares holder count.
-    declared_holders = max([1, *holder_pages.values()])
-    signature_labels = sum(
-        1 for page in pages if page["signature"]["detected"]
-    )
+    declared_holders = max(max([1, *holder_pages.values()]), _holder_count(page_texts))
+    signature_boxes = sum(int(page.get("signature_box_count", 0)) for page in pages)
+    signature_present_count = sum(1 for page in pages if page["signature"].get("present") is True)
     signature_count_warning = None
-    if declared_holders > 1 and signature_labels < declared_holders:
+    if declared_holders > 1 and signature_boxes < declared_holders:
         signature_count_warning = (
-            f"{declared_holders} holder block(s) detected but only {signature_labels} page(s) "
-            "with labelled signature regions were found."
+            f"{declared_holders} holder block(s) detected but only {signature_boxes} "
+            "labelled signature box(es) were found."
         )
 
     # Stitching is opt-in and only joins explicit configured continuations.
@@ -534,6 +536,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             candidate["primary_page"] = primary.get("page")
             candidate["holder_index"] = primary.get("holder_index", 1)
             candidate["section"] = primary.get("section", "Unassigned")
+            candidate["page_role"] = primary.get("page_role", "unknown")
             conflict = next((item for item in consistency
                              if item["field"] == key and item["status"] == "conflict"), None)
             if conflict:
@@ -564,6 +567,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         "pages": pages, "duplicate_pages": duplicate_pages,
         "order_warnings": order_warnings, "consistency": consistency,
         "missing_echoes": missing_echoes, "holder_count": declared_holders,
+        "signature_box_count": signature_boxes,
+        "signature_present_count": signature_present_count,
         "signature_count_warning": signature_count_warning,
         "form_fingerprint": fingerprint, "stitched_suggestions": stitched,
         "new_revision_candidate": True,
