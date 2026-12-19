@@ -382,8 +382,10 @@ class MainWindowPages:
         self.sheet_input.setReadOnly(True)
         self.cell_input = QLineEdit()
         self.cell_input.setPlaceholderText("Target cell (optional)")
+        self.operator_input = QLineEdit()
+        self.operator_input.setPlaceholderText("Operator name (optional, local audit only)")
         for widget in (self.alias_input, self.urdu_alias_input, self.field_input,
-                       self.form_input, self.sheet_input, self.cell_input):
+                       self.form_input, self.sheet_input, self.cell_input, self.operator_input):
             editor.addWidget(widget)
         box.addLayout(editor)
 
