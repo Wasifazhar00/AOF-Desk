@@ -419,6 +419,6 @@ def test_learning_workspace_has_visible_subtabs_and_editable_rule_table(qapp):
     assert [window.learning_tabs.tabText(i) for i in range(window.learning_tabs.count())] == [
         "Rules", "Suggestions", "Conflicts", "Region anchors", "Import / Export", "History / Backups"
     ]
-    assert window.rules_table.columnCount() == 10
+    assert window.rules_table.columnCount() == 11
     assert window.rules_table.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
     window.close()
