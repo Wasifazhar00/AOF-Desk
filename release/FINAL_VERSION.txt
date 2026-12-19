@@ -115,3 +115,7 @@ Learning completion follow-up — 19 December 2026
 - Run full tests, Ruff, offline OCR smoke test, installer and portable package against this exact main-branch head.
 
 Alias-merge follow-up: preserve and resolve all merged English/Urdu aliases; include merged aliases in conflict detection. Final validation must target this latest commit.
+
+
+- Complete saved-region workflow: scan exact page fingerprint matches, select a saved region, select its matching canonical review field, explicitly confirm, run offline English/Urdu OCR in the background, and return the result to the review queue only. Data is never written automatically.
+- Guardrails: verify exact page fingerprint, form profile, field identity, and target sheet/cell before OCR; reject mismatched selections. The original PDF remains untouched.
