@@ -534,3 +534,22 @@ def test_pairing_confidence_penalizes_intervening_text_blocks():
         label, value, row, intervening_bboxes=[(75, 10, 95, 20)]
     )
     assert blocked < clear
+
+
+def test_extract_nbp_fields_uses_geometry_when_pdf_has_no_detectable_tables(tmp_path):
+    from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
+
+    path = tmp_path / "borderless.pdf"
+    document = fitz.open()
+    page = document.new_page(width=420, height=220)
+    page.insert_text((20, 60), "Account Number", fontsize=11)
+    page.insert_text((190, 60), "1234567890", fontsize=11)
+    document.save(path)
+    document.close()
+
+    fields = extract_nbp_table_fields(str(path))
+    account = next(item for item in fields if item["english_label"] == "Account Number")
+    assert account["value"] == "1234567890"
+    assert account["source_label_bbox"] is not None
+    assert account["source_value_bbox"] is not None
+    assert 0.0 < account["pairing_confidence"] <= 1.0
