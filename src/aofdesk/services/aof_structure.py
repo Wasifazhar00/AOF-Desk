@@ -67,9 +67,23 @@ def _page_role(text: str) -> tuple[str, list[str], float]:
             found.append(role)
     if not found:
         return "data" if len((text or "").split()) > 12 else "unknown", [], 0.25
-    # A page can legitimately contain a declaration plus specimen card or KYC.
-    priority = ("specimen", "annexure_kyc", "branch_verification", "data", "declaration")
-    primary = next(role for role in priority if role in found)
+    # Prefer explicit page headings over incidental mentions in legal prose.
+    has_data_heading = bool(re.search(
+        r"(?im)^\\s*(?:customer|account)\\s+information\\b|^\\s*next\\s+of\\s+kin\\b",
+        lower,
+    ))
+    if "specimen" in found:
+        primary = "specimen"
+    elif "annexure_kyc" in found:
+        primary = "annexure_kyc"
+    elif "branch_verification" in found:
+        primary = "branch_verification"
+    elif "declaration" in found and not has_data_heading:
+        primary = "declaration"
+    elif "data" in found:
+        primary = "data"
+    else:
+        primary = found[0]
     return primary, found, min(0.99, 0.65 + 0.12 * len(found))
 
 
