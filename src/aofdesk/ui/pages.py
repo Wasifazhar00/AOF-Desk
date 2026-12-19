@@ -383,6 +383,9 @@ class MainWindowPages:
         self.field_input.setPlaceholderText("Exact field label from Data")
         self.form_input = QLineEdit()
         self.form_input.setPlaceholderText("Form profile (auto-filled; * = global)")
+        self.allow_global_rule = QCheckBox("Allow a global mapping (applies across form profiles)")
+        self.allow_global_rule.setToolTip("Only enable this if the printed label has the same meaning and destination on every supported form.")
+
         self.form_scope_combo.currentIndexChanged.connect(
             lambda _index: self.form_input.setText(
                 self.current_form_scope() if self.current_form_scope() != "*" else ""
@@ -401,6 +404,7 @@ class MainWindowPages:
                        self.field_type_input, self.operator_input):
             editor.addWidget(widget)
         rules_box.addLayout(editor)
+        rules_box.addWidget(self.allow_global_rule)
 
         actions = QHBoxLayout()
         for label, callback in (
