@@ -276,3 +276,14 @@ Regression correction: Address Line 2 semantic guard now recognises qualified wo
 
 
 Additional schema-specific mapping correction (2026-12-19): the PDF's explicit City value is allowed to populate both the Data sheet's Address Line 2 (City / Tehsil) and City / State destinations. The full Present/Permanent Address remains blocked from Address Line 2. This requires full regression validation; it is not a release approval by itself.
+
+Extraction corrections validated in CI (2026-12-19):
+- Account Opening Date and its label aliases are excluded before mapping and review.
+- Review-only rows are limited to fields explicitly configured in the workbook; no hard-coded unrelated PDF fields are surfaced.
+- Branch header is split into Branch Code and Branch Name; Branch Name is normalized to the operator-confirmed locality (e.g. CHOWK AZAM).
+- Address Line 2 prefers a separately labelled City/Tehsil value over a full Present/Permanent Address; full addresses alone are rejected for Line 2.
+- When City/Tehsil is independently mapped to Line 2, the same trailing city is removed from Line 1 to produce two readable lines.
+- Expected Monthly Debit Amount is retained as the workbook's practical Expected Monthly Turnover mapping per operator confirmation.
+- Existing Data-sheet customer values do not block a new extraction; active-session identity checks remain in place.
+- CI validation: focused NBP tests 102 passed; full regression suite 322 passed; Ruff checks passed.
+- Actual customer PDF and workbook remain local and are not committed or uploaded to the repository.
