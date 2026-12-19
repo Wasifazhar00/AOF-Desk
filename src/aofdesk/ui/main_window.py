@@ -2590,7 +2590,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "holder_index": candidate.get("holder_index", 1),
                     "occurrence_role": candidate.get("occurrence_role", "primary"),
                 },
-            })        related_issues = validate_related_values(approved_values)
+            })
+        related_issues = validate_related_values(approved_values)
         if related_issues:
             QMessageBox.warning(
                 self, "Related field validation failed",
