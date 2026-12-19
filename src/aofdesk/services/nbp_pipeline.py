@@ -18,12 +18,14 @@ from aofdesk.services.workbook_data import (
 
 
 def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
-    """Identify the known four-page digitally generated NBP AOF profile."""
+    """Identify supported three-to-five-page NBP AOFs, not unrelated PDFs."""
     with fitz.open(pdf_path) as document:
-        if len(document) != 4:
+        if len(document) not in (3, 4, 5):
             return False
-        first_page = document[0].get_text("text", sort=True)
-        return bool(re.search(r"\bNBP\b|National Bank of Pakistan", first_page, re.I))
+        text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
+        has_bank = bool(re.search(r"\bNBP\b|National Bank of Pakistan", text, re.I))
+        has_aof = bool(re.search(r"account\s+opening\s+form|account\s+opening", text, re.I))
+        return has_bank and has_aof
 
 
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
@@ -220,7 +222,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                             f"Text layer: page {index + 1} of {total_pages}")
 
     stage_timings["native_text_seconds"] = round(time.perf_counter() - stage_started, 4)
-    diagnostics = {"stage_timings": stage_timings}
+    from aofdesk.services.aof_workflow import classify_aof_document
+    document_profile = classify_aof_document([page.text for page in pages])
+    diagnostics = {"stage_timings": stage_timings, "document_profile": document_profile}
     stage_started = time.perf_counter()
     fields = extract_nbp_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,

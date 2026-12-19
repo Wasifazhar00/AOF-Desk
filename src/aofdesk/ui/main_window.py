@@ -29,6 +29,10 @@ from aofdesk.services.ui_tasks import (
     make_print_render_task, make_startup_asset_check_task,
 )
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
+from aofdesk.services.aof_workflow import (
+    analyze_aof_candidates, auto_accept_eligible, export_candidates,
+    write_reconciliation_report, append_batch_register, export_learning_audit,
+)
 from aofdesk.services.diagnostics import write_redacted_diagnostics
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
@@ -208,6 +212,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.applicant_review = {}
         self.batch_pdf_paths = []
         self.batch_pdf_index = -1
+        self.batch_consolidated_path = None
         self.learning = LabelLearningStore()
         from aofdesk.services.portable_paths import portable_root
         settings_root = portable_root()
@@ -1253,14 +1258,50 @@ class MainWindow(MainWindowPages, QMainWindow):
         paths, _ = QFileDialog.getOpenFileNames(
             self, "Select customer PDFs for sequential review", "", "PDF files (*.pdf)"
         )
-        if not paths:
+        if paths:
+            self._start_batch_queue([Path(path) for path in paths])
+
+    def choose_batch_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Choose folder containing AOF PDFs")
+        if not folder:
             return
-        self.batch_pdf_paths = [Path(path) for path in paths]
+        paths = sorted(set(Path(folder).rglob("*.pdf")) | set(Path(folder).rglob("*.PDF")))
+        if not paths:
+            QMessageBox.information(self, "No PDFs found", "No PDFs found in this folder or its subfolders")
+            return
+        self._start_batch_queue(paths)
+
+    def _start_batch_queue(self, paths):
+        self.batch_pdf_paths = [Path(path) for path in paths if Path(path).is_file()]
+        if not self.batch_pdf_paths:
+            return
+        self.batch_consolidated_path = None
+        if self.workbook_path:
+            answer = QMessageBox.question(self, "Batch output format",
+                "Choose Yes for ONE consolidated workbook register, or No for separate customer workbooks.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer == QMessageBox.StandardButton.Yes:
+                default = str(Path(self.workbook_path).with_name("AOF-Batch-Register" + Path(self.workbook_path).suffix))
+                destination, _ = QFileDialog.getSaveFileName(self, "Save consolidated batch workbook",
+                    default, "Excel workbooks (*.xlsx *.xlsm)")
+                if not destination:
+                    self.batch_pdf_paths = []
+                    return
+                target = Path(destination)
+                if target.resolve() == Path(self.workbook_path).resolve():
+                    QMessageBox.warning(self, "Choose another file", "Consolidated workbook must be separate from the source template")
+                    self.batch_pdf_paths = []
+                    return
+                from openpyxl import Workbook
+                Workbook().save(target)
+                self.batch_consolidated_path = target
         self.batch_pdf_index = 0
         self.pdf_path = self.batch_pdf_paths[0]
         self.pdf_label.setText(f"{self.pdf_path.name} · batch 1 of {len(self.batch_pdf_paths)}")
         self.batch_status.setText(
-            f"Batch queued: {len(self.batch_pdf_paths)} PDF(s). Each customer is reviewed and saved separately."
+            f"Batch queued: {len(self.batch_pdf_paths)} AOF PDF(s). " +
+            ("A consolidated register will be appended after each save." if self.batch_consolidated_path else
+             "Each customer is saved separately.")
         )
         self.batch_continue_button.setEnabled(False)
         if self.workbook_path:
@@ -1579,8 +1620,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             schema = result["schema"]
             found = sum(1 for item in candidates if not item.get("not_found"))
             missing = [item.get("field", "") for item in candidates if item.get("not_found")]
+            profile = (result.get("diagnostics") or {}).get("document_profile") or {}
+            section_summary = "; ".join(
+                f"p{item['page']}: {', '.join(item['sections'])}"
+                for item in profile.get("sections", []) if item.get("sections")
+            )
             summary = (
-                f"{len(pages)} pages · {sum(page.word_count for page in pages)} extracted words · "
+                (f"AOF profile · {profile.get('page_count', len(pages))} pages. " +
+                 (section_summary + "\\n" if section_summary else ""))
+                + f"{len(pages)} pages · {sum(page.word_count for page in pages)} extracted words · "
                 f"{result.get('ocr_pages', 0)} pages OCR processed · {found} matched / "
                 f"{len(schema)} Data fields searched. Review every value before approval."
             )
@@ -1997,6 +2045,111 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
 
 
+    def export_candidate_data(self, format_name):
+        if not self.candidates:
+            QMessageBox.information(self, "No extraction", "Run AOF extraction before exporting.")
+            return
+        extension = "CSV (*.csv)" if format_name == "csv" else "JSON (*.json)"
+        path, _ = QFileDialog.getSaveFileName(self, f"Export extracted fields as {format_name.upper()}",
+                                              f"AOF-extraction.{format_name}", extension)
+        if not path:
+            return
+        try:
+            export_candidates(path, self.candidates, format_name=format_name)
+            QMessageBox.information(self, "Export complete", f"Saved {len(self.candidates)} review rows to:\\n{path}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Export failed", explain_error(exc, "exporting extracted fields"))
+
+    def export_reconciliation(self):
+        if not self.candidates:
+            QMessageBox.information(self, "No extraction", "Run AOF extraction first")
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save reconciliation report",
+                                              "AOF-reconciliation.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        try:
+            analysis = analyze_aof_candidates(self.candidates, self.schema)
+            write_reconciliation_report(path, analysis, self.pdf_path.name if self.pdf_path else "AOF PDF")
+            QMessageBox.information(self, "Report created",
+                f"Flagged: {analysis['flagged_count']} · Missing required: {len(analysis['missing_required'])} · Duplicates: {len(analysis['duplicate_fields'])}\\n{path}")
+        except Exception as exc:
+            QMessageBox.critical(self, "Report failed", explain_error(exc, "creating reconciliation report"))
+
+    def _approved_batch_candidates(self):
+        approved = []
+        for row, candidate in enumerate(self.candidates):
+            if row >= self.candidate_table.rowCount():
+                continue
+            if (self._row_decision(row).casefold() == "update"
+                    and not candidate.get("review_only")
+                    and not candidate.get("validation_error") and not candidate.get("ambiguous")
+                    and not candidate.get("not_found") and not candidate.get("suspicious_value")):
+                approved.append(candidate)
+        return approved
+
+    def append_batch_record(self):
+        if not self.candidates or not self.pdf_path:
+            QMessageBox.information(self, "No extraction", "Run extraction before appending")
+            return
+        target = self.output_workbook_path or self.active_workbook_path()
+        if not target or not Path(target).is_file():
+            QMessageBox.information(self, "Workbook unavailable", "Open a working workbook first")
+            return
+        answer = QMessageBox.question(self, "Append to batch register",
+            "Append this extraction as a NEW row in AOF_Batch_Register? Existing rows and Data sheet are not overwritten.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            approved = self._approved_batch_candidates()
+            if not approved:
+                QMessageBox.information(self, "Nothing approved", "Set verified field rows to Update before appending.")
+                return
+            append_batch_register(target, approved, self.pdf_path)
+            QMessageBox.information(self, "Record appended", f"Appended {len(approved)} approved field(s) to AOF_Batch_Register.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Append failed", explain_error(exc, "appending batch register"))
+
+    def export_learning_audit_csv(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export learning audit and provenance",
+                                              "AOF-learning-audit.csv", "CSV (*.csv)")
+        if not path:
+            return
+        try:
+            export_learning_audit(path, self.learning.audit, self.candidates)
+            QMessageBox.information(self, "Audit exported",
+                "Learning audit and field provenance exported without PDF contents or extracted customer values.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Audit export failed", explain_error(exc, "exporting audit"))
+
+    def set_field_auto_accept_threshold(self):
+        from PySide6.QtWidgets import QInputDialog
+        row = self.candidate_table.currentRow()
+        if row < 0 or row >= len(self.candidates):
+            QMessageBox.information(self, "Select a field", "Select one review row first")
+            return
+        field = str(self.candidates[row].get("field") or "").strip()
+        key = "auto_accept/" + field.casefold()
+        current = float(self.settings.value(key, 100.0))
+        value, accepted = QInputDialog.getDouble(self, "Native-text confidence threshold",
+            f"Minimum confidence for {field} (100 disables):", current, 0, 100, 1)
+        if accepted:
+            self.settings.setValue(key, value)
+            QMessageBox.information(self, "Threshold saved",
+                f"{field}: {value:.0f}%. OCR values remain review-only and saving is always separate.")
+
+    def apply_confidence_auto_accept(self):
+        applied = 0
+        for row, candidate in enumerate(self.candidates):
+            field = str(candidate.get("field") or "").strip()
+            threshold = float(self.settings.value("auto_accept/" + field.casefold(), 100.0))
+            if threshold < 100 and auto_accept_eligible(candidate, threshold):
+                self._set_row_decision(row, "Update")
+                applied += 1
+        QMessageBox.information(self, "Confidence review",
+            f"Marked {applied} eligible native-text values as Update. Nothing was written; review and save separately.")
+
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]
@@ -2372,6 +2525,15 @@ class MainWindow(MainWindowPages, QMainWindow):
         output = Path(pending["output"])
         backup = payload["backup"]
         self.output_workbook_path = output
+        if self.batch_consolidated_path and self.pdf_path and self.candidates:
+            try:
+                approved = self._approved_batch_candidates()
+                if approved:
+                    append_batch_register(self.batch_consolidated_path, approved, self.pdf_path)
+            except Exception as exc:
+                QMessageBox.warning(self, "Consolidated register append failed",
+                    explain_error(exc, "appending consolidated batch register") +
+                    "\\nThe individual customer workbook was saved successfully.")
         from aofdesk.services.portable_paths import portable_folder
         working_dir = portable_folder("Working")
         delete_working_copy(Path(pending["working_copy"]), working_dir)
@@ -2453,6 +2615,14 @@ class MainWindow(MainWindowPages, QMainWindow):
             f"{len(self.learning.rules)} saved local rules · {self.rules_table.rowCount()} shown · "
             f"storage: {self.learning.path}"
         )
+        effectiveness = self.learning.effectiveness_warnings()
+        if effectiveness:
+            details = "; ".join(
+                f"{item['rule'].get('alias', '?')} → {item['rule'].get('field', '?')} ({item['override_rate']:.0%})"
+                for item in effectiveness[:6]
+            )
+            self.rules_summary.setText(self.rules_summary.text() +
+                f"\\nEffectiveness warning: {len(effectiveness)} rule(s) need re-teaching or disabling. " + details)
         conflicts = self.learning.conflicts()
         if hasattr(self, "learning_conflicts"):
             if conflicts:

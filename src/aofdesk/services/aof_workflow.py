@@ -1,0 +1,247 @@
+"""AOF-only quality checks, operator exports and append-only batch register helpers."""
+from __future__ import annotations
+
+import csv
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from openpyxl import load_workbook
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+
+AOF_PAGE_COUNTS = {3, 4, 5}
+DEFAULT_REQUIRED_FIELDS = (
+    "title of account", "account number", "cnic", "customer name",
+)
+
+
+def _key(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+
+
+def classify_aof_document(page_texts: list[str]) -> dict:
+    """Classify supported AOF PDFs and describe their likely content sections."""
+    count = len(page_texts)
+    joined = "\n".join(page_texts).casefold()
+    markers = ("account opening form", "account opening", "national bank of pakistan", "nbp")
+    matched = [marker for marker in markers if marker in joined]
+    if count not in AOF_PAGE_COUNTS or not matched:
+        return {"document_type": "unsupported", "page_count": count,
+                "confidence": 0.0, "matched_markers": matched, "sections": []}
+    sections = []
+    for index, text in enumerate(page_texts, start=1):
+        lower = text.casefold()
+        tags = []
+        if any(term in lower for term in ("customer information", "account information",
+                                           "next of kin", "nok", "cnic", "date of birth")):
+            tags.append("customer/account information")
+        if any(term in lower for term in ("terms and conditions", "terms & conditions",
+                                           "declaration", "undertaking")):
+            tags.append("terms and declarations")
+        if any(term in lower for term in ("specimen signature", "signature card",
+                                           "specimen sign")):
+            tags.append("specimen/signature")
+        sections.append({"page": index, "sections": tags or ["other AOF content"]})
+    return {"document_type": "AOF", "page_count": count,
+            "confidence": min(1.0, 0.75 + 0.05 * len(matched)),
+            "matched_markers": matched, "sections": sections}
+
+
+def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = None,
+                           required_fields: list[str] | None = None) -> dict:
+    """Find cross-page duplicate destinations and required-field omissions."""
+    required = {_key(x) for x in (required_fields or DEFAULT_REQUIRED_FIELDS)}
+    by_field: dict[str, list[dict]] = {}
+    for item in candidates:
+        if item.get("review_only"):
+            continue
+        key = _key(item.get("field"))
+        if key:
+            by_field.setdefault(key, []).append(item)
+    duplicates = []
+    for field, rows in by_field.items():
+        occurrences = []
+        for row in rows:
+            if str(row.get("value") or "").strip():
+                occurrences.append({"page": row.get("page", "?"), "value": row.get("value")})
+            for source in row.get("source_occurrences") or []:
+                if str(source.get("value") or "").strip():
+                    occurrences.append({"page": source.get("page", "?"), "value": source.get("value")})
+        unique = {(str(item["page"]), _key(item["value"])): item for item in occurrences}
+        populated = list(unique.values())
+        distinct_pages = {str(item["page"]) for item in populated}
+        if len(populated) > 1 and len(distinct_pages) > 1:
+            values = {_key(item["value"]) for item in populated}
+            pages = sorted(distinct_pages)
+            if len(values) > 1:
+                duplicates.append({"field": field, "pages": pages,
+                                   "values": [str(item["value"]) for item in populated],
+                                   "type": "conflicting duplicate"})
+            else:
+                duplicates.append({"field": field, "pages": pages,
+                                   "values": [str(populated[0]["value"])],
+                                   "type": "repeated value"})
+    completeness = []
+    schema = schema or []
+    for item in schema:
+        name = str(item.get("field") or "").strip()
+        if not name or _key(name) not in required:
+            continue
+        rows = by_field.get(_key(name), [])
+        if not rows or not any(str(row.get("value") or "").strip() and
+                               not row.get("not_found") for row in rows):
+            completeness.append(name)
+    flagged = [r for r in candidates if r.get("validation_error") or
+               r.get("ambiguous") or r.get("suspicious_value") or r.get("not_found")]
+    return {"duplicate_fields": duplicates, "missing_required": completeness,
+            "validated_count": sum(1 for r in candidates if not r.get("validation_error")),
+            "flagged_count": len(flagged), "candidate_count": len(candidates),
+            "extracted_count": sum(1 for r in candidates if str(r.get("value") or "").strip()),
+            "flagged": [{"field": r.get("field", ""), "page": r.get("page", ""),
+                         "issues": r.get("validation_error") or
+                         ("Ambiguous match" if r.get("ambiguous") else
+                          "Not found" if r.get("not_found") else "Suspicious value")}
+                        for r in flagged]}
+
+
+def auto_accept_eligible(candidate: dict, threshold: float) -> bool:
+    """Only opt-in native text can auto-accept; OCR never auto-accepts."""
+    source = str(candidate.get("source") or "").casefold()
+    try:
+        score = float(candidate.get("confidence"))
+        limit = float(threshold)
+    except (TypeError, ValueError):
+        return False
+    return bool("native pdf text" in source or source == "text") and score >= limit and not any(
+        (candidate.get("validation_error"), candidate.get("ambiguous"),
+         candidate.get("not_found"), candidate.get("suspicious_value"),
+         candidate.get("review_only"), candidate.get("urdu_disagreement"))
+    )
+
+
+def export_candidates(path: str | Path, candidates: list[dict], *, format_name: str | None = None) -> Path:
+    target = Path(path)
+    kind = (format_name or target.suffix.lstrip(".")).casefold()
+    fields = ("field", "value", "page", "source", "source_label", "confidence",
+              "target_sheet", "target_cell", "validation_error", "needs_review")
+    records = [{key: item.get(key, "") for key in fields} for item in candidates]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "json":
+        target.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif kind == "csv":
+        with target.open("w", newline="", encoding="utf-8-sig") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(records)
+    else:
+        raise ValueError("Export format must be CSV or JSON.")
+    return target
+
+
+def write_reconciliation_report(path: str | Path, analysis: dict,
+                                document_name: str = "AOF PDF") -> Path:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    doc = SimpleDocTemplate(str(target), pagesize=A4, rightMargin=36,
+                            leftMargin=36, topMargin=36, bottomMargin=36)
+    styles = getSampleStyleSheet()
+    story = [Paragraph("AOF Desk — Reconciliation Report", styles["Title"]),
+             Paragraph(document_name, styles["Heading2"]),
+             Paragraph("Generated locally: " + datetime.now().astimezone().isoformat(timespec="minutes"),
+                       styles["Normal"]), Spacer(1, 12)]
+    summary = [["Measure", "Count"],
+               ["Fields considered", str(analysis.get("candidate_count", 0))],
+               ["Values extracted", str(analysis.get("extracted_count", 0))],
+               ["Validated (no field error)", str(analysis.get("validated_count", 0))],
+               ["Flagged", str(analysis.get("flagged_count", 0))],
+               ["Missing required", str(len(analysis.get("missing_required", [])))],
+               ["Duplicate/conflicting fields", str(len(analysis.get("duplicate_fields", [])))]]
+    table = Table(summary, colWidths=[300, 150])
+    table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eef7")),
+                               ("GRID", (0, 0), (-1, -1), .4, colors.grey),
+                               ("PADDING", (0, 0), (-1, -1), 7)]))
+    story.extend([table, Spacer(1, 12), Paragraph("Items requiring attention", styles["Heading2"])])
+    rows = [["Field", "Page", "Issue"]]
+    rows.extend([[str(x.get("field", "")), str(x.get("page", "")),
+                  str(x.get("issues", ""))] for x in analysis.get("flagged", [])])
+    rows.extend([[x, "—", "Required field missing"] for x in analysis.get("missing_required", [])])
+    rows.extend([[x.get("field", ""), ", ".join(x.get("pages", [])), x.get("type", "Duplicate")]
+                 for x in analysis.get("duplicate_fields", [])])
+    if len(rows) == 1:
+        rows.append(["None", "—", "No flagged items"])
+    detail = Table(rows, colWidths=[150, 60, 240], repeatRows=1)
+    detail.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eef7")),
+                                ("GRID", (0, 0), (-1, -1), .4, colors.grey),
+                                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                ("PADDING", (0, 0), (-1, -1), 5)]))
+    story.append(detail)
+    doc.build(story)
+    return target
+
+
+def append_batch_register(workbook_path: str | Path, candidates: list[dict],
+                          source_pdf: str | Path, *, timestamp: str | None = None) -> Path:
+    """Append one record to an app-owned register sheet; never overwrite Data."""
+    path = Path(workbook_path)
+    wb = load_workbook(path, keep_vba=path.suffix.casefold() == ".xlsm")
+    try:
+        sheet_name = "AOF_Batch_Register"
+        if sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+        else:
+            ws = wb.create_sheet(sheet_name)
+            ws.sheet_state = "visible"
+        record = {"Processed At": timestamp or datetime.now(timezone.utc).isoformat(),
+                  "Source PDF": Path(source_pdf).name}
+        for item in candidates:
+            field = str(item.get("field") or "").strip()
+            if field and not item.get("review_only"):
+                record[field] = str(item.get("value") or "")
+        headers = [ws.cell(1, col).value for col in range(1, ws.max_column + 1)]
+        if not headers or all(value is None for value in headers):
+            headers = list(record)
+            for col, name in enumerate(headers, start=1):
+                ws.cell(1, col, name)
+        else:
+            headers = [str(value) for value in headers if value is not None]
+            for name in record:
+                if name not in headers:
+                    headers.append(name)
+                    ws.cell(1, len(headers), name)
+        row = ws.max_row + 1
+        for col, name in enumerate(headers, start=1):
+            ws.cell(row, col, record.get(name, ""))
+        ws.freeze_panes = "A2"
+        ws.auto_filter.ref = ws.dimensions
+        wb.save(path)
+    finally:
+        wb.close()
+    return path
+
+
+def export_learning_audit(path: str | Path, audit: list[dict],
+                          candidates: list[dict] | None = None) -> Path:
+    """Export learning events and extraction provenance without PDF contents."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    columns = ["record_type", "timestamp", "action", "approved_by", "alias", "field",
+               "form", "target_cell", "source", "page", "confidence", "validation_error"]
+    with target.open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns)
+        writer.writeheader()
+        for event in audit:
+            writer.writerow({"record_type": "learning_audit", **event})
+        for item in candidates or []:
+            writer.writerow({"record_type": "extraction_provenance",
+                             "field": item.get("field", ""),
+                             "source": item.get("source", ""),
+                             "page": item.get("page", ""),
+                             "confidence": item.get("confidence", ""),
+                             "validation_error": item.get("validation_error", "")})
+    return target

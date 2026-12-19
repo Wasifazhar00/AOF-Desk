@@ -126,3 +126,13 @@ Final safety hardening — saved-region revalidation (2026-12-19)
 - Recheck the exact page fingerprint immediately before saved-anchor OCR so stale preview selections cannot be applied after the PDF changes.
 - Correct confirmation-dialog line breaks for saved mappings.
 - Re-run the full Windows test, lint, offline OCR smoke test, installer and portable build.
+
+
+AOF workflow expansion:
+- Supported 3-, 4- and 5-page NBP AOF documents; classify customer/account, terms/declaration and specimen/signature page sections.
+- Add duplicate and required-field checks, opt-in per-field native-text confidence thresholds, and a reconciliation PDF.
+- Export extracted fields to CSV/JSON and learning/provenance audit to CSV.
+- Append reviewed batch records to a dedicated AOF_Batch_Register sheet.
+- Add folder-based sequential batch queue and optional consolidated batch workbook.
+- Surface high-override learning rules for operator re-teaching or disabling.
+- Keep OCR/manual corrections review-only; auto-accept never writes Data without explicit save.

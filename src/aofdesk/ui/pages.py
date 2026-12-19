@@ -202,11 +202,14 @@ class MainWindowPages:
         self.batch_status.setWordWrap(True)
         batch_button = QPushButton("Choose multiple customer PDFs")
         batch_button.clicked.connect(self.choose_batch_pdfs)
+        folder_button = QPushButton("Process PDF folder")
+        folder_button.clicked.connect(self.choose_batch_folder)
         self.batch_continue_button = QPushButton("Continue batch")
         self.batch_continue_button.clicked.connect(self.continue_batch)
         self.batch_continue_button.setEnabled(False)
         batch_row.addWidget(self.batch_status, 1)
         batch_row.addWidget(batch_button)
+        batch_row.addWidget(folder_button)
         batch_row.addWidget(self.batch_continue_button)
         box.addLayout(batch_row)
 
@@ -333,6 +336,20 @@ class MainWindowPages:
             recovery_row.addWidget(button)
         recovery_row.addStretch()
         box.addLayout(recovery_row)
+
+        export_row = QHBoxLayout()
+        actions = [("Export CSV", lambda: self.export_candidate_data("csv")),
+                   ("Export JSON", lambda: self.export_candidate_data("json")),
+                   ("Reconciliation report", self.export_reconciliation),
+                   ("Append to batch register", self.append_batch_record),
+                   ("Export audit CSV", self.export_learning_audit_csv),
+                   ("Set field auto-accept threshold", self.set_field_auto_accept_threshold),
+                   ("Apply eligible auto-accept", self.apply_confidence_auto_accept)]
+        for label, callback in actions:
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            export_row.addWidget(button)
+        box.addLayout(export_row)
 
         decision_row = QHBoxLayout()
         learning = QPushButton("Remember selected mapping")

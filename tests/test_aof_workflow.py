@@ -1,0 +1,119 @@
+import csv
+import fitz
+from openpyxl import Workbook, load_workbook
+
+from aofdesk.services.aof_workflow import (
+    classify_aof_document, analyze_aof_candidates, auto_accept_eligible,
+    export_candidates, append_batch_register, export_learning_audit,
+    write_reconciliation_report,
+)
+from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf
+
+
+def test_aof_classifier_accepts_three_four_five_pages_and_detects_sections():
+    for count in (3, 4, 5):
+        pages = ["National Bank of Pakistan - Account Opening Form",
+                 "Customer Information / Account Information / Next of Kin",
+                 "Terms and Conditions / Declaration",
+                 "Specimen Signature Card", "Customer signature"]
+        result = classify_aof_document(pages[:count])
+        assert result["document_type"] == "AOF"
+        assert result["page_count"] == count
+    assert classify_aof_document(["Bank statement"] * 4)["document_type"] == "unsupported"
+
+
+def test_nbp_aof_detector_accepts_three_four_five_pages_only(tmp_path):
+    for count in (3, 4, 5):
+        path = tmp_path / f"aof-{count}.pdf"
+        doc = fitz.open()
+        for index in range(count):
+            page = doc.new_page()
+            if index == 0:
+                page.insert_text((40, 40), "National Bank of Pakistan - Account Opening Form")
+        doc.save(path)
+        doc.close()
+        assert is_nbp_aof_pdf(path)
+    path = tmp_path / "statement.pdf"
+    doc = fitz.open()
+    for _ in range(4):
+        doc.new_page()
+    doc[0].insert_text((40, 40), "National Bank of Pakistan - Account Statement")
+    doc.save(path)
+    doc.close()
+    assert not is_nbp_aof_pdf(path)
+
+
+def test_duplicate_and_required_field_checks():
+    candidates = [
+        {"field": "Account Number", "value": "1234567890", "page": 1},
+        {"field": "Account Number", "value": "0987654321", "page": 2},
+        {"field": "Customer Name", "value": "Test Person", "page": 1},
+        {"field": "CNIC", "value": "", "page": 2, "not_found": True},
+    ]
+    schema = [{"field": "Account Number"}, {"field": "Customer Name"}, {"field": "CNIC"}]
+    result = analyze_aof_candidates(candidates, schema,
+                                    ["Account Number", "Customer Name", "CNIC"])
+    assert result["duplicate_fields"][0]["type"] == "conflicting duplicate"
+    assert result["missing_required"] == ["CNIC"]
+    assert result["flagged_count"] == 1
+
+
+def test_duplicate_detector_reads_multiple_source_occurrences():
+    candidates = [{"field": "Account Number", "value": "1234567890", "page": 1,
+                   "source_occurrences": [{"page": 4, "value": "0987654321"}]}]
+    result = analyze_aof_candidates(candidates, [], [])
+    assert result["duplicate_fields"][0]["type"] == "conflicting duplicate"
+
+
+def test_confidence_auto_accept_only_native_clean_text():
+    clean = {"source": "Native PDF text", "confidence": 99, "value": "abc"}
+    assert auto_accept_eligible(clean, 98)
+    assert not auto_accept_eligible({**clean, "source": "Tesseract OCR"}, 98)
+    assert not auto_accept_eligible({**clean, "validation_error": "bad"}, 98)
+    assert not auto_accept_eligible(clean, 100)
+
+
+def test_csv_json_exports_and_one_page_report(tmp_path):
+    candidates = [{"field": "Customer Name", "value": "Test", "page": 1,
+                   "source": "Native PDF text", "confidence": 99}]
+    csv_path = export_candidates(tmp_path / "fields.csv", candidates)
+    json_path = export_candidates(tmp_path / "fields.json", candidates)
+    with csv_path.open(encoding="utf-8-sig") as handle:
+        assert next(csv.DictReader(handle))["field"] == "Customer Name"
+    assert '"Customer Name"' in json_path.read_text(encoding="utf-8")
+    report = write_reconciliation_report(tmp_path / "report.pdf",
+        analyze_aof_candidates(candidates, [], []), "sample.pdf")
+    assert report.stat().st_size > 500
+
+
+def test_append_register_preserves_data_and_existing_records(tmp_path):
+    path = tmp_path / "master.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb["Data"]["A1"] = "untouched"
+    wb.save(path)
+    wb.close()
+    append_batch_register(path, [{"field": "Customer Name", "value": "First"}], "one.pdf")
+    append_batch_register(path, [{"field": "Customer Name", "value": "Second"}], "two.pdf")
+    wb = load_workbook(path, data_only=True)
+    try:
+        assert wb["Data"]["A1"].value == "untouched"
+        ws = wb["AOF_Batch_Register"]
+        assert ws.max_row == 3
+        assert ws["B2"].value == "one.pdf"
+        assert ws["B3"].value == "two.pdf"
+        assert ws["C2"].value == "First"
+        assert ws["C3"].value == "Second"
+    finally:
+        wb.close()
+
+
+def test_audit_export_excludes_extracted_customer_values(tmp_path):
+    target = export_learning_audit(tmp_path / "audit.csv",
+        [{"action": "teach", "alias": "CNIC", "field": "National ID"}],
+        [{"field": "Customer Name", "value": "PRIVATE NAME", "page": 1,
+          "source": "Native PDF text", "confidence": 98}])
+    content = target.read_text(encoding="utf-8-sig")
+    assert "CNIC" in content
+    assert "PRIVATE NAME" not in content
+    assert "extraction_provenance" in content
