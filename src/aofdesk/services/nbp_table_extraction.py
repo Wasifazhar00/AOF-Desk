@@ -365,18 +365,57 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
     return parts
 
 
+
+def _is_section_header_row(cells: list[tuple[str, tuple | None]]) -> bool:
+    """Recognize full-width D/D' section headings without treating them as fields."""
+    visible = [str(text or "").strip() for text, _bbox in cells]
+    nonempty = [value for value in visible if value]
+    if not nonempty or len(nonempty) > 1:
+        return False
+    heading = nonempty[0]
+    if re.match(
+        r"^(?:[A-Z]\\.\\s*)?[A-Za-z][A-Za-z0-9 /&(),.'-]{2,}\\b"
+        r"(?:\\s+information)?\\s+section\\s*$",
+        heading, re.I,
+    ):
+        return True
+    return len(cells) > 1 and heading.isupper() and len(heading.split()) >= 2
+
+
+def _urdu_only_subrow_aliases(cells: list[tuple[str, tuple | None]]) -> dict[int, str]:
+    """Return Urdu-only label aliases keyed by the preceding row's label slot."""
+    visible = [(str(text or "").strip(), bbox) for text, bbox in cells]
+    if len(visible) not in (2, 4):
+        return {}
+    label_slots = (0,) if len(visible) == 2 else (0, 2)
+    value_slots = (1,) if len(visible) == 2 else (1, 3)
+    if any(visible[index][0] for index in value_slots):
+        return {}
+    aliases = {}
+    for index in label_slots:
+        label = visible[index][0]
+        if not label or re.search(r"[A-Za-z]", label):
+            return {}
+        if not any(is_urdu_char(char) for char in label):
+            return {}
+        aliases[index] = label
+    return aliases
+
+
 def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tuple | None]],
                    row_bbox, *, ocr_reader: Callable | None = None,
                    parts_cache: dict | None = None, source: str = "text",
                    source_confidence: float = 1.0,
                    ocr_diagnostics: dict | None = None) -> list[dict]:
-    """Pair one detected row using NBP Patterns A-D; retain blank value cells."""
+    """Pair one detected row using NBP Patterns A-F; retain blank value cells."""
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
         return []
     joined = " ".join(text for text, _ in cells).casefold()
     if any(token in joined for token in
            ("© nbp", "print date & time", "officer name", "branch manager")):
+        return []
+    if _is_section_header_row(cells):
         return []
     if len(cells) == 1:
         text, _bbox = cells[0]
@@ -592,23 +631,55 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     )
                 return result
 
+            previous_row_fields: list[dict] = []
             for row_index, row in enumerate(rows, start=1):
                 if cancel_token and cancel_token.is_cancelled():
                     return results
-                cells = [(text, bbox) for text, bbox in row
-                         if text or bbox]
+                cells = [(text, bbox) for text, bbox in row if text or bbox]
                 if not cells:
+                    previous_row_fields = []
                     continue
                 row_bbox = _union(b for _, b in cells if b)
                 if not row_bbox:
+                    previous_row_fields = []
                     continue
                 if row_bbox[1] < 24 or row_bbox[3] > page.rect.height - 24:
+                    previous_row_fields = []
                     continue
-                results.extend(pair_table_row(
+                aliases = _urdu_only_subrow_aliases(cells)
+                if aliases and previous_row_fields:
+                    # Pattern E is a continuation row: Urdu aliases map by
+                    # corresponding label slot, never by fuzzy text/order.
+                    for slot, alias in aliases.items():
+                        field_index = 0 if slot == 0 else 1
+                        if field_index < len(previous_row_fields):
+                            target = previous_row_fields[field_index]
+                            if not target.get("urdu_label"):
+                                target["urdu_label"] = alias
+                                target["source_urdu"] = "text"
+                            else:
+                                alternates = list(target.get("urdu_alternates") or [])
+                                if alias not in alternates and alias != target["urdu_label"]:
+                                    alternates.append(alias)
+                                target["urdu_alternates"] = alternates
+                    previous_row_fields = []
+                    if progress_cb:
+                        progress_cb("pairing", row_index, len(rows), None,
+                                    f"Attached Urdu aliases from row {row_index} on page {page_no}")
+                    continue
+                if _is_section_header_row(cells):
+                    previous_row_fields = []
+                    if progress_cb:
+                        progress_cb("pairing", row_index, len(rows), None,
+                                    f"Recognized section heading on page {page_no}")
+                    continue
+                paired = pair_table_row(
                     page, page_no, cells, row_bbox,
                     ocr_reader=page_ocr_reader if ocr_reader is not None else None,
                     parts_cache=parts_cache,
-                ))
+                )
+                results.extend(paired)
+                previous_row_fields = paired
                 if progress_cb:
                     progress_cb("pairing", row_index, len(rows), None,
                                 f"Pairing row {row_index} of {len(rows)} on page {page_no}")
