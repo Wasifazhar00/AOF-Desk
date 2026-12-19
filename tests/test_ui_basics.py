@@ -422,3 +422,13 @@ def test_learning_workspace_has_visible_subtabs_and_editable_rule_table(qapp):
     assert window.rules_table.columnCount() == 11
     assert window.rules_table.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
     window.close()
+
+
+
+def test_learning_advanced_region_preview_and_merge_controls_exist(qapp):
+    window = MainWindow()
+    assert window.learning_region_preview_table.columnCount() == 5
+    buttons = [button.text() for button in window.findChildren(QPushButton)]
+    assert "Merge selected · same destination only" in buttons
+    assert "Scan current PDF for matching anchors" in buttons
+    window.close()
