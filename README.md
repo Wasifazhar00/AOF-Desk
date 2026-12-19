@@ -68,6 +68,11 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 ## Offline OCR, manual recovery, and workbook safety
 
 - AOF Desk uses native PDF text where reliable and bundled Tesseract OCR with English (`eng`) and Urdu (`urd`) language data for scanned or damaged pages.
+- The NBP profile enables cached, bounding-box-only Urdu label OCR by default. A one-click **OCR Urdu labels** action reruns it without changing the English native-text path.
+- Borderless tables use a word-coordinate row/column fallback when PDF table detection finds no tables. Pairing confidence is calculated from geometry, proximity, alignment, and intervening text rather than fixed scores.
+- Mixed pages OCR partial embedded-image regions only; existing native text is preserved. Near-full-page scans remain on the separate scanned-page workflow.
+- The review grid shows per-field provenance, confidence, and source label/value bounding boxes. OCR calibration is applied to Urdu OCR scores only; seeded Urdu confusion rules are surfaced for review and never silently auto-correct text.
+- A held-out NBP benchmark harness reports label-to-value pairing accuracy, exact-match rate, and empty-value correctness without including customer values. Keep PDFs and ground truth local; see `benchmarks/README.md`.
 - If automatic extraction misses a value, select the field row and draw a rectangle on the PDF page. The selected crop is processed locally with OCR.
 - You can also enter a verified correction in column J (`Verified Correction`) of the app-owned `AOF_Extraction` worksheet in the working copy, then load it into the review screen.
 - Reusable label mappings and page-relative region rules are saved only after explicit approval. Region rules are scoped to a form profile and checked against page size and label evidence before reuse.
