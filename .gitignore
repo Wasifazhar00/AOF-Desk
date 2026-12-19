@@ -16,3 +16,7 @@ dist/
 *.xlsm
 *.pdf
 !tests/fixtures/README.md
+
+# Runtime-only portable development data
+.aofdesk-data/
+AOF-Desk-Data/
