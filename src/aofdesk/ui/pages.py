@@ -280,7 +280,7 @@ class MainWindowPages:
         scope_note.setWordWrap(True)
         box.addWidget(scope_note)
 
-        self.candidate_table = QTableWidget(0, 10)
+        self.candidate_table = QTableWidget(0, 11)
         self.candidate_table.setHorizontalHeaderLabels(
             ["English field", "Candidate value", "PDF page", "Provenance",
              "Confidence", "Target", "Mapping", "PDF label (editable)", "Source bbox", "Decision"])
@@ -438,7 +438,7 @@ class MainWindowPages:
         rules_box.addWidget(self.rules_summary)
         self.rules_table = QTableWidget(0, 10)
         self.rules_table.setHorizontalHeaderLabels(
-            ["Alias", "Urdu alias", "Field", "Form", "Target", "Region?", "Enabled", "Last used", "Hits", "Overrides"]
+            ["Alias", "Urdu alias", "Field", "Form", "Target", "Format hint", "Region?", "Enabled", "Last used", "Hits", "Overrides"]
         )
         self.rules_table.setAlternatingRowColors(True)
         self.rules_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
