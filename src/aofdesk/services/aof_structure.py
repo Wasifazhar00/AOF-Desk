@@ -359,8 +359,7 @@ def _declaration_acknowledged(text: str, page: fitz.Page) -> bool | None:
     widgets = list(page.widgets() or [])
     if any(str(getattr(widget, "field_value", "")).casefold() in ("yes", "true", "1", "on") for widget in widgets):
         return True
-    if any(term in lower for term in ("i hereby declare", "i agree", "i accept")):
-        return False
+    # No machine-readable tick is unknown, not proof of refusal.
     return None
 
 def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
@@ -561,6 +560,23 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             "AcroForm" if "acroform" in str(candidate.get("source") or "").casefold()
             else "OCR" if "ocr" in str(candidate.get("source") or "").casefold()
             else "Text"
+        )
+    for page in pages:
+        page_candidates = [
+            item for item in candidates
+            if str(item.get("page", "")) == str(page["page"])
+        ]
+        page["candidate_count"] = len(page_candidates)
+        page["flagged_count"] = sum(
+            1 for item in page_candidates
+            if item.get("validation_error") or item.get("ambiguous")
+            or item.get("not_found") or item.get("suspicious_value")
+            or item.get("cross_page_conflict")
+        )
+        page["review_completion_percent"] = (
+            round(100 * (page["candidate_count"] - page["flagged_count"])
+                  / page["candidate_count"], 1)
+            if page["candidate_count"] else None
         )
     fingerprint = _fingerprint(extracted_fields, page_texts)
     return {
