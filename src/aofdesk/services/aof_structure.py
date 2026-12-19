@@ -69,7 +69,7 @@ def _page_role(text: str) -> tuple[str, list[str], float]:
         return "data" if len((text or "").split()) > 12 else "unknown", [], 0.25
     # Prefer explicit page headings over incidental mentions in legal prose.
     has_data_heading = bool(re.search(
-        r"(?im)^\\s*(?:customer|account)\\s+information\\b|^\\s*next\\s+of\\s+kin\\b",
+        r"(?im)^\s*(?:customer|account)\s+information\b|^\s*next\s+of\s+kin\b",
         lower,
     ))
     if "specimen" in found:
