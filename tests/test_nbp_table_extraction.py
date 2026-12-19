@@ -555,3 +555,52 @@ def test_extract_nbp_fields_uses_geometry_when_pdf_has_no_detectable_tables(tmp_
     assert account["source_label_bbox"] is not None
     assert account["source_value_bbox"] is not None
     assert 0.0 < account["pairing_confidence"] <= 1.0
+
+
+def test_mixed_page_ocr_processes_partial_image_regions_and_keeps_provenance(monkeypatch, tmp_path):
+    from aofdesk.services import ocr
+    from aofdesk.services.nbp_table_extraction import (
+        _image_region_ocr_rows, pair_table_row,
+    )
+
+    document = fitz.open()
+    page = document.new_page(width=200, height=200)
+    monkeypatch.setattr(
+        ocr, "ocr_pdf_region_data",
+        lambda *_args: {
+            "text": "Account Number 12345",
+            "raw_text": "Account Number 12345",
+            "mean_word_confidence": 90.0,
+            "word_count": 3,
+            "word_boxes": [
+                (30, 30, 50, 40, "Account", 90.0),
+                (52, 30, 75, 40, "Number", 90.0),
+                (110, 30, 150, 40, "12345", 90.0),
+            ],
+            "confusion_hits": [],
+            "wordlist_matches": [],
+            "wordlist_suggestions": [],
+            "calibrated_confidence": None,
+            "calibration_status": "not_applicable",
+        },
+    )
+    diagnostics = {}
+    regions = list(_image_region_ocr_rows(
+        str(tmp_path / "mixed.pdf"), 0, page,
+        {"blocks": [{"type": 1, "bbox": (20, 20, 180, 180)}]},
+        diagnostics,
+    ))
+    assert len(regions) == 1
+    rows, confidence, ocr_diagnostics = regions[0]
+    fields = pair_table_row(
+        None, 1, rows[0], (30, 30, 150, 40),
+        source="ocr", source_confidence=confidence,
+        ocr_diagnostics=ocr_diagnostics,
+    )
+    assert fields[0]["english_label"] == "Account Number"
+    assert fields[0]["value"] == "12345"
+    assert fields[0]["source_english"] == "ocr"
+    assert fields[0]["source_value"] == "ocr"
+    assert fields[0]["source_label_bbox"] is not None
+    assert diagnostics["image_regions"][0]["row_count"] == 1
+    document.close()
