@@ -113,3 +113,5 @@ Learning completion follow-up — 19 December 2026
 - Add an advanced read-only guided scan of the current PDF that lists only exact page-size + static-text fingerprint matches. Changed layouts are never reused automatically.
 - Add Windows regression coverage for region-anchor lookup, merge safety and Learning UI controls.
 - Run full tests, Ruff, offline OCR smoke test, installer and portable package against this exact main-branch head.
+
+Alias-merge follow-up: preserve and resolve all merged English/Urdu aliases; include merged aliases in conflict detection. Final validation must target this latest commit.
