@@ -600,6 +600,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             candidate["value"] = item.text().strip()
             candidate["manual_verified"] = True
             candidate["validation_error"] = ""
+            alias = str(candidate.get("source_label") or "").strip()
+            if alias:
+                self.learning.record_override(alias, form=self.current_form_scope(),
+                    target_cell=str(candidate.get("target_cell") or ""))
+                warnings = self.learning.effectiveness_warnings()
+                if warnings:
+                    self.status.setText(
+                        f"Learning quality notice: {len(warnings)} rule(s) have a high override rate. Review the Learning tab."
+                    )
             candidate["source"] = "Operator-entered correction"
             candidate["confidence"] = None
             candidate["low_confidence_words"] = 0
