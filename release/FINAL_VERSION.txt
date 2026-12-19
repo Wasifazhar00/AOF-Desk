@@ -236,3 +236,13 @@ The installer and portable package must include and verify:
 - No customer PDFs, workbooks, extracted values, or personal data in build artifacts or repository.
 
 The full multilingual Indra model weights are not included because their separate modified OpenRAIL-M licence imposes restrictions. Urdu scanned-text OCR remains with the existing bundled Tesseract Urdu model. LynxTSR is structure-only; PyMuPDF native text remains authoritative. All uncertain outputs remain subject to operator review.
+
+
+## Final AI packaging verification — 19 December 2026
+
+The final Windows build must also:
+- Cache the LynxTSR CPU reader across table crops and expose loaded/successful-use counts in redacted diagnostics.
+- Expose Indra Tiny loaded/successful-candidate counts in diagnostics and show any independent English-only candidate to the operator without auto-applying or persisting it.
+- Include LynxTSR wheel LICENSE/NOTICE and Indra Tiny model LICENSE beside the local model weights; hash these notices in the offline manifest.
+- Keep both model loaders in Hugging Face offline mode. A missing local model must fail closed to the existing fallback and must never trigger a runtime download.
+- Run the focused tests, full regression suite and Ruff lint before packaging, then run the real-weight synthetic CPU smoke tests and offline Tesseract smoke test.
