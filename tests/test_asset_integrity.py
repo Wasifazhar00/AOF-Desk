@@ -47,8 +47,10 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
     (models / "lynxtsr").mkdir(parents=True)
     (models / "lynxtsr" / "eyes_splitter.onnx").write_bytes(b"lynx-split")
     (models / "lynxtsr" / "head.onnx").write_bytes(b"lynx-head")
+    (models / "lynxtsr" / "LICENSE").write_text("Apache-2.0", encoding="utf-8")
+    (models / "lynxtsr" / "NOTICE").write_text("LynxTSR notice", encoding="utf-8")
     (models / "indra_tiny").mkdir(parents=True)
-    for name in ("det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json"):
+    for name in ("det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json", "LICENSE"):
         (models / "indra_tiny" / name).write_bytes(name.encode())
     tessdata = tmp_path / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
