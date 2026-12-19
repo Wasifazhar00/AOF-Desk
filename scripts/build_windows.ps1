@@ -73,6 +73,9 @@ $PyInstallerArgs = @(
     "--collect-all", "cv2",
     "--collect-all", "lynxtsr",
     "--collect-all", "indra_ocr",
+    "--collect-all", "huggingface_hub",
+    "--collect-all", "pypdfium2",
+    "--collect-all", "numpy",
     "--hidden-import", "win32com.client",
     "src/aofdesk/__main__.py"
 )
