@@ -205,6 +205,86 @@ def _holder_indices(page_texts: list[str]) -> dict[int, int]:
     return result
 
 
+
+def load_aof_structure_config() -> dict:
+    """Load portable operator rules; create a safe default on first run."""
+    from aofdesk.services.portable_paths import portable_folder
+    path = portable_folder("Config") / "aof_structure.json"
+    default = {
+        "version": 1,
+        "extract_roles": ["data", "specimen", "branch_verification", "annexure_kyc"],
+        "skip_roles": ["declaration", "blank", "duplicate"],
+        "stitch_rules": [],
+        "expected_specimen_echoes": [
+            "Title of Account", "Account Number", "Customer Name",
+            "Name as per CNIC", "Mobile", "Mobile Number",
+        ],
+        "signature_ink_threshold": 0.012,
+        "photo_ink_threshold": 0.035,
+    }
+    if not path.exists():
+        path.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+        return default
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+    if not isinstance(loaded, dict):
+        return default
+    merged = {**default, **loaded}
+    if not isinstance(merged.get("stitch_rules"), list):
+        merged["stitch_rules"] = []
+    return merged
+
+
+def revision_status(fingerprint: str, page_count: int, *, labels: list[str] | None = None) -> dict:
+    """Persist a pending fingerprint locally; unknown revisions enter learning mode."""
+    from aofdesk.services.portable_paths import portable_folder
+    path = portable_folder("Learning") / "aof_revisions.json"
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"revisions": []}
+    except (OSError, json.JSONDecodeError):
+        registry = {"revisions": []}
+    revisions = registry.setdefault("revisions", [])
+    known = next((item for item in revisions if item.get("fingerprint") == fingerprint), None)
+    if known:
+        return {"status": known.get("status", "pending"), "known": True,
+                "revision_id": known.get("revision_id"), "first_seen": known.get("first_seen")}
+    from datetime import datetime, timezone
+    entry = {
+        "revision_id": f"AOF-{fingerprint[:12]}",
+        "fingerprint": fingerprint,
+        "page_count": page_count,
+        "labels": sorted(set(labels or [])),
+        "status": "pending_review",
+        "first_seen": datetime.now(timezone.utc).isoformat(),
+    }
+    revisions.append(entry)
+    path.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"status": "new_revision", "known": False,
+            "revision_id": entry["revision_id"], "first_seen": entry["first_seen"]}
+
+
+def approve_aof_revision(fingerprint: str, approved_by: str = "operator") -> bool:
+    """Approve a locally stored revision after the operator confirms its label map."""
+    from datetime import datetime, timezone
+    from aofdesk.services.portable_paths import portable_folder
+    path = portable_folder("Learning") / "aof_revisions.json"
+    if not path.exists():
+        return False
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    for item in registry.get("revisions", []):
+        if item.get("fingerprint") == fingerprint:
+            item["status"] = "approved"
+            item["approved_by"] = approved_by
+            item["approved_at"] = datetime.now(timezone.utc).isoformat()
+            path.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+            return True
+    return False
+
 def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                           extracted_fields: list[dict] | None = None,
                           candidates: list[dict] | None = None,
