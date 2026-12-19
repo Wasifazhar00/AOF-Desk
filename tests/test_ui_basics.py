@@ -398,3 +398,14 @@ def test_manual_pdf_region_preview_ignores_stale_page_render(qapp, qtbot, tmp_pa
     )
     assert dialog.page_spin.value() == 2
     dialog.reject()
+
+ 
+
+def test_learning_workspace_has_editable_rule_table_and_dry_run(qapp):
+    window = MainWindow()
+    assert window.rules_table.columnCount() == 10
+    assert window.rules_table.horizontalHeaderItem(0).text() == "Alias"
+    assert window.rules_table.horizontalHeaderItem(1).text() == "Urdu alias"
+    assert window.learning_test_result.text().startswith("Dry-run")
+    assert window.learning_history_list is not None
+    window.close()
