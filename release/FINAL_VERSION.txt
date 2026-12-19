@@ -121,3 +121,8 @@ Alias-merge follow-up: preserve and resolve all merged English/Urdu aliases; inc
 - Guardrails: verify exact page fingerprint, form profile, field identity, and target sheet/cell before OCR; reject mismatched selections. The original PDF remains untouched.
 
 Final region-anchor lint fix: remove duplicate method definition and unused timezone import. Re-run complete Windows validation for the latest main commit.
+
+Final safety hardening — saved-region revalidation (2026-12-19)
+- Recheck the exact page fingerprint immediately before saved-anchor OCR so stale preview selections cannot be applied after the PDF changes.
+- Correct confirmation-dialog line breaks for saved mappings.
+- Re-run the full Windows test, lint, offline OCR smoke test, installer and portable build.
