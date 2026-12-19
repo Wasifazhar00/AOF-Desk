@@ -147,7 +147,7 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str) -> dic
             "ink_ratio": round(ratio, 4), "status": "ink detected" if present else "appears empty"}
 
 
-def _section_for_field(field: dict, page: fitz.Page) -> str:
+def _section_for_field(field: dict, page_layout: dict) -> str:
     bbox = field.get("row_bbox") or field.get("source_bbox")
     if not bbox:
         return "Unassigned"
@@ -156,7 +156,7 @@ def _section_for_field(field: dict, page: fitz.Page) -> str:
     except (TypeError, ValueError, IndexError):
         return "Unassigned"
     headings = []
-    for block in page.get_text("dict", sort=True).get("blocks", []):
+    for block in page_layout.get("blocks", []):
         for line in block.get("lines", []):
             value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
             key = normalize_text(value)
@@ -268,7 +268,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         page["holder_index"] = holder_pages.get(page["page"], 1)
     # Tag every extracted field with page role, section and holder context.
     with fitz.open(pdf_path) as section_doc:
-        section_page_map = {index + 1: page for index, page in enumerate(section_doc)}
+        section_page_map = {index + 1: page.get_text("dict", sort=True) for index, page in enumerate(section_doc)}
     for field in extracted_fields:
         try:
             number = int(field.get("page") or 0)
