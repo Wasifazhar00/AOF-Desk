@@ -756,3 +756,39 @@ def test_full_present_address_is_not_duplicated_into_address_line_two():
     candidate = map_nbp_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == ""
     assert "separate address-line-2 field" in candidate["validation_error"]
+
+
+def test_city_value_can_fill_address_line_two_and_city_state_destinations():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Address Line 2 (City / Tehsil)", "pdf_label": "Present Address",
+         "target_cell": "E10", "value_type": "Addr2"},
+        {"field": "City / State", "pdf_label": "City",
+         "target_cell": "H11", "value_type": "CityProv"},
+    ]
+    fields = [{
+        "english_label": "City", "value": "LAYYAH", "page": 1,
+        "pairing_confidence": 1.0, "source_value": "text",
+    }]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert [item["value"] for item in candidates] == ["LAYYAH", "LAYYAH"]
+    assert not any(item["ambiguous"] for item in candidates)
+    assert not any(item.get("validation_error") for item in candidates)
+
+
+def test_city_label_never_fills_address_line_two_from_full_present_address():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Address Line 2 (City / Tehsil)", "pdf_label": "Present Address",
+         "target_cell": "E10", "value_type": "Addr2"},
+    ]
+    fields = [{
+        "english_label": "Present Address",
+        "value": "WARD NO 4 FATEH PUR ROAD CHOWK AZAM",
+        "page": 1, "pairing_confidence": 1.0, "source_value": "text",
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["value"] == ""
+    assert "separate address-line-2 field" in candidate["validation_error"]
