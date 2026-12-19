@@ -348,55 +348,107 @@ class MainWindowPages:
         heading = QLabel("Learning · reusable label mappings")
         heading.setObjectName("brand")
         box.addWidget(heading)
-        box.addWidget(QLabel("Map an alternate PDF label to the exact field label in Data. "
-                             "Use form scope when the same wording means different things on different forms. "
-                             "For a new field, add its label and destination to Data first; you can then teach its PDF label here."))
-        self.alias_input = QLineEdit()
-        self.alias_input.setPlaceholderText("Printed label, e.g. Customer's Full Name")
-        self.field_input = QLineEdit()
-        self.field_input.setPlaceholderText("Exact field label from Data sheet")
-        self.form_input = QLineEdit()
-        self.form_input.setPlaceholderText("Form scope (auto-filled from current PDF profile; * means all forms)")
-        self.form_scope_combo.currentIndexChanged.connect(
-            lambda _index: self.form_input.setText(
-                self.current_form_scope() if self.current_form_scope() != "*" else ""
-            )
+        intro = QLabel(
+            "Search, test, enable or edit approved label rules. Rules are local to this PC. "
+            "A rule is never applied automatically when the destination is ambiguous."
         )
+        intro.setWordWrap(True)
+        box.addWidget(intro)
+
+        editor = QHBoxLayout()
+        self.alias_input = QLineEdit()
+        self.alias_input.setPlaceholderText("Printed label / alias")
+        self.urdu_alias_input = QLineEdit()
+        self.urdu_alias_input.setPlaceholderText("Urdu alias (optional)")
+        self.field_input = QLineEdit()
+        self.field_input.setPlaceholderText("Exact field label from Data")
+        self.form_input = QLineEdit()
+        self.form_input.setPlaceholderText("Form profile (auto-filled; * = global)")
         self.sheet_input = QLineEdit("Data")
-        self.sheet_input.setPlaceholderText("Destination sheet (Data master)")
         self.sheet_input.setReadOnly(True)
         self.cell_input = QLineEdit()
-        self.cell_input.setPlaceholderText("Data destination cell (optional, e.g. E6)")
-        for widget in (self.alias_input, self.field_input, self.form_input,
-                       self.sheet_input, self.cell_input):
-            box.addWidget(widget)
-        row = QHBoxLayout()
+        self.cell_input.setPlaceholderText("Target cell (optional)")
+        for widget in (self.alias_input, self.urdu_alias_input, self.field_input,
+                       self.form_input, self.sheet_input, self.cell_input):
+            editor.addWidget(widget)
+        box.addLayout(editor)
+
+        actions = QHBoxLayout()
         teach = QPushButton("Save learning rule")
         teach.clicked.connect(self.teach_label)
-        export = QPushButton("Export rules")
-        export.clicked.connect(self.export_rules)
-        imp = QPushButton("Import rules")
-        imp.clicked.connect(self.import_rules)
-        remove = QPushButton("Remove selected rule")
+        remove = QPushButton("Remove selected")
         remove.clicked.connect(self.remove_selected_rule)
-        row.addWidget(teach)
-        row.addWidget(export)
-        row.addWidget(imp)
-        row.addWidget(remove)
-        box.addLayout(row)
+        test = QPushButton("Test against current PDF")
+        test.clicked.connect(self.test_learning_rule)
+        actions.addWidget(teach)
+        actions.addWidget(remove)
+        actions.addWidget(test)
+        actions.addStretch()
+        box.addLayout(actions)
+
+        filters = QHBoxLayout()
+        self.rules_search = QLineEdit()
+        self.rules_search.setPlaceholderText("Search alias, Urdu, field or target…")
+        self.rules_search.textChanged.connect(self.refresh_rules_list)
+        self.rules_form_filter = QLineEdit()
+        self.rules_form_filter.setPlaceholderText("Filter by form…")
+        self.rules_form_filter.textChanged.connect(self.refresh_rules_list)
+        filters.addWidget(self.rules_search, 2)
+        filters.addWidget(self.rules_form_filter, 1)
+        box.addLayout(filters)
+
         self.rules_summary = QLabel(
             f"{len(self.learning.rules)} saved local rules · storage: {self.learning.path}"
         )
         self.rules_summary.setWordWrap(True)
         box.addWidget(self.rules_summary)
-        self.rules_list = QListWidget()
-        box.addWidget(self.rules_list, 1)
-        advanced_toggle = QCheckBox("Show advanced learning tools (import / export)")
-        advanced_toggle.toggled.connect(lambda visible: [widget.setVisible(visible) for widget in (export, imp)])
-        export.hide()
-        imp.hide()
+        self.rules_table = QTableWidget(0, 9)
+        self.rules_table.setHorizontalHeaderLabels(
+            ["Alias", "Urdu alias", "Field", "Form", "Target", "Region?", "Enabled", "Last used", "Hits"]
+        )
+        self.rules_table.setAlternatingRowColors(True)
+        self.rules_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.rules_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.rules_table.horizontalHeader().setStretchLastSection(True)
+        self.rules_table.itemChanged.connect(self._learning_rule_item_changed)
+        box.addWidget(self.rules_table, 1)
+
+        self.learning_test_result = QLabel("Dry-run results will appear here. Testing never changes the PDF or Data sheet.")
+        self.learning_test_result.setWordWrap(True)
+        box.addWidget(self.learning_test_result)
+        self.learning_conflicts = QLabel("No conflict scan yet.")
+        self.learning_conflicts.setWordWrap(True)
+        box.addWidget(self.learning_conflicts)
+
+        advanced_toggle = QCheckBox("Show advanced learning tools")
+        advanced_toggle.toggled.connect(lambda visible: [
+            widget.setVisible(visible) for widget in
+            (self.learning_advanced_panel, self.learning_history_list)
+        ])
         box.addWidget(advanced_toggle)
+        self.learning_advanced_panel = QWidget()
+        advanced = QVBoxLayout(self.learning_advanced_panel)
+        advanced.setContentsMargins(0, 0, 0, 0)
+        advanced_actions = QHBoxLayout()
+        export = QPushButton("Export rules")
+        export.clicked.connect(self.export_rules)
+        imp = QPushButton("Import with preview")
+        imp.clicked.connect(self.import_rules)
+        bundle = QPushButton("Export current form bundle")
+        bundle.clicked.connect(self.export_form_rule_bundle)
+        restore = QPushButton("Restore selected rule backup")
+        restore.clicked.connect(self.restore_learning_backup)
+        for button in (export, imp, bundle, restore):
+            advanced_actions.addWidget(button)
+        advanced.addLayout(advanced_actions)
+        self.learning_history_list = QListWidget()
+        advanced.addWidget(QLabel("Learning history / backups · latest 20"))
+        advanced.addWidget(self.learning_history_list)
+        self.learning_advanced_panel.setVisible(False)
+        self.learning_history_list.setVisible(False)
+        box.addWidget(self.learning_advanced_panel)
         self.refresh_rules_list()
+        self.refresh_learning_history()
         return page
 
 
