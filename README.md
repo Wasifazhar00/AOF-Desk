@@ -73,7 +73,8 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 - Reusable label mappings and page-relative region rules are saved only after explicit approval. Region rules are scoped to a form profile and checked against page size and label evidence before reuse.
 - No AI assistant, cloud OCR, telemetry, or automatic update checker is included. All customer document processing remains offline.
 - Selecting an Excel workbook immediately creates an isolated working copy. Missing `Data` and `AOF_Extraction` sheets are created only in that copy; the source workbook is never written. If `Data` is missing, AOF Desk creates a blank setup sheet and asks the operator to define the required field labels rather than guessing them.
-- In the portable Windows build, approved learning rules are stored in `AOF-Desk-Data` beside the executable when writable, so the application folder can be copied to a USB drive. Read-only locations fall back to the current Windows user's local app-data folder.
+- All mutable app data is stored in `AOF-Desk-Data` beside the executable: Excel templates, working copies, backups, learning rules, settings, practice files, and diagnostics. The app does not use Windows AppData folders or the Windows Registry for its own state. If the extracted folder is read-only, AOF Desk asks you to move it to a writable folder rather than silently storing data elsewhere.
+- Copying the complete extracted `AOF-Desk` folder, including `AOF-Desk-Data`, carries the saved template, preferences, learning rules, and backups with it. Keep the folder together when moving it to another PC or USB drive.
 ## Complete operator guide
 
 The full step-by-step manual, including workbook setup, OCR review, manual PDF region selection, learning, output export, backup/recovery, error codes, and known limitations, is available in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
