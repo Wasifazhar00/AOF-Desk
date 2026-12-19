@@ -21,6 +21,8 @@ def build_manifest(bundle_root: Path) -> dict:
     model_files = [
         "models/lynxtsr/eyes_splitter.onnx",
         "models/lynxtsr/head.onnx",
+        "models/lynxtsr/LICENSE",
+        "models/lynxtsr/NOTICE",
         "models/indra_tiny/det.onnx",
         "models/indra_tiny/rec.onnx",
         "models/indra_tiny/order.onnx",
@@ -29,6 +31,7 @@ def build_manifest(bundle_root: Path) -> dict:
         "models/indra_tiny/tsr_split.onnx",
         "models/indra_tiny/meta.json",
         "models/indra_tiny/table_verify.json",
+        "models/indra_tiny/LICENSE",
     ]
     for relative in model_files:
         if not (bundle_root / relative).is_file():
