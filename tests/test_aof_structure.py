@@ -129,3 +129,12 @@ def test_joint_holder_blocks_are_not_misreported_as_echo_conflicts(tmp_path):
     assert fields[1]["holder_index"] == 2
     assert result["consistency"] == []
     assert result["holder_fields"][0]["holder_index"] == 2
+
+
+def test_revision_fingerprint_includes_urdu_label_changes():
+    from aofdesk.services.aof_structure import _fingerprint
+
+    pages = ["CUSTOMER INFORMATION", "TERMS AND CONDITIONS", "SPECIMEN SIGNATURE CARD"]
+    english_label = {"english_label": "Customer Name", "urdu_label": "کسٹمر نام"}
+    changed_urdu = {"english_label": "Customer Name", "urdu_label": "صارف کا نام"}
+    assert _fingerprint([english_label], pages) != _fingerprint([changed_urdu], pages)
