@@ -161,12 +161,6 @@ def _lynxtsr_table_rows(page: fitz.Page, diagnostics: dict | None = None):
         return None
     from aofdesk.services.lynxtsr_runtime import default_weights_dir
     weights_dir = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip() or str(default_weights_dir())
-    if not all(os.path.isfile(os.path.join(weights_dir, name))
-               for name in ("eyes_splitter.onnx", "head.onnx")):
-        if diagnostics is not None:
-            diagnostics["lynxtsr_status"] = "fallback"
-            diagnostics["lynxtsr_reason"] = "bundled LynxTSR model files are missing"
-        return None
     if int(getattr(page, "rotation", 0) or 0) % 360:
         if diagnostics is not None:
             diagnostics["lynxtsr_status"] = "fallback"
