@@ -27,6 +27,8 @@ def build_manifest(bundle_root: Path) -> dict:
         "models/indra_tiny/orient.onnx",
         "models/indra_tiny/tsr_rel.onnx",
         "models/indra_tiny/tsr_split.onnx",
+        "models/indra_tiny/meta.json",
+        "models/indra_tiny/table_verify.json",
     ]
     for relative in model_files:
         if not (bundle_root / relative).is_file():
