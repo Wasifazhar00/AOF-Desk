@@ -1662,35 +1662,35 @@ class MainWindow(MainWindowPages, QMainWindow):
                     page_progress.append(detail)
             summary = (
                 (f"AOF profile · {profile.get('page_count', len(pages))} pages. " +
-                 (section_summary + "\\n" if section_summary else ""))
+                 (section_summary + "\n" if section_summary else ""))
                 + f"{len(pages)} pages · {sum(page.word_count for page in pages)} extracted words · "
                 + f"{result.get('ocr_pages', 0)} pages OCR processed · {found} matched / "
                 + f"{len(schema)} Data fields searched. Review every value before approval."
             )
             if page_progress:
-                summary += "\\n\\nPAGE COMPLETION\\n" + "\\n".join(page_progress)
+                summary += "\n\nPAGE COMPLETION\n" + "\n".join(page_progress)
             if structure.get("order_warnings"):
-                summary += "\\nPAGE ORDER / DUPLICATES: " + " ".join(structure["order_warnings"])
+                summary += "\nPAGE ORDER / DUPLICATES: " + " ".join(structure["order_warnings"])
             if structure.get("missing_echoes"):
-                summary += "\\nMISSING SPECIMEN ECHOES: " + ", ".join(
+                summary += "\nMISSING SPECIMEN ECHOES: " + ", ".join(
                     item.get("field", "") for item in structure["missing_echoes"][:8]
                 )
             if structure.get("signature_count_warning"):
-                summary += "\\nSIGNATURE CHECK: " + structure["signature_count_warning"]
+                summary += "\nSIGNATURE CHECK: " + structure["signature_count_warning"]
             if structure.get("holder_count", 1) > 1:
-                summary += f"\\nJOINT HOLDERS: {structure.get('holder_count')} holder blocks detected; additional holder values are review-only until mapped to separate Data destinations."
+                summary += f"\nJOINT HOLDERS: {structure.get('holder_count')} holder blocks detected; additional holder values are review-only until mapped to separate Data destinations."
             if structure.get("holder_fields"):
                 holder_labels = sorted({str(item.get("label") or "") for item in structure["holder_fields"]})
-                summary += "\\nADDITIONAL HOLDER FIELDS: " + ", ".join(holder_labels[:10])
+                summary += "\nADDITIONAL HOLDER FIELDS: " + ", ".join(holder_labels[:10])
             if structure.get("stitched_suggestions"):
-                summary += "\\nADDRESS / EMPLOYMENT STITCH SUGGESTIONS (not auto-applied): " + "; ".join(
+                summary += "\nADDRESS / EMPLOYMENT STITCH SUGGESTIONS (not auto-applied): " + "; ".join(
                     str(item.get("field")) + " from pages " + ", ".join(str(page) for page in item.get("pages", []))
                     for item in structure["stitched_suggestions"][:5]
                 )
             if structure.get("revision_learning_required"):
                 revision = structure.get("revision_match") or {}
                 summary += (
-                    "\\nNEW / UNAPPROVED AOF REVISION · " + str(revision.get("revision_id", ""))
+                    "\nNEW / UNAPPROVED AOF REVISION · " + str(revision.get("revision_id", ""))
                     + ". Verify detected labels and confirm this layout before relying on revision-specific rules."
                 )
             if missing:
@@ -2229,8 +2229,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             preview += f", and {len(labels) - 18} more"
         answer = QMessageBox.question(
             self, "Confirm AOF revision",
-            "Confirm that you reviewed this AOF layout and its detected labels?\\n\\n"
-            + str(revision.get("revision_id") or fingerprint[:12]) + "\\n\\nDetected labels: " + preview,
+            "Confirm that you reviewed this AOF layout and its detected labels?\n\n"
+            + str(revision.get("revision_id") or fingerprint[:12]) + "\n\nDetected labels: " + preview,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -2240,7 +2240,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             structure["revision_learning_required"] = False
             structure["revision_match"] = {**revision, "status": "approved", "known": True}
             self.aof_structure = structure
-            self.pdf_summary.setText(self.pdf_summary.text() + "\\n\\nAOF revision confirmed. Revision-specific learning rules may now be used.")
+            self.pdf_summary.setText(self.pdf_summary.text() + "\n\nAOF revision confirmed. Revision-specific learning rules may now be used.")
             QMessageBox.information(self, "Revision confirmed", "This AOF fingerprint is now approved in the portable local learning store.")
         else:
             QMessageBox.warning(self, "Revision not saved", "The local revision record could not be updated.")
