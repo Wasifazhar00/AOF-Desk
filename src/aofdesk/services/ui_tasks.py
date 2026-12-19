@@ -40,12 +40,12 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
 
         cancel_token.raise_if_cancelled()
         progress("Workbook setup", 0, 0, None, "Backing up the source and installing the complete workbook in AOF Desk storage…")
-        already_managed = source_path.parent == template_directory().resolve()
+        managed_folder = (folder.parent / "Template").resolve() if working_dir else template_directory().resolve()\n        already_managed = source_path.parent == managed_folder
         backup = Path(backup_path) if backup_path else (
             source_path if already_managed else backup_file(source_path)
         )
         cancel_token.raise_if_cancelled()
-        template_path = install_template(source_path)
+        template_path = install_template(source_path, destination_dir=managed_folder)
         cancel_token.raise_if_cancelled()
         if native:
             com = None
