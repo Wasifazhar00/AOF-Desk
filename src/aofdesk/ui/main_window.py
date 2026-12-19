@@ -2411,6 +2411,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             return
         query = self.rules_search.text().casefold().strip() if hasattr(self, "rules_search") else ""
         form_filter = self.rules_form_filter.text().casefold().strip() if hasattr(self, "rules_form_filter") else ""
+        field_filter = self.rules_field_filter.text().casefold().strip() if hasattr(self, "rules_field_filter") else ""
+        self.rules_table.setSortingEnabled(False)
         self.rules_table.blockSignals(True)
         self.rules_table.setRowCount(0)
         for index, rule in enumerate(self.learning.rules):
@@ -2425,6 +2427,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             if query and query not in searchable:
                 continue
             if form_filter and form_filter not in str(rule.get("form", "*")).casefold():
+                continue
+            if field_filter and field_filter not in str(rule.get("field", "")).casefold():
                 continue
             row = self.rules_table.rowCount()
             self.rules_table.insertRow(row)
@@ -2442,6 +2446,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 item.setData(Qt.ItemDataRole.UserRole, index)
                 self.rules_table.setItem(row, column, item)
         self.rules_table.blockSignals(False)
+        self.rules_table.setSortingEnabled(True)
         self.rules_summary.setText(
             f"{len(self.learning.rules)} saved local rules · {self.rules_table.rowCount()} shown · "
             f"storage: {self.learning.path}"
