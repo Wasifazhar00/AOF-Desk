@@ -189,3 +189,7 @@ AOF final page-role classifier refinement — 19 December 2026
 - Prefer explicit customer/account section headings when distinguishing data pages from declaration prose, while retaining specimen, annexure and branch-verification priority.
 - Keep unclassified pages eligible for review extraction by default; operators can tune extract_roles and skip_roles in the portable AOF structure configuration.
 - Final verification must include all AOF structural tests, complete Windows regression, Ruff, offline OCR smoke test, installer and portable package.
+
+
+Joint-holder completion metric correction — 19 December 2026
+- Treat additional-holder review-only fields as incomplete until the operator maps and verifies their separate destinations; do not report those pages as fully complete merely because OCR found the values.
