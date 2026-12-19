@@ -2596,6 +2596,17 @@ class MainWindow(MainWindowPages, QMainWindow):
             item = QListWidgetItem(backup.stem.replace("label_rules_", ""))
             item.setData(Qt.ItemDataRole.UserRole, str(backup))
             self.learning_history_list.addItem(item)
+        if hasattr(self, "learning_audit_list"):
+            self.learning_audit_list.clear()
+            for event in reversed(self.learning.audit[-100:]):
+                stamp = event.get("timestamp", "")
+                operator = event.get("approved_by") or "Unspecified operator"
+                label = event.get("alias", "")
+                field = event.get("field", "")
+                form = event.get("form", "*")
+                self.learning_audit_list.addItem(
+                    f"{stamp} · {operator} · {label} → {field} [{form}]"
+                )
 
     def restore_learning_backup(self):
         item = self.learning_history_list.currentItem()
