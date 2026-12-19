@@ -212,6 +212,29 @@ def test_unrequested_account_opening_date_is_removed_before_mapping():
     ]
 
 
+def test_branch_name_is_normalized_to_chowk_azam():
+    from aofdesk.services.nbp_pipeline import _branch_header_fields
+
+    fields = _branch_header_fields("Branch: 1894 - CHOWK AZAM-LAYYAH ROAD", 4)
+    assert [(item["english_label"], item["value"]) for item in fields] == [
+        ("Branch Code", "1894"),
+        ("Branch Name", "CHOWK AZAM"),
+    ]
+
+
+def test_address_line_one_is_trimmed_when_city_is_separately_mapped():
+    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+
+    candidates = [
+        {"field": "Address Line 1", "value": "WARD NO 4 FATEH PUR ROAD CHOWK AZAM LAYYAH",
+         "source_label": "Present Address"},
+        {"field": "Address Line 2 (City / Tehsil)", "value": "LAYYAH"},
+    ]
+    _split_address_line_candidates(candidates)
+    assert candidates[0]["value"] == "WARD NO 4 FATEH PUR ROAD CHOWK AZAM"
+    assert candidates[1]["value"] == "LAYYAH"
+
+
 def test_prepopulated_data_identity_is_not_an_extraction_blocker():
     # Existing Data values are replaced for a new customer after candidate
     # review; identity reconciliation is reserved for mixing PDFs in-session.
