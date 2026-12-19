@@ -59,7 +59,7 @@ def test_dashboard_has_clear_workflow_and_safe_file_actions(qapp):
     assert dashboard.findChild(QFrame, "heroCard") is not None
     assert dashboard.findChild(QFrame, "actionCard") is not None
     assert dashboard.findChild(QPushButton, "primaryButton") is not None
-    assert "No Excel workbook selected" in window.xlsx_label.text()
+    assert "No saved template yet" in window.xlsx_label.text()
     assert "No PDF selected" in window.pdf_label.text()
     window.close()
 
@@ -89,8 +89,9 @@ def test_workflow_panel_shows_percentage_completion_and_recovery(qapp):
     assert panel.progress.value() == 0
     panel.set_busy("Import", "Preparing the workbook.")
     assert panel.progress.minimum() == 0
-    assert panel.progress.maximum() == 0
-    assert "Working" in panel.percent.text()
+    assert panel.progress.maximum() == 100
+    assert panel.progress.value() == 3
+    assert "3%" in panel.percent.text()
     panel.update_progress("Import", "Inspecting workbook.", 45)
     assert panel.progress.maximum() == 100
     assert panel.progress.value() == 45
@@ -199,7 +200,7 @@ def test_cancelled_single_pdf_picker_does_not_discard_batch_queue(qapp, monkeypa
 
 
 
-def test_background_progress_stays_indeterminate_when_total_is_unknown(qapp):
+def test_background_progress_shows_stage_estimate_when_total_is_unknown(qapp):
     from aofdesk.services.worker import ProgressEvent
 
     window = MainWindow()
@@ -209,8 +210,9 @@ def test_background_progress_stays_indeterminate_when_total_is_unknown(qapp):
     )
 
     assert window.progress_bar.minimum() == 0
-    assert window.progress_bar.maximum() == 0
-    assert "Working" in window.workflow_panel.percent.text()
+    assert window.progress_bar.maximum() == 100
+    assert window.progress_bar.value() > 0
+    assert "Stage estimate" in window.workflow_panel.percent.text()
     window.close()
 
 
