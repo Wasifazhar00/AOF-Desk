@@ -193,3 +193,7 @@ AOF final page-role classifier refinement — 19 December 2026
 
 Joint-holder completion metric correction — 19 December 2026
 - Treat additional-holder review-only fields as incomplete until the operator maps and verifies their separate destinations; do not report those pages as fully complete merely because OCR found the values.
+
+
+Bilingual AOF revision fingerprint — 19 December 2026
+- Include both English and Urdu extracted label text, plus normalized section headings, in revision fingerprints; add regression coverage for Urdu-only label changes.
