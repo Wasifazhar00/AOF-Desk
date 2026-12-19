@@ -223,3 +223,16 @@ Final Windows x64 build request — 19 December 2026
 - Include the opt-in LynxTSR table-structure adapter and fail-closed legacy fallbacks; keep the model feature disabled by default and do not bundle model weights.
 - Run offline OCR smoke test, installer packaging and portable package generation.
 - This build does not certify held-out AOF accuracy, real LynxTSR model performance, or PyMuPDF redistribution licensing.
+
+
+## Model-complete Windows release gate — 19 December 2026
+
+The installer and portable package must include and verify:
+- LynxTSR 0.2.0 CPU runtime and FP32 table-structure weights (official SHA-256 checks).
+- Indra OCR 1.3.1 runtime and Apache-2.0 Tiny v1 model weights for Latin-script second-opinion OCR only.
+- ONNX Runtime CPU binaries and OpenCV dependencies collected by PyInstaller.
+- Offline startup asset manifest covering both model folders.
+- Synthetic CPU smoke tests for both model engines before installer creation.
+- No customer PDFs, workbooks, extracted values, or personal data in build artifacts or repository.
+
+The full multilingual Indra model weights are not included because their separate modified OpenRAIL-M licence imposes restrictions. Urdu scanned-text OCR remains with the existing bundled Tesseract Urdu model. LynxTSR is structure-only; PyMuPDF native text remains authoritative. All uncertain outputs remain subject to operator review.
