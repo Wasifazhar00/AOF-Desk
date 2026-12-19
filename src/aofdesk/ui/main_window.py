@@ -2199,10 +2199,28 @@ class MainWindow(MainWindowPages, QMainWindow):
         QMessageBox.information(self, "Confidence review",
             f"Marked {applied} eligible native-text values as Update. Nothing was written; review and save separately.")
 
+    def filter_candidates_by_section(self, selected):
+        """Filter review rows by the section inferred from the source PDF page."""
+        if not hasattr(self, "candidate_table"):
+            return
+        selected = str(selected or "All sections")
+        for row, candidate in enumerate(getattr(self, "candidates", [])):
+            section = str(candidate.get("section") or "Unassigned")
+            self.candidate_table.setRowHidden(
+                row, selected != "All sections" and section != selected
+            )
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]
         self.candidates = result["candidates"]
+        if hasattr(self, "section_filter"):
+            self.section_filter.blockSignals(True)
+            self.section_filter.clear()
+            self.section_filter.addItem("All sections")
+            for section in sorted({str(item.get("section") or "Unassigned") for item in self.candidates}):
+                self.section_filter.addItem(section)
+            self.section_filter.setCurrentIndex(0)
+            self.section_filter.blockSignals(False)
         quality = analyze_aof_candidates(self.candidates, self.schema)
         duplicate_by_field = {item["field"]: item for item in quality.get("duplicate_fields", [])}
         for candidate in self.candidates:
