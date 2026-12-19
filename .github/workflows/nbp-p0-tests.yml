@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - "src/aofdesk/services/nbp_table_extraction.py"
+      - "src/aofdesk/services/lynxtsr_adapter.py"
+      - "tests/test_lynxtsr_adapter.py"
       - "tests/test_nbp_table_extraction.py"
       - "scripts/benchmark_nbp.py"
       - "tests/test_benchmark_nbp.py"
@@ -41,7 +43,7 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements-win.lock
           python -m pip check
       - name: Run focused NBP P0 tests
-        run: python -m pytest -q tests/test_nbp_table_extraction.py tests/test_urdu_bbox_ocr.py tests/test_nbp_fixtures.py tests/test_worker.py tests/test_nbp_pipeline.py tests/test_ui_no_process_events.py tests/test_asset_integrity.py tests/test_calibrate.py tests/test_benchmark_nbp.py
+        run: python -m pytest -q tests/test_nbp_table_extraction.py tests/test_lynxtsr_adapter.py tests/test_urdu_bbox_ocr.py tests/test_nbp_fixtures.py tests/test_worker.py tests/test_nbp_pipeline.py tests/test_ui_no_process_events.py tests/test_asset_integrity.py tests/test_calibrate.py tests/test_benchmark_nbp.py
       - name: Run full regression suite
         run: python -m pytest -q --timeout=120 --timeout-method=thread
       - name: Enforce lint
