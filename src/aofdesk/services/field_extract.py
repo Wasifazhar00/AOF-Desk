@@ -249,7 +249,7 @@ def _geometry_rows(page: ExtractedPage) -> list[list[tuple[float, float, float, 
 
 
 def _geometry_candidates(page: ExtractedPage, aliases: list[str],
-                         all_labels: list[str]) -> list[dict]:
+                         all_labels: list[str], mode: str = "exact") -> list[dict]:
     """Extract a value from the same visual row as its label."""
     if not page.word_boxes:
         return []
@@ -257,7 +257,7 @@ def _geometry_candidates(page: ExtractedPage, aliases: list[str],
     for row in _geometry_rows(page):
         line = " ".join(word[4] for word in row)
         for alias in aliases:
-            match = _find_label(line, alias, "contains", all_labels)
+            match = _find_label(line, alias, mode, all_labels)
             if not match:
                 continue
             positions = []
@@ -272,7 +272,7 @@ def _geometry_candidates(page: ExtractedPage, aliases: list[str],
             )
             stop_index = len(row)
             for other in all_labels:
-                other_match = _find_label(line, other, "contains", all_labels)
+                other_match = _find_label(line, other, mode, all_labels)
                 if other_match and other_match.start() > match.end():
                     next_index = next(
                         (i for i, (start, _, _) in enumerate(positions)
@@ -367,7 +367,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         seen_ocr = set()
         for page in pages:
             # Preserve table columns and side-by-side fields using positioned words.
-            layout_found = _geometry_candidates(page, aliases, all_labels)
+            layout_found = _geometry_candidates(page, aliases, all_labels, mode)
             if layout_found:
                 native_occurrences.extend(layout_found)
                 continue
