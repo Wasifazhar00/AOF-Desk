@@ -238,7 +238,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     }
     skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
     extract_roles = set(structure_config.get("extract_roles") or [
-        "data", "specimen", "branch_verification", "annexure_kyc",
+        "data", "specimen", "branch_verification", "annexure_kyc", "unknown",
     ])
     skipped_pages = {
         item["page"] for item in preliminary_structure.get("pages", [])
