@@ -144,6 +144,7 @@ def complete_manual_region_ocr(window, payload):
                 target_cell=candidate.get("target_cell", ""),
                 note="Operator-approved page-relative PDF region",
                 region_anchor=selection,
+                approved_by=(window.operator_input.text() if hasattr(window, "operator_input") else ""),
             )
             window.status.setText("PDF value recovered · approved region rule saved locally")
         else:
@@ -285,7 +286,8 @@ def approve_selected_learning(window):
             window.learning.teach(alias, field, form=scope,
                 target_sheet=candidate.get("target_sheet") or "Data",
                 target_cell=candidate.get("target_cell") or "",
-                note="Operator-approved label mapping")
+                note="Operator-approved label mapping",
+                approved_by=(window.operator_input.text() if hasattr(window, "operator_input") else ""))
         window.refresh_rules_list()
         window.status.setText(f"{len(mappings)} label mapping(s) approved for {scope}")
         window._workflow_complete("Learning saved",
