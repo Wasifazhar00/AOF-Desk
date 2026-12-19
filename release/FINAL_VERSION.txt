@@ -144,3 +144,16 @@ AOF routing accepts 3–5 page Account Opening Forms from the supported AOF temp
 Append-only register exports are kept in a separate workbook to preserve the AOF template's form objects and print layout.
 
 Retained AOF form-heading detection when creating a separate batch register workbook.
+
+
+AOF structural safeguards expansion — 19 December 2026
+- Classify each AOF page by data, declaration, specimen, branch verification, annexure/KYC or unknown role before extraction; remove fixed page-three assumptions and route using portable skip-role configuration.
+- Detect and skip blank/duplicate pages, report page-order anomalies, and fingerprint revisions from normalized labels and section headings.
+- Tag extracted fields with page role, section, holder index, primary/echo identity, source page and bounding-box provenance.
+- Compare repeated fields within the same holder only; flag conflicts and missing specimen echoes.
+- Detect repeated joint-holder blocks and expose additional-holder fields as read-only review rows until separate Data destinations are configured.
+- Detect labelled signature/photo regions using local crop ink-density heuristics; report declaration acknowledgement only when machine-readable evidence exists.
+- Add per-page field/flag counts and review-completion percentages, section filtering, and configurable stitching suggestions that are never auto-applied.
+- Persist pending/approved AOF revision fingerprints and scope learned mappings to an operator-approved revision.
+- Write source provenance to the app-owned AOF_Extraction worksheet and as comments on approved Data cells without changing the visible Data layout.
+- Run complete Windows tests, Ruff, offline OCR smoke test, installer and portable package build against this exact main-branch head. Signature/photo detection remains a heuristic and requires validation against real AOF templates.
