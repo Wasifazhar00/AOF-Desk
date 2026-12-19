@@ -81,3 +81,7 @@ Final validation request — lint cleanup and mixed-page QA (2026-12-19)
 - Re-run Windows tests and Ruff after the previous run passed 242 tests but stopped on three lint findings.
 - Include mixed-page region OCR provenance, vertical-overlap row clustering, and field-threshold QA warnings.
 - Build installer and portable folder only after the full validation stage succeeds.
+
+Release candidate validation — AcroForm QA evidence (2026-12-19)
+- Validate AcroForm widget bounding boxes in the QA candidate grid.
+- Run the full 245-test suite, Ruff, offline OCR smoke test, installer and portable-folder packaging against the latest main commit.
