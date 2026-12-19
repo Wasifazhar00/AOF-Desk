@@ -6,6 +6,7 @@ from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 from aofdesk.services.ocr import ocr_pdf_region_data
 from aofdesk.services.field_extract import is_suspicious_value
 from aofdesk.services.error_guidance import explain_error
+from aofdesk.services.learning import LabelLearningStore
 
 
 def select_pdf_region(window):
@@ -95,6 +96,15 @@ def complete_manual_region_ocr(window, payload):
     candidate["validation_error"] = ""
     candidate["mapping_resolution"] = "Operator-selected PDF region"
     selection["page_size"] = result.get("page_size", [])
+    try:
+        import fitz
+        with fitz.open(str(window.pdf_path)) as document:
+            page = document[int(selection["page_index"])]
+            selection["template_fingerprint"] = LabelLearningStore.page_template_fingerprint(
+                [float(page.rect.width), float(page.rect.height)], page.get_text("text")
+            )
+    except Exception:
+        selection["template_fingerprint"] = ""
     candidate["region_anchor"] = selection
     window.candidate_table.item(row, 1).setText(value)
     window.candidate_table.item(row, 2).setText(str(candidate["page"]))
