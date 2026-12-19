@@ -89,8 +89,19 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
         "populated_expected": 0, "populated_exact_correct": 0,
     }
     per_form = []
+    seen_form_ids = set()
+    held_out_flags = []
     for form in truth["forms"]:
-        pdf_path = Path(form["pdf"]).expanduser().resolve()
+        form_id = str(form.get("id") or "").strip()
+        if not form_id or form_id in seen_form_ids:
+            raise ValueError("Every benchmark form needs a unique, non-empty id.")
+        seen_form_ids.add(form_id)
+        held_out_flags.append(str(form.get("split", "")).casefold() == "held_out")
+        raw_pdf_path = Path(form["pdf"]).expanduser()
+        pdf_path = (
+            raw_pdf_path if raw_pdf_path.is_absolute()
+            else (truth_path.parent / raw_pdf_path)
+        ).resolve()
         if not pdf_path.is_file():
             raise FileNotFoundError(f"Benchmark PDF is missing: {pdf_path.name}")
         expected = form.get("fields") or []
@@ -111,8 +122,19 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
     def rate(correct, count):
         return correct / count if count else None
 
+    qualified = (
+        totals["forms"] >= 5
+        and totals["expected_fields"] >= 100
+        and all(held_out_flags)
+    )
     report = {
         "schema_version": 1,
+        "benchmark_qualification": "qualified" if qualified else "provisional",
+        "qualification_requirements": {
+            "minimum_forms": 5,
+            "minimum_expected_fields": 100,
+            "all_forms_marked_held_out": True,
+        },
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "benchmark_type": "held-out operator-verified NBP forms",
         "forms": totals["forms"],
@@ -151,6 +173,7 @@ def render_markdown(report: dict) -> str:
         f"- Generated (UTC): {report['generated_at_utc']}",
         f"- Forms: {report['forms']}",
         f"- Expected fields: {report['expected_fields']}",
+        f"- Qualification: {report.get('benchmark_qualification', 'provisional').upper()}",
         "",
         "| Metric | Result | Correct / total |",
         "|---|---:|---:|",
@@ -159,6 +182,7 @@ def render_markdown(report: dict) -> str:
         f"| Empty-value correctness | {percent(report['empty_value_correctness'])} | {report['empty_correct']} / {report['empty_expected']} |",
         f"| Populated-field exact-match rate | {percent(report['populated_exact_match_rate'])} | {report['populated_exact_correct']} / {report['populated_expected']} |",
         "",
+        "A qualified report requires at least 5 forms, 100 expected fields, and every form marked split=held_out. Otherwise results are provisional and must not support a public accuracy claim.",
         "Only operator-verified held-out forms belong in this benchmark. Keep PDFs and ground-truth files local; this report contains aggregate metrics only.",
         "",
     ])
