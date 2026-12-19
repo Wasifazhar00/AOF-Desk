@@ -254,3 +254,4 @@ Final multilingual Indra build refresh — 19 December 2026
 - Pin Indra OCR 1.3.1 default multilingual model weights to Hugging Face tag v1.2.0 and use the upstream package's official model file patterns with math weights excluded.
 - Bundle the exact upstream MODEL_LICENSE text as models/indra_default/LICENSE and the AOF Desk personal-use notice beside it; hash both in the offline manifest.
 - Verify model assets and license, run full Indra CPU inference smoke test, all Windows tests, Ruff, Tesseract offline smoke test, and generate fresh installer and portable artifacts.
+\n\nFINAL VERSION regression update: parse inline label/value pairs in merged bilingual table cells (including Account Opening Date) and keep ordinary blank value cells unchanged. Regression coverage: tests/test_inline_colon_cells.py.\n
