@@ -102,3 +102,4 @@ Final Learning release: searchable editable rules, suggestions, bulk approvals, 
 Validation correction: explicit Data-scope assertions and backup restore fixture.
 Learning workspace completion: tabbed Rules/Suggestions/Conflicts/Region Anchors/Import-Export/History, selective import preview, Urdu matching, field-type validation hints, template fingerprints, audit trail, and global-rule safeguards.
 Learning final QA fixes: legacy region-anchor compatibility, exact fingerprint lookup, audited toggles/conflict resolution, editable field-type hints and import selection.
+Final UI regression fix: preserve the ten-column extraction review grid while the Learning rules editor uses eleven columns.
