@@ -201,8 +201,11 @@ def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
         for text in page_texts for line in (text or "").splitlines()
         if any(normalize_text(term) in normalize_text(line) for term in SECTION_PATTERNS)
     }
-    payload = json.dumps({"labels": sorted(labels), "headings": sorted(headings)},
-                         ensure_ascii=False, separators=(",", ":"))
+    payload = json.dumps({
+        "page_count": len(page_texts),
+        "labels": sorted(labels),
+        "headings": sorted(headings),
+    }, ensure_ascii=False, separators=(",", ":"))
     return sha256(payload.encode("utf-8")).hexdigest()
 
 def _holder_indices(page_texts: list[str]) -> dict[int, int]:
