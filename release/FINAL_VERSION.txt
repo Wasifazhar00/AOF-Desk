@@ -163,3 +163,10 @@ AOF structural validation retry — 19 December 2026
 - Corrected test-collection syntax in the expanded provenance writer and reviewed-save UI.
 - Include dynamic page-role routing (no fixed page-three exclusion), page/holder consistency, revision learning, section review, and source provenance checks in this build.
 - Require the complete Windows test and Ruff stages to pass before packaging.
+
+
+AOF structural validation retry 2 — 19 December 2026
+- Fix the page-role extractor API so skip_pages is a supported optional argument and verify page three remains extractable when it is not a declaration page.
+- Update review-grid regression for the two new Section and Holder/Echo columns.
+- Preserve Unicode Urdu text in duplicate-page hashes so Urdu-only pages are not misclassified as blank.
+- Re-run complete Windows tests and Ruff before producing installer and portable artifacts.
