@@ -189,7 +189,7 @@ def _section_for_field(field: dict, page_layout: dict) -> str:
 
 def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
     def stable_label(value: Any) -> str:
-        return re.sub(r"\\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
+        return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
     labels = {
         stable_label(label)
         for item in fields
