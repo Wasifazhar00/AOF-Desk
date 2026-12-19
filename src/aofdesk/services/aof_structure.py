@@ -531,11 +531,16 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         occurrences = by_label.get(key, [])
         if occurrences:
             primary = occurrences[0]
-            candidate["occurrence_role"] = "primary" if candidate.get("page") == primary.get("page") else "echo"
+            candidate_page = candidate.get("page")
+            source_occurrence = next(
+                (item for item in occurrences if str(item.get("page")) == str(candidate_page)),
+                primary,
+            )
+            candidate["occurrence_role"] = "primary" if source_occurrence is primary else "echo"
             candidate["primary_page"] = primary.get("page")
-            candidate["holder_index"] = primary.get("holder_index", 1)
-            candidate["section"] = primary.get("section", "Unassigned")
-            candidate["page_role"] = primary.get("page_role", "unknown")
+            candidate["holder_index"] = source_occurrence.get("holder_index", 1)
+            candidate["section"] = source_occurrence.get("section", "Unassigned")
+            candidate["page_role"] = source_occurrence.get("page_role", "unknown")
             conflict = next((item for item in consistency
                              if item["field"] == key and item["status"] == "conflict"), None)
             if conflict:
@@ -579,8 +584,18 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             if page["candidate_count"] else None
         )
     fingerprint = _fingerprint(extracted_fields, page_texts)
+    detected_labels = sorted({str(item.get("english_label") or "").strip()
+                             for item in extracted_fields if str(item.get("english_label") or "").strip()})
+    holder_fields = [
+        {"label": item.get("english_label", ""), "value": item.get("value", ""),
+         "page": item.get("page"), "holder_index": item.get("holder_index", 1),
+         "section": item.get("section", "Unassigned"), "source_bbox": item.get("row_bbox"),
+         "source_method": item.get("source_value", "text")}
+        for item in extracted_fields if int(item.get("holder_index") or 1) > 1
+    ]
     return {
         "pages": pages, "duplicate_pages": duplicate_pages,
+        "detected_labels": detected_labels, "holder_fields": holder_fields,
         "order_warnings": order_warnings, "consistency": consistency,
         "missing_echoes": missing_echoes, "holder_count": declared_holders,
         "signature_box_count": signature_boxes,
