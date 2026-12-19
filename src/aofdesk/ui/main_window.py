@@ -2552,7 +2552,17 @@ class MainWindow(MainWindowPages, QMainWindow):
         try:
             form = self.form_input.text().strip()
             if form in ("", "*"):
-                raise ValueError("Choose a specific PDF profile. Global rules should be created deliberately, not by accident.")
+                if not self.allow_global_rule.isChecked():
+                    raise ValueError("Choose a specific PDF profile, or explicitly enable the global-mapping checkbox.")
+                answer = QMessageBox.warning(
+                    self, "Confirm global learning rule",
+                    "This mapping can be considered for every form profile. Use it only when the label has the same meaning and Data destination everywhere.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    return
+                form = "*"
             self.learning.teach(self.alias_input.text(), self.field_input.text(),
                                 form=form, target_sheet=self.sheet_input.text(),
                                 target_cell=self.cell_input.text(),
