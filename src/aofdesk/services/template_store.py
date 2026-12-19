@@ -5,10 +5,12 @@ and workbook-native content). It is never used as a customer output file.
 """
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
 from .backup import backup_file
+from .portable_paths import portable_folder
 
 
 def template_directory() -> Path:
