@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from aofdesk.services.portable_paths import portable_folder, portable_root
 
 
