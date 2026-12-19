@@ -65,7 +65,7 @@ def test_dashboard_has_clear_workflow_and_safe_file_actions(qapp):
 
 def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     window = MainWindow()
-    assert window.candidate_table.columnCount() == 10
+    assert window.candidate_table.columnCount() == 12
     assert window.candidate_table.horizontalHeaderItem(0).text() == "English field"
     assert window.candidate_table.horizontalHeaderItem(8).text() == "Source bbox"
     assert any(button.text() == "OCR Urdu labels"
