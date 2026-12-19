@@ -206,7 +206,8 @@ def _geometry_table_rows(page: fitz.Page) -> list[list[tuple[str, tuple]]]:
     return _rows_from_word_boxes(usable)
 
 
-def _pairing_confidence(label_bbox, value_bbox, row_bbox, *, inline=False) -> float:
+def _pairing_confidence(label_bbox, value_bbox, row_bbox, *, inline=False,
+                        intervening_bboxes=()) -> float:
     """Estimate label/value pairing quality from alignment and spatial proximity."""
     if not label_bbox or not row_bbox:
         return 0.0
@@ -229,7 +230,15 @@ def _pairing_confidence(label_bbox, value_bbox, row_bbox, *, inline=False) -> fl
     gap = vx0 - lx1
     normalized_gap = max(0.0, gap) / max(label_height, value_height)
     gap_quality = math.exp(-abs(math.log((normalized_gap + 0.08) / 1.25)))
-    intervening_quality = 1.0 if gap <= max(label_height, value_height) * 4 else 0.55
+    has_intervening_block = any(
+        float(other[0]) < vx0 and float(other[2]) > lx1
+        and min(float(other[3]), vy1) - max(float(other[1]), ly0)
+        >= min(label_height, value_height) * 0.45
+        for other in intervening_bboxes if other and len(other) == 4
+    )
+    intervening_quality = 0.25 if has_intervening_block else 1.0
+    if gap > max(label_height, value_height) * 4:
+        intervening_quality *= 0.75
     score = 0.45 * vertical_alignment + 0.35 * gap_quality + 0.20 * intervening_quality
     if gap < -max(label_height, value_height) * 0.25:
         score *= 0.7
@@ -442,7 +451,13 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), source,
             source_urdu, source, page_number, row_bbox,
-            _pairing_confidence(label_bbox, value_bbox, row_bbox),
+            _pairing_confidence(
+                label_bbox, value_bbox, row_bbox,
+                intervening_bboxes=[
+                    bbox for index, (_text, bbox) in enumerate(cells)
+                    if index not in (label_index, value_index) and bbox
+                ],
+            ),
             urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
             urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
             source_label_bbox=parts.english_bbox or label_bbox,
