@@ -700,7 +700,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     """Map paired English PDF labels to Data destinations without order guessing."""
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.field_extract import is_suspicious_value
-    from aofdesk.services.urdu_quality import calibrate_confidence, confidence_threshold
+    from aofdesk.services.urdu_quality import confidence_threshold
 
     catalog = label_catalog or {}
     prepared = []
@@ -840,12 +840,9 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         english_confidence = float(selected.get("english_confidence", 1.0))
         value_confidence = float(selected.get("value_confidence", 1.0))
         raw_confidence = min(pairing_confidence, english_confidence, value_confidence)
-        calibration = calibrate_confidence(raw_confidence, str(item.get("field", "default")))
-        calibrated_confidence = calibration["calibrated"]
-        confidence = (
-            round(calibrated_confidence * 100, 1)
-            if calibrated_confidence is not None else None
-        )
+        # This score measures native label/value geometry and text evidence.
+        # OCR calibration is applied separately to Urdu OCR confidence only.
+        confidence = round(raw_confidence * 100, 1)
         field_confidence_threshold = round(
             confidence_threshold(str(item.get("field", "default"))) * 100, 1
         )
@@ -868,7 +865,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "target_sheet": target_sheet,
             "confidence": confidence,
             "confidence_raw": round(raw_confidence * 100, 1),
-            "confidence_calibration_status": calibration["status"],
+            "confidence_calibration_status": "geometry_raw",
             "confidence_threshold": field_confidence_threshold,
             "pairing_confidence": pairing_confidence,
             "english_confidence": english_confidence,
