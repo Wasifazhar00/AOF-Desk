@@ -97,6 +97,8 @@ foreach ($Model in $LynxFiles) {
     $Actual = (Get-FileHash -Algorithm SHA256 $Target).Hash.ToLowerInvariant()
     if ($Actual -ne $Model.Sha256) { throw "LynxTSR model hash mismatch: $($Model.Name)" }
 }
+python scripts/copy_lynxtsr_license.py --output $LynxWeights
+if ($LASTEXITCODE -ne 0) { throw "LynxTSR licence and NOTICE files could not be packaged." }
 python scripts/fetch_indra_tiny.py --output $IndraWeights
 if ($LASTEXITCODE -ne 0) { throw "Indra Tiny offline model provisioning failed." }
 python scripts/smoke_test_ai_engines.py --lynxtsr $LynxWeights --indra $IndraWeights
