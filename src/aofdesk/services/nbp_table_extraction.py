@@ -963,7 +963,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         "business", "self employed", "self-employed", "sole proprietor",
         "soleproprietor", "trader", "merchant", "proprietor", "shop owner",
     ))
-    for item in schema:        target = str(item.get("target_cell", "")).strip().upper()
+    for item in schema:
+        target = str(item.get("target_cell", "")).strip().upper()
         value_type = str(item.get("value_type", "")).casefold()
         if value_type == "businessname" and not business_context:
             prepared.append((item, [], set(), True))
