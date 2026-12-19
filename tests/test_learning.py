@@ -231,7 +231,9 @@ def test_merge_rules_only_combines_identical_destinations(tmp_path):
     assert merged["aliases"] == ["Client Name", "Applicant Name"]
     assert merged["urdu_aliases"] == ["کلائنٹ نام"]
     assert len(store.rules) == 1
-    assert store.rules[0]["hit_count"] == 0
+    assert store.resolve("Applicant Name", form="NBP", target_sheet="Data", target_cell="E5")
+    assert store.resolve("کلائنٹ نام", form="NBP", target_sheet="Data", target_cell="E5")
+    assert store.rules[0]["hit_count"] == 2
     assert store.audit[-1]["action"] == "merge_rules"
 
 
