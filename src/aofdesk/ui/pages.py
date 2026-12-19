@@ -496,7 +496,9 @@ class MainWindowPages:
         scan_anchors = QPushButton("Scan current PDF for matching anchors")
         scan_anchors.clicked.connect(self.preview_saved_region_anchors)
         region_preview_actions.addWidget(scan_anchors)
-        region_preview_actions.addStretch()
+        apply_anchor = QPushButton("Apply selected anchor to selected review field")
+        apply_anchor.clicked.connect(self.apply_selected_region_anchor)
+        region_preview_actions.addWidget(apply_anchor)
         advanced_box.addLayout(region_preview_actions)
         self.learning_region_preview_table = QTableWidget(0, 5)
         self.learning_region_preview_table.setHorizontalHeaderLabels(
