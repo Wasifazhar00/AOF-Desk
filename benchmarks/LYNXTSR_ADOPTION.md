@@ -36,7 +36,7 @@ The PDF's PyMuPDF text layer remains authoritative. Render/crop each detected ta
 
 The runtime bridge and adapter provide a replaceable table-grid provider with:
 1. Input: upright crop image, crop-to-PDF transform, and native PyMuPDF words with PDF-point boxes.
-2. Output: cell rectangles, row/column boundaries, merged-cell spans, assigned native words, and engine/version/hash provenance.
+2. Output: cell rectangles, row/column indices, merged-cell spans, assigned native words, and engine/version/hash provenance.
 3. Validation: all output boxes finite and inside the crop; no empty/inverted cells; stable reading order; words assigned at most once unless a merged cell explicitly spans them; all coordinates reversible to PDF points.
 4. Fallback: the bridge fails closed with a typed error on missing local weights or missing optional package. The caller must catch this and use `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks. Production fallback orchestration is not yet wired into the extractor.
 5. AOF pairing: pass normalized cell rows to the existing `pair_table_row` logic so Patterns A-F, Urdu-only alias subrows, and current safety checks remain in force.
