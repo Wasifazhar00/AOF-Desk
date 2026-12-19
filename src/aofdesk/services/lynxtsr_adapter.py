@@ -17,6 +17,8 @@ class GridCell:
     bbox: tuple[float, float, float, float]
     row_span: int = 1
     col_span: int = 1
+    row_index: int | None = None
+    col_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,8 @@ class AssignedCell:
     row_span: int
     col_span: int
     word_count: int
+    row_index: int = 0
+    col_index: int = 0
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,8 @@ def adapt_structure_grid(
                     bbox=tuple(raw.get("bbox", ())),
                     row_span=int(raw.get("row_span", 1)),
                     col_span=int(raw.get("col_span", 1)),
+                    row_index=raw.get("row_index"),
+                    col_index=raw.get("col_index"),
                 )
             else:
                 raise GridValidationError("cell must be GridCell or mapping")
@@ -98,7 +104,7 @@ def adapt_structure_grid(
                 raise GridValidationError("cell lies outside the table crop")
             if cell.row_span < 1 or cell.col_span < 1:
                 raise GridValidationError("cell spans must be positive")
-            row.append(GridCell(box, cell.row_span, cell.col_span))
+            row.append(GridCell(box, cell.row_span, cell.col_span, row_index, len(row)))
         if not row:
             raise GridValidationError("predicted grid contains an empty row")
         cells_by_row.append(row)
@@ -144,6 +150,8 @@ def adapt_structure_grid(
             output_cells.append(AssignedCell(
                 text=text, bbox=pdf_box, row_span=cell.row_span,
                 col_span=cell.col_span, word_count=len(selected),
+                row_index=cell.row_index if cell.row_index is not None else len(output_rows),
+                col_index=cell.col_index if cell.col_index is not None else len(output_cells),
             ))
         output_rows.append(tuple(output_cells))
 
