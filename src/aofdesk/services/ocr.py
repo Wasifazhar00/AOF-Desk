@@ -165,7 +165,7 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
             key = (data["page_num"][index], data["block_num"][index],
                    data["par_num"][index], data["line_num"][index])
             lines.setdefault(key, []).append(word)
-    raw_text = "\\n".join(" ".join(items) for items in lines.values())
+    raw_text = "\n".join(" ".join(items) for items in lines.values())
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
     return {
@@ -263,8 +263,8 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
                 round(clip.y0 + (top + height) / scale, 2),
                 normalized_word["text"],
                 round(score, 1),
-            )))
-    raw_text = "\\n".join(" ".join(items) for items in lines.values())
+            ))
+    raw_text = "\n".join(" ".join(items) for items in lines.values())
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
     return {
