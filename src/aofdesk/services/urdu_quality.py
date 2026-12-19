@@ -92,7 +92,17 @@ def calibrate_confidence(raw_score: float | None, field: str = "default") -> dic
     if str(config.get("status", "")).casefold() != "calibrated" or not points:
         return {"raw": raw, "calibrated": raw, "status": "uncalibrated"}
     normalized_points = []
+    bins = []
     for point in points:
+        if isinstance(point, dict) and {"confidence_min", "confidence_max", "accuracy"} <= set(point):
+            try:
+                bins.append((
+                    float(point["confidence_min"]), float(point["confidence_max"]),
+                    float(point["accuracy"]),
+                ))
+            except (TypeError, ValueError):
+                continue
+            continue
         if isinstance(point, dict):
             x = point.get("raw", point.get("x"))
             y = point.get("calibrated", point.get("y"))
@@ -104,6 +114,16 @@ def calibrate_confidence(raw_score: float | None, field: str = "default") -> dic
             normalized_points.append((float(x), float(y)))
         except (TypeError, ValueError):
             continue
+    if bins:
+        raw_percent = raw * 100.0
+        for low, high, accuracy in bins:
+            if low <= raw_percent <= high:
+                return {"raw": raw, "calibrated": max(0.0, min(1.0, accuracy)),
+                        "status": "calibrated"}
+        nearest = min(bins, key=lambda item: min(abs(raw_percent - item[0]),
+                                                 abs(raw_percent - item[1])))
+        return {"raw": raw, "calibrated": max(0.0, min(1.0, nearest[2])),
+                "status": "calibrated_extrapolated"}
     normalized_points.sort()
     if not normalized_points:
         return {"raw": raw, "calibrated": raw, "status": "invalid_calibration"}
