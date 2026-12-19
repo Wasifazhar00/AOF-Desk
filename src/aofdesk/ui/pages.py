@@ -3,9 +3,69 @@ from aofdesk.ui.extraction_actions import (
     select_pdf_region, load_sheet_corrections, approve_selected_learning,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
     QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
+
+
+
+class FormSelectionButton(QPushButton):
+    """Checkable form-sheet button with QListWidgetItem-compatible helpers."""
+
+    def __init__(self, label, checked=True, parent=None):
+        super().__init__(label, parent)
+        self.setCheckable(True)
+        self.setChecked(bool(checked))
+        self.setMinimumHeight(48)
+        self.setToolTip("Select this form sheet for preview, printing and PDF export.")
+        self.setStyleSheet(
+            "QPushButton{text-align:left;padding:10px 13px;border-radius:9px;}"
+            "QPushButton:checked{background:#e6efff;color:#174783;border:2px solid #3974c6;}"
+        )
+
+    def checkState(self):
+        from PySide6.QtCore import Qt
+        return Qt.CheckState.Checked if self.isChecked() else Qt.CheckState.Unchecked
+
+    def setCheckState(self, state):
+        from PySide6.QtCore import Qt
+        self.setChecked(state == Qt.CheckState.Checked)
+
+
+class FormButtonSelector(QFrame):
+    """Grid of large form buttons, avoiding a dense checkbox list."""
+
+    from PySide6.QtCore import Signal
+    itemChanged = Signal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._buttons = []
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(6, 6, 6, 6)
+        self._grid.setSpacing(9)
+
+    def clear(self):
+        for button in self._buttons:
+            self._grid.removeWidget(button)
+            button.deleteLater()
+        self._buttons.clear()
+
+    def addItem(self, item):
+        from PySide6.QtCore import Qt
+        button = FormSelectionButton(
+            item.text(), item.checkState() == Qt.CheckState.Checked, self
+        )
+        button.toggled.connect(lambda checked, current=button: self.itemChanged.emit(current))
+        index = len(self._buttons)
+        self._buttons.append(button)
+        self._grid.addWidget(button, index // 2, index % 2)
+
+    def count(self):
+        return len(self._buttons)
+
+    def item(self, index):
+        return self._buttons[index]
 
 
 class MainWindowPages:
@@ -435,8 +495,7 @@ class MainWindowPages:
         self.form_discovery_table.setAlternatingRowColors(True)
         self.form_discovery_table.setMaximumHeight(220)
         box.addWidget(self.form_discovery_table)
-        self.forms_list = QListWidget()
-        self.forms_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.forms_list = FormButtonSelector()
         self.forms_list.itemChanged.connect(self.update_forms_summary)
         box.addWidget(self.forms_list, 1)
         row = QHBoxLayout()
