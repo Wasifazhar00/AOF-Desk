@@ -71,3 +71,8 @@ Validation request — NBP OCR and quality pipeline (2026-12-19)
 - Show candidate provenance, confidence, and label/value source bounding boxes in the QA review grid.
 - Add privacy-preserving held-out NBP benchmark metrics; do not claim 99% without independent held-out results.
 - Run the complete Windows test, lint, offline OCR smoke test, installer, and portable package workflow.
+
+Follow-up validation request — region OCR and QA fixes (2026-12-19)
+- Run the complete Windows suite after shared Urdu post-processing was wired into full-page and region OCR.
+- Validate word-level PDF-coordinate preservation and the one-click Urdu OCR review UI.
+- Package the offline OCR assets and portable application only after all tests pass.
