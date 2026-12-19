@@ -207,7 +207,8 @@ def _holder_indices(page_texts: list[str]) -> dict[int, int]:
 def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                           extracted_fields: list[dict] | None = None,
                           candidates: list[dict] | None = None,
-                          stitch_rules: list[dict] | None = None) -> dict:
+                          stitch_rules: list[dict] | None = None,
+                          *, measure_regions: bool = True) -> dict:
     """Classify pages and run AOF-specific structural safeguards."""
     extracted_fields = extracted_fields or []
     candidates = candidates or []
@@ -231,8 +232,14 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             if blank:
                 role = "blank"
             page_fields = [item for item in extracted_fields if int(item.get("page") or 0) == number]
-            signatures = _region_presence(page, SIGNATURE_LABELS, "signature")
-            photo = _region_presence(page, PHOTO_LABELS, "photo")
+            signatures = (_region_presence(page, SIGNATURE_LABELS, "signature")
+                          if measure_regions else {"detected": False, "present": None,
+                                                   "label": None, "ink_ratio": None,
+                                                   "status": "deferred"})
+            photo = (_region_presence(page, PHOTO_LABELS, "photo")
+                     if measure_regions else {"detected": False, "present": None,
+                                              "label": None, "ink_ratio": None,
+                                              "status": "deferred"})
             pages.append({
                 "page": number, "role": role, "roles": roles,
                 "role_confidence": role_confidence, "blank": blank,
@@ -260,7 +267,10 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         page["holder_index"] = holder_pages.get(page["page"], 1)
     # Tag every extracted field with page role, section and holder context.
     for field in extracted_fields:
-        number = int(field.get("page") or 0)
+        try:
+            number = int(field.get("page") or 0)
+        except (TypeError, ValueError):
+            number = 0
         if 1 <= number <= len(pages):
             page = pages[number - 1]
             field["page_role"] = page["role"]
@@ -363,7 +373,10 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                 )
                 candidate["needs_review"] = True
         else:
-            number = int(candidate.get("page") or 0)
+            try:
+                number = int(candidate.get("page") or 0)
+            except (TypeError, ValueError):
+                number = 0
             if 1 <= number <= len(pages):
                 candidate["page_role"] = pages[number - 1]["role"]
                 candidate["holder_index"] = pages[number - 1]["holder_index"]
