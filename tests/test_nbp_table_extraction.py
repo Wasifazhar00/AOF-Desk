@@ -642,7 +642,7 @@ def test_extractor_routes_by_supplied_page_roles_not_fixed_page_three(tmp_path):
     doc = fitz.open()
     for value in ("Current", "Declaration text only", "Savings"):
         page = doc.new_page()
-        page.insert_text((40, 60), f"Account Type: {value}(نوع)")
+        page.insert_text((40, 60), f"Account Type: {value}(label)")
     doc.save(path)
     doc.close()
 
