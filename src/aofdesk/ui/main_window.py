@@ -4,7 +4,7 @@ import sys
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidgetItem, QMessageBox, QStackedWidget,
-    QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
+    QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar, QMenu
 )
 
 from aofdesk.services.field_extract import (
@@ -34,7 +34,7 @@ from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.tour_dialog import GuidedTour
 from aofdesk.ui.workflow_panel import WorkflowPanel
 from aofdesk.ui.pages import MainWindowPages
-from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections
+from aofdesk.ui.extraction_actions import complete_manual_region_ocr, complete_sheet_corrections, approve_selected_learning
 from aofdesk.ui.decision_delegate import DecisionDelegate
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtCore import Qt, QSettings, QTimer, Signal
@@ -272,7 +272,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.nav = WorkflowButtonNavigation()
         self.nav.setObjectName("workflowNav")
         self.nav.addItems(["1  Import files", "2  Extract & review", "3  Approve updates",
-                           "4  Select forms", "5  Preview & print", "6  Teach labels",
+                           "4  Select forms", "5  Preview & print", "6  Learning",
                            "7  Backups & restore"])
         for row, tip in enumerate((
             "Choose your saved Excel template and the filled customer PDF.",
@@ -280,7 +280,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             "Approve exactly which verified values should be written to the customer copy.",
             "Choose which printable form sheets to export for this customer.",
             "Preview forms and create printable PDF output.",
-            "Teach AOF Desk alternate PDF labels after verifying their destinations.",
+            "Manage reusable label mappings, suggestions and rule history.",
             "Create or restore a backup of your workbook.",
         )):
             self.nav.set_button_tooltip(row, tip)
@@ -297,6 +297,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._add_page(self._learning_page())
         self._add_page(self._backup_page())
         self.candidate_table.setItemDelegateForColumn(9, DecisionDelegate(self.candidate_table))
+        self.candidate_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.candidate_table.customContextMenuRequested.connect(self._show_candidate_learning_menu)
         self.nav.currentRowChanged.connect(self._on_workflow_step_changed)
         split.addWidget(self.nav)
         split.addWidget(self.stack)
@@ -385,7 +387,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "Tick only the form sheets needed for this customer. This selection is separate from PDF field matching."),
             4: ("STEP 5 OF 7 · PREVIEW & EXPORT",
                 "Preview the selected sheets. Prefer Microsoft Excel's native PDF export for the closest match to the original print layout."),
-            5: ("STEP 6 OF 7 · TEACH LABELS",
+            5: ("LEARNING · LABEL MAPPINGS",
                 "Save a reusable mapping only after verifying the PDF label and exact Data destination. Learning stays on this PC."),
             6: ("STEP 7 OF 7 · BACKUPS & RESTORE",
                 "Create a backup before recovery. Restore only the backup that belongs to the workbook you intend to recover."),
@@ -469,9 +471,9 @@ class MainWindow(MainWindowPages, QMainWindow):
     def set_ui_mode(self, mode):
         """Beginner mode keeps the core workflow visible; advanced tools remain available."""
         advanced = str(mode).casefold() == "advanced"
-        for row in (5, 6):
-            self.nav.setRowHidden(row, not advanced)
-        if not advanced and self.nav.currentRow() in (5, 6):
+        self.nav.setRowHidden(5, False)
+        self.nav.setRowHidden(6, not advanced)
+        if not advanced and self.nav.currentRow() == 6:
             self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
         self._update_step_navigation(self.nav.currentRow())
@@ -528,6 +530,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         item = QTableWidgetItem(selected)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         self.candidate_table.setItem(row, 9, item)
+
+    def _show_candidate_learning_menu(self, position):
+        row = self.candidate_table.rowAt(position.y())
+        if row < 0 or row >= len(self.candidates):
+            return
+        self.candidate_table.selectRow(row)
+        menu = QMenu(self)
+        action = menu.addAction("Remember this mapping for future forms…")
+        action.triggered.connect(lambda: approve_selected_learning(self))
+        menu.exec(self.candidate_table.viewport().mapToGlobal(position))
 
     def current_form_scope(self):
 
