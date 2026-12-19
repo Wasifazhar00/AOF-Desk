@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import numpy as np
 from PIL import Image
 
 from aofdesk.services import indra_runtime
@@ -20,7 +19,7 @@ def test_indra_tiny_returns_review_only_candidate(monkeypatch, tmp_path):
 
     class FakeConverter:
         def ocr(self, image):
-            assert image.dtype == np.uint8
+            assert str(image.dtype) == "uint8"
             return page
 
     monkeypatch.setattr(indra_runtime, "indra_model_dir", lambda: tmp_path)
