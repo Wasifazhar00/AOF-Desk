@@ -2661,25 +2661,53 @@ class MainWindow(MainWindowPages, QMainWindow):
                 QMessageBox.critical(self, "Export error", explain_error(exc, "exporting learning rules"))
 
     def import_rules(self):
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout
         path, _ = QFileDialog.getOpenFileName(self, "Import learning rules", "", "JSON (*.json)")
         if not path:
             return
         try:
             preview = self.learning.preview_import(path)
-            counts = {name: sum(1 for item in preview if item["status"] == name)
-                      for name in ("New", "Changed", "Unchanged")}
-            summary = "\\n".join(f"{name}: {count}" for name, count in counts.items())
-            answer = QMessageBox.question(self, "Review import preview",
-                "The following metadata-only changes are proposed:\\n\\n" + summary
-                + "\\n\\nOnly New and Changed rules will be merged. Existing rules not in the file are retained.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
+            if not preview:
+                QMessageBox.information(self, "Nothing to import", "The selected file contains no valid mapping rules.")
                 return
-            count = self.learning.import_rules(path)
+            dialog = QDialog(self)
+            dialog.setWindowTitle("Preview learning-rule import")
+            dialog.resize(900, 460)
+            layout = QVBoxLayout(dialog)
+            table = QTableWidget(len(preview), 6, dialog)
+            table.setHorizontalHeaderLabels(["Import", "Status", "Alias", "Urdu alias", "Field", "Form / target"])
+            table.setAlternatingRowColors(True)
+            for row, entry in enumerate(preview):
+                rule = entry["rule"]
+                check = QTableWidgetItem()
+                check.setFlags(check.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                check.setCheckState(Qt.CheckState.Checked if entry["status"] in ("New", "Changed", "Conflict") else Qt.CheckState.Unchecked)
+                table.setItem(row, 0, check)
+                table.setItem(row, 1, QTableWidgetItem(entry["status"]))
+                table.setItem(row, 2, QTableWidgetItem(rule.get("alias", "")))
+                table.setItem(row, 3, QTableWidgetItem(rule.get("urdu_alias", "")))
+                table.setItem(row, 4, QTableWidgetItem(rule.get("field", "")))
+                table.setItem(row, 5, QTableWidgetItem(
+                    f"{rule.get('form', '*')} · {rule.get('target_sheet') or 'Data'}!{rule.get('target_cell') or 'schema'}"
+                ))
+            table.horizontalHeader().setStretchLastSection(True)
+            layout.addWidget(table)
+            counts = {name: sum(1 for item in preview if item["status"] == name)
+                      for name in ("New", "Changed", "Unchanged", "Conflict")}
+            layout.addWidget(QLabel(" · ".join(f"{name}: {count}" for name, count in counts.items())))
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            selected = [row for row in range(table.rowCount())
+                        if table.item(row, 0).checkState() == Qt.CheckState.Checked]
+            count = self.learning.apply_import_preview(preview, selected)
             self.refresh_rules_list()
             self.refresh_learning_history()
-            QMessageBox.information(self, "Imported", f"Imported {count} reusable mapping(s).")
+            QMessageBox.information(self, "Import complete",
+                f"Applied {count} selected mapping(s). Existing rules not selected were left unchanged.")
         except Exception as exc:
             QMessageBox.critical(self, "Import error", explain_error(exc, "importing learning rules"))
 
