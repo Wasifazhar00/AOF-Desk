@@ -287,7 +287,7 @@ class MainWindowPages:
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         self.candidate_table.setAlternatingRowColors(True)
         self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.candidate_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.candidate_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.candidate_table.verticalHeader().setDefaultSectionSize(40)
         self.candidate_table.setColumnWidth(0, 180)
         self.candidate_table.setColumnWidth(1, 210)
@@ -321,7 +321,7 @@ class MainWindowPages:
         box.addLayout(recovery_row)
 
         decision_row = QHBoxLayout()
-        learning = QPushButton("Approve label learning")
+        learning = QPushButton("Remember selected mapping")
         learning.clicked.connect(lambda: approve_selected_learning(self))
         keep = QPushButton("Keep all")
         keep.clicked.connect(lambda: self.set_all_decisions("Keep"))
@@ -345,7 +345,7 @@ class MainWindowPages:
     def _learning_page(self):
         page = QWidget()
         box = QVBoxLayout(page)
-        heading = QLabel("Teach AOF Desk your labels")
+        heading = QLabel("Learning · reusable label mappings")
         heading.setObjectName("brand")
         box.addWidget(heading)
         box.addWidget(QLabel("Map an alternate PDF label to the exact field label in Data. "
@@ -356,7 +356,7 @@ class MainWindowPages:
         self.field_input = QLineEdit()
         self.field_input.setPlaceholderText("Exact field label from Data sheet")
         self.form_input = QLineEdit()
-        self.form_input.setPlaceholderText("Form scope (optional; * means all forms)")
+        self.form_input.setPlaceholderText("Form scope (auto-filled from current PDF profile; * means all forms)")
         self.sheet_input = QLineEdit("Data")
         self.sheet_input.setPlaceholderText("Destination sheet (Data master)")
         self.sheet_input.setReadOnly(True)
@@ -386,6 +386,11 @@ class MainWindowPages:
         box.addWidget(self.rules_summary)
         self.rules_list = QListWidget()
         box.addWidget(self.rules_list, 1)
+        advanced_toggle = QCheckBox("Show advanced learning tools (import / export)")
+        advanced_toggle.toggled.connect(lambda visible: [widget.setVisible(visible) for widget in (export, imp)])
+        export.hide()
+        imp.hide()
+        box.addWidget(advanced_toggle)
         self.refresh_rules_list()
         return page
 
