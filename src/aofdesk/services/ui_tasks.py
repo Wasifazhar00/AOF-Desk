@@ -38,15 +38,17 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
         from .portable_paths import portable_folder
 
         cancel_token.raise_if_cancelled()
-        progress("Workbook setup", 0, 0, None, "Backing up the source and installing the complete workbook in the portable application folder…")
+        progress("Workbook setup", 0, 100, None, "Preparing the portable workbook template…")
         managed_folder = template_directory().resolve()
         already_managed = source_path.parent == managed_folder
         backup = Path(backup_path) if backup_path else (
             source_path if already_managed else backup_file(source_path, portable_folder("Backups"))
         )
         cancel_token.raise_if_cancelled()
+        progress("Workbook setup", 8, 100, None, "Source backup is ready; copying the complete Excel workbook…")
         template_path = install_template(source_path, destination_dir=managed_folder)
         cancel_token.raise_if_cancelled()
+        progress("Workbook setup", 18, 100, None, "Portable template installed; creating a separate customer working copy…")
         if native:
             com = None
             try:
@@ -56,7 +58,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
                 def report_excel_progress(stage, percent, message):
                     # Reserve the first/last portions for backup and inspection;
                     # the Excel preparation itself reports real stage progress.
-                    mapped = 8 + round(percent * 0.78)
+                    mapped = 18 + round(percent * 0.68)
                     progress(stage, mapped, 100, None, message)
 
                 working = prepare_working_copy_with_excel(
@@ -71,6 +73,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
                     com.CoUninitialize()
         else:
             working = prepare_working_copy(template_path, working_dir=folder)
+            progress("Workbook setup", 82, 100, None, "Writable customer copy created; checking form sheets…")
         try:
             cancel_token.raise_if_cancelled()
             progress("Workbook inspection", 90, 100, None,
