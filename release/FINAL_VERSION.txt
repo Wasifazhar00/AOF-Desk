@@ -97,3 +97,4 @@ Final calibration and benchmark validation — 2026-12-19
 Learning UX follow-up: persistent Learning navigation, selected-row mapping approvals, and context-menu remember action.
 Learning rules now support enabled/disabled state, Urdu aliases, usage metadata and a 20-backup retention limit.
 Final Learning navigation count correction included in validation build.
+Learning workspace follow-up: editable rule table, dry-run and conflict tools, import preview, history restore, form bundles and effectiveness metadata.
