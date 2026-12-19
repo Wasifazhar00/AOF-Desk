@@ -76,3 +76,8 @@ Follow-up validation request — region OCR and QA fixes (2026-12-19)
 - Run the complete Windows suite after shared Urdu post-processing was wired into full-page and region OCR.
 - Validate word-level PDF-coordinate preservation and the one-click Urdu OCR review UI.
 - Package the offline OCR assets and portable application only after all tests pass.
+
+Final validation request — lint cleanup and mixed-page QA (2026-12-19)
+- Re-run Windows tests and Ruff after the previous run passed 242 tests but stopped on three lint findings.
+- Include mixed-page region OCR provenance, vertical-overlap row clustering, and field-threshold QA warnings.
+- Build installer and portable folder only after the full validation stage succeeds.
