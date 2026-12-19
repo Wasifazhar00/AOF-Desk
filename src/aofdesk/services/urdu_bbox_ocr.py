@@ -145,7 +145,7 @@ def _run_best_urdu_pass(image: Image.Image) -> dict:
             if calibration["calibrated"] is not None else None
         ),
         "calibration_status": calibration["status"],
-        "disagreement": bool(alternates or processed["confusion_hits"]),
+        "disagreement": bool(alternates),
         "alternates": alternates,
         "pass_results": [
             {"psm": item.get("psm"), "text": item.get("text", ""),
