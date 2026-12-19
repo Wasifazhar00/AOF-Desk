@@ -21,6 +21,16 @@ def normalize_label(value: str) -> str:
     return " ".join(value.split())
 
 
+def _rule_alias_keys(rule: dict[str, Any]) -> set[str]:
+    """Return normalized English and Urdu aliases, including merged aliases."""
+    values = [
+        rule.get("alias", ""), rule.get("urdu_alias", ""),
+        *(rule.get("aliases", []) if isinstance(rule.get("aliases"), list) else []),
+        *(rule.get("urdu_aliases", []) if isinstance(rule.get("urdu_aliases"), list) else []),
+    ]
+    return {normalize_label(value) for value in values if normalize_label(value)}
+
+
 def _writable_directory(path: Path) -> bool:
     try:
         path.mkdir(parents=True, exist_ok=True)
@@ -123,7 +133,7 @@ class LabelLearningStore:
                 target_sheet: str = "", target_cell: str = "") -> dict[str, Any] | None:
         key = normalize_label(label)
         matches = [r for r in self.rules if r.get("enabled", True)
-                   and key in (r.get("normalized_alias"), r.get("normalized_urdu_alias"))
+                   and key in _rule_alias_keys(r)
                    and r.get("form", "*") in ("*", form)
                    and r.get("target_sheet", "") in ("", target_sheet)
                    and (not target_cell or r.get("target_cell", "") in ("", target_cell))]
@@ -170,7 +180,7 @@ class LabelLearningStore:
         changed = 0
         for rule in self.rules:
             if (rule.get("enabled", True)
-                    and key in (rule.get("normalized_alias"), rule.get("normalized_urdu_alias"))
+                    and key in _rule_alias_keys(rule)
                     and rule.get("form", "*") in ("*", form)
                     and (not target_cell or rule.get("target_cell", "") in ("", target_cell))):
                 rule["override_count"] = int(rule.get("override_count", 0)) + 1
@@ -256,10 +266,7 @@ class LabelLearningStore:
             return None
         key = normalize_label(label)
         for rule in self.rules:
-            aliases = {
-                rule.get("normalized_alias") or normalize_label(rule.get("alias", "")),
-                rule.get("normalized_urdu_alias") or normalize_label(rule.get("urdu_alias", "")),
-            }
+            aliases = _rule_alias_keys(rule)
             if not rule.get("enabled", True) or key not in aliases:
                 continue
             if rule.get("form", "*") not in ("*", form):
