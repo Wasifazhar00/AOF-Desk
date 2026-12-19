@@ -177,6 +177,8 @@ def complete_manual_region_ocr(window, payload):
         return
 
     candidate["value"] = value
+    second_opinion = result.get("indra_second_opinion") or {}
+    candidate["indra_second_opinion"] = second_opinion
     candidate["page"] = selection["page_index"] + 1
     candidate["source"] = "Manual region OCR"
     candidate["confidence"] = result.get("mean_word_confidence")
@@ -247,11 +249,17 @@ def complete_manual_region_ocr(window, payload):
     )
     if active_copy and active_copy.is_file():
         window.write_candidates_to_workbook(active_copy)
-    QMessageBox.information(
-        window, "Value recovered",
+    review_message = (
         f"Recognized value for {candidate['field']}:\\n{value}\\n\\n"
-        "Review and approve it before writing to the Data sheet.",
+        "Review and approve it before writing to the Data sheet."
     )
+    if second_opinion.get("status") == "candidate" and second_opinion.get("text"):
+        review_message += (
+            "\\n\\nIndependent Indra Tiny suggestion (not applied):\\n"
+            + str(second_opinion["text"])
+            + "\\n\\nCompare this Latin-only suggestion with the PDF. It never replaces the primary OCR automatically."
+        )
+    QMessageBox.information(window, "Value recovered", review_message)
 
 def load_sheet_corrections(window):
     """Read operator-verified corrections in a worker; apply them after completion."""
