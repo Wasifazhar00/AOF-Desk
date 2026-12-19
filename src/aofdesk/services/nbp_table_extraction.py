@@ -573,13 +573,17 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                 f"Skipped page {page_no} by AOF page-role routing")
                 continue
             rows = _table_rows(page)
-            if not rows:
+            if rows:
+                page_table_engine = "pymupdf_find_tables"
+            else:
                 rows = _geometry_table_rows(page)
+                page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"
                 if diagnostics is not None:
                     diagnostics.setdefault("geometry_fallback_pages", []).append({
                         "page": page_no, "rows": len(rows),
                         "native_word_count": len(page.get_text("words", sort=True) or []),
                     })
+            structured_row_count = len(rows)
             rows.extend(_inline_rows_from_page(page, page_dict, rows))
             # Cache per-cell character geometry. The old implementation split
             # every label cell once to count Urdu OCR work and then split it a
@@ -678,6 +682,25 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     ocr_reader=page_ocr_reader if ocr_reader is not None else None,
                     parts_cache=parts_cache,
                 )
+                row_table_engine = (
+                    page_table_engine if row_index <= structured_row_count
+                    else "native_inline_blocks"
+                )
+                for field in paired:
+                    field["layout_engine"] = "pymupdf_native_text"
+                    field["table_engine"] = row_table_engine
+                    field["pairing_engine"] = "aof_row_pairing"
+                    field["stage_provenance"] = {
+                        "native_text": "pymupdf",
+                        "layout": "pymupdf_native_blocks",
+                        "table_structure": row_table_engine,
+                        "pairing": "aof_row_pairing",
+                        "urdu_recognition": (
+                            "tesseract_urdu_bbox" if field.get("source_urdu") == "ocr"
+                            else "native_text" if field.get("urdu_label") else "not_used"
+                        ),
+                        "second_opinion": "not_run",
+                    }
                 results.extend(paired)
                 previous_row_fields = paired
                 if progress_cb:
@@ -694,11 +717,24 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     region_bbox = _union(bbox for _, bbox in region_row if bbox)
                     if not region_bbox:
                         continue
-                    results.extend(pair_table_row(
+                    region_fields = pair_table_row(
                         None, page_no, region_row, region_bbox,
                         source="ocr", source_confidence=region_confidence,
                         ocr_diagnostics=region_ocr_diagnostics,
-                    ))
+                    )
+                    for field in region_fields:
+                        field["layout_engine"] = "tesseract_image_region"
+                        field["table_engine"] = "tesseract_word_boxes"
+                        field["pairing_engine"] = "aof_row_pairing"
+                        field["stage_provenance"] = {
+                            "native_text": "unavailable_image_region",
+                            "layout": "tesseract_image_region",
+                            "table_structure": "tesseract_word_boxes",
+                            "pairing": "aof_row_pairing",
+                            "urdu_recognition": "tesseract_image_region",
+                            "second_opinion": "not_run",
+                        }
+                    results.extend(region_fields)
             page_fields = results[page_field_start:]
             # Prefer native text when OCR finds the same label/value pair.
             deduplicated = []
@@ -729,6 +765,21 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                             f"Read page {page_no} of {total_pages}")
     if diagnostics is not None:
         scores = [float(item.get("pairing_confidence") or 0) for item in results]
+        diagnostics["stage_provenance_counts"] = {
+            stage: {
+                engine: sum(
+                    1 for item in results
+                    if (item.get("stage_provenance") or {}).get(stage) == engine
+                )
+                for engine in sorted({
+                    str((item.get("stage_provenance") or {}).get(stage))
+                    for item in results
+                    if (item.get("stage_provenance") or {}).get(stage)
+                })
+            }
+            for stage in ("native_text", "layout", "table_structure", "pairing",
+                          "urdu_recognition", "second_opinion")
+        }
         diagnostics["pairing_confidence"] = {
             "count": len(scores),
             "minimum": min(scores) if scores else None,
@@ -999,6 +1050,17 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "source_english": selected.get("source_english", "text"),
             "source_urdu": selected.get("source_urdu", "none"),
             "source_value": selected.get("source_value", "text"),
+            "layout_engine": selected.get("layout_engine", "legacy_unattributed"),
+            "table_engine": selected.get("table_engine", "legacy_unattributed"),
+            "pairing_engine": selected.get("pairing_engine", "aof_row_pairing"),
+            "stage_provenance": selected.get("stage_provenance") or {
+                "native_text": selected.get("source_value", "text"),
+                "layout": selected.get("layout_engine", "legacy_unattributed"),
+                "table_structure": selected.get("table_engine", "legacy_unattributed"),
+                "pairing": selected.get("pairing_engine", "aof_row_pairing"),
+                "urdu_recognition": selected.get("source_urdu", "not_used"),
+                "second_opinion": "not_run",
+            },
             "source_bbox": selected.get("row_bbox") or selected.get("bbox"),
             "source_label_bbox": selected.get("source_label_bbox") or selected.get("bbox"),
             "source_value_bbox": selected.get("source_value_bbox") or selected.get("bbox"),
