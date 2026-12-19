@@ -471,3 +471,52 @@ def test_pairing_confidence_changes_with_geometry_not_constant_defaults():
     )[0]["pairing_confidence"]
     assert close > far
     assert close != far
+
+
+def test_ocr_word_boxes_are_converted_to_pdf_coordinates(monkeypatch, tmp_path):
+    from aofdesk.services import ocr
+
+    pdf_path = tmp_path / "region.pdf"
+    document = fitz.open()
+    page = document.new_page(width=200, height=200)
+    document.save(pdf_path)
+    document.close()
+
+    class FakeImage:
+        pass
+
+    class FakePix:
+        width = 500
+        height = 500
+        samples = bytes([255, 255, 255] * 500 * 500)
+
+    class FakePage:
+        rect = fitz.Rect(0, 0, 200, 200)
+
+        def get_pixmap(self, **kwargs):
+            return FakePix()
+
+    class FakeDoc:
+        def __enter__(self):
+            return self
+        def __exit__(self, *_args):
+            return None
+        def __getitem__(self, _index):
+            return FakePage()
+
+    monkeypatch.setattr(ocr.fitz, "open", lambda _path: FakeDoc())
+    monkeypatch.setattr(ocr, "bundled_tesseract", lambda: tmp_path / "tesseract.exe")
+    monkeypatch.setattr(ocr, "_run_pass", lambda *_args: {
+        "text": ["Name"], "conf": ["90"], "page_num": [1], "block_num": [1],
+        "par_num": [1], "line_num": [1], "left": [50], "top": [50],
+        "width": [40], "height": [10],
+    })
+    monkeypatch.setattr(ocr.Image, "frombytes", lambda *_args: FakeImage())
+    monkeypatch.setattr(ocr.ImageOps, "grayscale", lambda image: image)
+    monkeypatch.setattr(ocr.ImageEnhance, "Contrast", lambda image: type("E", (), {"enhance": lambda self, *_: image})())
+    monkeypatch.setattr(ocr.ImageFilter, "SHARPEN", object())
+    result = ocr._ocr_pdf_region_data_uncached(
+        pdf_path, 0, (0.1, 0.1, 0.9, 0.9), "eng"
+    )
+    assert result["word_boxes"][0][4] == "Name"
+    assert result["word_boxes"][0][:4] == (30.0, 30.0, 38.0, 32.0)
