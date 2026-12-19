@@ -115,6 +115,27 @@ class LabelLearningStore:
         return dict(selected)
 
 
+
+    def choose_conflict_winner(self, rule_index: int) -> int:
+        """Keep the selected mapping enabled and disable its same-alias peers."""
+        if not 0 <= rule_index < len(self.rules):
+            raise IndexError("Learning rule index is out of range.")
+        winner = self.rules[rule_index]
+        aliases = {winner.get("normalized_alias"), winner.get("normalized_urdu_alias")} - {None, ""}
+        disabled = 0
+        for index, rule in enumerate(self.rules):
+            if index == rule_index:
+                continue
+            other_aliases = {rule.get("normalized_alias"), rule.get("normalized_urdu_alias")}
+            if (rule.get("form", "*") == winner.get("form", "*")
+                    and aliases.intersection(other_aliases) and rule.get("enabled", True)):
+                rule["enabled"] = False
+                rule["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+                disabled += 1
+        if disabled:
+            self.save()
+        return disabled
+
     def record_override(self, alias: str, *, form: str = "*",
                         target_cell: str = "") -> int:
         """Record that an operator changed a value associated with a learned label."""
