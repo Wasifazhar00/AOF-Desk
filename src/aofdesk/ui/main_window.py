@@ -1655,8 +1655,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                     ack_text = "acknowledgement detected" if acknowledgement is True else "acknowledgement not machine-verifiable"
                     page_progress.append(f"Page {page_number}: declaration · skipped · {ack_text}")
                 else:
-                    completion = page_info.get("review_completion_percent")
-                    completion_text = f" · {completion:.0f}% review-complete" if completion is not None else ""
+                    completion = page_info.get("completion_percent")
+                    completion_text = f" · {completion:.0f}% complete" if completion is not None else ""
                     detail = f"Page {page_number}: {role} · {page_info.get('field_count', 0)} fields · {flagged_count} flagged{completion_text}"
                     signature = page_info.get("signature") or {}
                     photo = page_info.get("photo") or {}
