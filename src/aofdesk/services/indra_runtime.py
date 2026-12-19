@@ -15,6 +15,10 @@ from pathlib import Path
 
 from aofdesk.services.asset_integrity import bundled_root
 
+# Prevent Hugging Face model fallback or telemetry from the installed app.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+
 MODEL_FILES = (
     "det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json",
 )
