@@ -326,7 +326,7 @@ def _holder_index_for_field(field: dict, page_layout: dict, fallback: int = 1) -
 def _holder_count(page_texts: list[str]) -> int:
     count = 1
     for text in page_texts:
-        count = max(count, len(re.findall(r"customer\\s+information", text or "", re.I)))
+        count = max(count, len(re.findall(r"customer\s+information", text or "", re.I)))
         for line in (text or "").splitlines():
             for pattern in HOLDER_PATTERNS:
                 match = re.search(pattern, line, re.I)
@@ -345,8 +345,8 @@ def _holder_count(page_texts: list[str]) -> int:
 
 
 def _signature_box_count(text: str) -> int:
-    patterns = (r"signature\\s*/\\s*thumb\\s+impression",
-                r"specimen\\s+signature", r"customer\\s+signature")
+    patterns = (r"signature\s*/\s*thumb\s+impression",
+                r"specimen\s+signature", r"customer\s+signature")
     return sum(len(re.findall(pattern, text or "", re.I)) for pattern in patterns)
 
 
@@ -354,7 +354,7 @@ def _declaration_acknowledged(text: str, page: fitz.Page) -> bool | None:
     lower = (text or "").casefold()
     if not any(term in lower for term in ("declaration", "i hereby declare", "i agree", "undertaking")):
         return None
-    if re.search(r"(?:☒|✓|✔|\\[\\s*x\\s*\\]|\\(\\s*x\\s*\\))", text or "", re.I):
+    if re.search(r"(?:☒|✓|✔|\[\s*x\s*\]|\(\s*x\s*\))", text or "", re.I):
         return True
     widgets = list(page.widgets() or [])
     if any(str(getattr(widget, "field_value", "")).casefold() in ("yes", "true", "1", "on") for widget in widgets):
