@@ -436,7 +436,7 @@ class MainWindowPages:
         self.rules_summary = QLabel(f"{len(self.learning.rules)} saved local rules · storage: {self.learning.path}")
         self.rules_summary.setWordWrap(True)
         rules_box.addWidget(self.rules_summary)
-        self.rules_table = QTableWidget(0, 10)
+        self.rules_table = QTableWidget(0, 11)
         self.rules_table.setHorizontalHeaderLabels(
             ["Alias", "Urdu alias", "Field", "Form", "Target", "Format hint", "Region?", "Enabled", "Last used", "Hits", "Overrides"]
         )
