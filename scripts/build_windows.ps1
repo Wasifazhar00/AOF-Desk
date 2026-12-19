@@ -101,6 +101,7 @@ python scripts/copy_lynxtsr_license.py --output $LynxWeights
 if ($LASTEXITCODE -ne 0) { throw "LynxTSR licence and NOTICE files could not be packaged." }
 python scripts/fetch_indra_default.py --output $IndraWeights
 if ($LASTEXITCODE -ne 0) { throw "Indra multilingual offline model provisioning failed." }
+Copy-Item "docs\INDRA_MODEL_LICENSE.txt" (Join-Path $IndraWeights "LICENSE") -Force
 Copy-Item "docs\INDRA_PERSONAL_USE.md" (Join-Path $IndraWeights "PERSONAL_USE_NOTICE.txt") -Force
 python scripts/smoke_test_ai_engines.py --lynxtsr $LynxWeights --indra-default $IndraWeights
 if ($LASTEXITCODE -ne 0) { throw "Bundled CPU AI model smoke test failed." }
