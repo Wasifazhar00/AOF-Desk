@@ -2004,6 +2004,16 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
                     "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
                 )
+                if (
+                    mapping == "Review"
+                    and item.get("confidence") is not None
+                    and item.get("confidence_threshold") is not None
+                    and item["confidence"] < item["confidence_threshold"]
+                ):
+                    mapping = (
+                        f"Low confidence · {item['confidence']:.0f}% / "
+                        f"{item['confidence_threshold']:.0f}% threshold"
+                    )
                 target_display = (
                     item.get("target_sheet", "Data") + "!" + item.get("target_cell", "")
                     if item.get("target_cell") else ""
