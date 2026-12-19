@@ -495,7 +495,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     """Extract bilingual table fields without ever OCRing an entire page.
 
     Progress callback receives (stage, current, total, eta_seconds, message).
-    Page 3 declaration prose and header/footer rows are excluded conservatively.
+    Page-role routing is supplied by the AOF pipeline; page indices are never hard-coded.
     """
     # English label/value extraction is native-PDF based. Urdu OCR is an
     # optional verification pass, not a prerequisite for mapping English
@@ -509,6 +509,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 pdf_path, page_index, bbox, normalized_urdu_hint=hint
             )
     results = []
+    skip_pages = {int(value) for value in (skip_pages or set())}
     with fitz.open(pdf_path) as document:
         total_pages = len(document)
         for page_index, page in enumerate(document):
@@ -519,21 +520,17 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             # Structured native text is the source of truth; no full-page OCR.
             page_dict = page.get_text("dict")
             page_field_start = len(results)
-            # This domain profile excludes the known NBP declaration page and
-            # known running header/footer strings; page 4 remains eligible.
-            if page_no == 3:
+            if page_no in skip_pages:
                 if diagnostics is not None:
                     diagnostics.setdefault("pages", []).append({
-                        "page": page_no,
-                        "provenance": "text_layer",
+                        "page": page_no, "provenance": "text_layer",
                         "native_text_blocks": len(page_dict.get("blocks", [])),
-                        "fields": 0,
-                        "urdu_ocr_fields": 0,
-                        "excluded": "NBP declaration page",
+                        "fields": 0, "urdu_ocr_fields": 0,
+                        "excluded": "AOF page-role routing",
                     })
                 if progress_cb:
                     progress_cb("text layer", page_no, total_pages, None,
-                                f"Skipped declaration page {page_no}")
+                                f"Skipped page {page_no} by AOF page-role routing")
                 continue
             rows = _table_rows(page)
             if not rows:
