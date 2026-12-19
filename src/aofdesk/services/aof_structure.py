@@ -212,7 +212,7 @@ def load_aof_structure_config() -> dict:
     path = portable_folder("Config") / "aof_structure.json"
     default = {
         "version": 1,
-        "extract_roles": ["data", "specimen", "branch_verification", "annexure_kyc"],
+        "extract_roles": ["data", "specimen", "branch_verification", "annexure_kyc", "unknown"],
         "skip_roles": ["declaration", "blank", "duplicate"],
         "stitch_rules": [],
         "expected_specimen_echoes": [
