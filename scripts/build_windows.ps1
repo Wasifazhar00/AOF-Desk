@@ -63,19 +63,41 @@ $PyInstallerArgs = @(
     "--exclude-module", "torch",
     "--exclude-module", "torchvision",
     "--exclude-module", "easyocr",
-    "--exclude-module", "onnxruntime",
-    "--exclude-module", "cv2",
     "--exclude-module", "matplotlib",
     "--exclude-module", "pandas",
     "--exclude-module", "IPython",
     "--exclude-module", "pytest",
     "--exclude-module", "ruff",
     "--add-data", "assets;assets",
+    "--collect-all", "onnxruntime",
+    "--collect-all", "cv2",
+    "--collect-all", "lynxtsr",
+    "--collect-all", "indra_ocr",
     "--hidden-import", "win32com.client",
     "src/aofdesk/__main__.py"
 )
 python -m PyInstaller @PyInstallerArgs
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller packaging failed." }
+
+# Provision all AI weights locally. The installed application never contacts Hugging Face.
+$ModelRoot = "dist\AOF-Desk\_internal\models"
+$LynxWeights = Join-Path $ModelRoot "lynxtsr"
+$IndraWeights = Join-Path $ModelRoot "indra_tiny"
+New-Item -ItemType Directory -Force -Path $LynxWeights | Out-Null
+$LynxFiles = @(
+    @{ Name = "eyes_splitter.onnx"; Url = "https://huggingface.co/torvexlabs/lynxtsr/resolve/main/eyes_splitter.onnx"; Sha256 = "49fce9ac7aed286352c6590e5e3fd954039b309ada764f92d6a0c49566402198" },
+    @{ Name = "head.onnx"; Url = "https://huggingface.co/torvexlabs/lynxtsr/resolve/main/head.onnx"; Sha256 = "f1e88cd6255c7083ce0a49fbd0210949686a0be921984e21e5507d9b114103bb" }
+)
+foreach ($Model in $LynxFiles) {
+    $Target = Join-Path $LynxWeights $Model.Name
+    Invoke-WebRequest $Model.Url -OutFile $Target
+    $Actual = (Get-FileHash -Algorithm SHA256 $Target).Hash.ToLowerInvariant()
+    if ($Actual -ne $Model.Sha256) { throw "LynxTSR model hash mismatch: $($Model.Name)" }
+}
+python scripts/fetch_indra_tiny.py --output $IndraWeights
+if ($LASTEXITCODE -ne 0) { throw "Indra Tiny offline model provisioning failed." }
+python scripts/smoke_test_ai_engines.py --lynxtsr $LynxWeights --indra $IndraWeights
+if ($LASTEXITCODE -ne 0) { throw "Bundled CPU AI model smoke test failed." }
 
 $Bundle = "dist\AOF-Desk\tesseract"
 New-Item -ItemType Directory -Force -Path "$Bundle\tessdata" | Out-Null
@@ -121,7 +143,9 @@ $SizeReport = @(
     "Installer MiB: $([math]::Round($InstallerBytes / 1MB, 2))",
     "Tesseract package version: $TesseractPackageVersion",
     "Tesseract traineddata commit: $TessdataCommit",
-    "OCR languages: eng, urd"
+    "OCR languages: eng, urd",
+    "LynxTSR: 0.2.0 CPU FP32, SHA-256 verified",
+    "Indra OCR: 1.3.1 CPU, Apache-2.0 Tiny v1 (Latin-only)"
 )
 $SizeReport | Set-Content "dist\AOF-Desk\RELEASE-SIZES.txt" -Encoding UTF8
 Write-Host ($SizeReport -join "`n")
