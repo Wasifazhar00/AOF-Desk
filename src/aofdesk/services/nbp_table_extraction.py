@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 import re
 import unicodedata
 import time
+import math
 from typing import Callable, Iterable
 
 import fitz
@@ -48,6 +49,9 @@ class ExtractedField:
     urdu_confidence: float | None = None
     urdu_disagreement: bool = False
     urdu_alternates: list[str] | None = None
+    source_label_bbox: tuple[float, float, float, float] | None = None
+    source_value_bbox: tuple[float, float, float, float] | None = None
+    urdu_ocr_diagnostics: dict | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -142,6 +146,96 @@ def _table_rows(page: fitz.Page):
     return output
 
 
+def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
+    """Cluster positioned words into visual rows and spatial columns."""
+    visual_rows: list[list[tuple]] = []
+    for word in sorted(words, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
+        x0, y0, x1, y1, text = word[:5]
+        height = max(1.0, float(y1) - float(y0))
+        center = (float(y0) + float(y1)) / 2
+        target = next((
+            row for row in visual_rows
+            if abs(sum((item[1] + item[3]) / 2 for item in row) / len(row) - center)
+            <= max(3.0, height * 0.55)
+        ), None)
+        if target is None:
+            visual_rows.append([word])
+        else:
+            target.append(word)
+
+    output = []
+    for row in visual_rows:
+        row.sort(key=lambda item: item[0])
+        heights = [max(1.0, float(item[3]) - float(item[1])) for item in row]
+        median_height = sorted(heights)[len(heights) // 2]
+        gap_limit = max(16.0, median_height * 1.8)
+        groups: list[list[tuple]] = []
+        for word in row:
+            if not groups or float(word[0]) - float(groups[-1][-1][2]) > gap_limit:
+                groups.append([word])
+            else:
+                groups[-1].append(word)
+        # The NBP row model supports at most two adjacent label/value pairs.
+        # Merge the closest neighboring groups rather than dropping words.
+        while len(groups) > 4:
+            gaps = [
+                float(groups[index + 1][0][0]) - float(groups[index][-1][2])
+                for index in range(len(groups) - 1)
+            ]
+            merge_at = min(range(len(gaps)), key=gaps.__getitem__)
+            groups[merge_at].extend(groups.pop(merge_at + 1))
+        cells = []
+        for group in groups:
+            group.sort(key=lambda item: item[0])
+            bbox = (
+                min(float(item[0]) for item in group),
+                min(float(item[1]) for item in group),
+                max(float(item[2]) for item in group),
+                max(float(item[3]) for item in group),
+            )
+            cells.append((" ".join(str(item[4]) for item in group).strip(), bbox))
+        if cells:
+            output.append(cells)
+    return output
+
+
+def _geometry_table_rows(page: fitz.Page) -> list[list[tuple[str, tuple]]]:
+    """Borderless-table fallback using native PDF word coordinates."""
+    words = page.get_text("words", sort=True) or []
+    usable = [tuple(word[:5]) for word in words if len(word) >= 5 and str(word[4]).strip()]
+    return _rows_from_word_boxes(usable)
+
+
+def _pairing_confidence(label_bbox, value_bbox, row_bbox, *, inline=False) -> float:
+    """Estimate label/value pairing quality from alignment and spatial proximity."""
+    if not label_bbox or not row_bbox:
+        return 0.0
+    lx0, ly0, lx1, ly1 = map(float, label_bbox)
+    label_height = max(1.0, ly1 - ly0)
+    if inline:
+        row_height = max(1.0, float(row_bbox[3]) - float(row_bbox[1]))
+        vertical_alignment = max(
+            0.0, 1.0 - abs((ly0 + ly1) / 2 - (row_bbox[1] + row_bbox[3]) / 2)
+            / (row_height * 0.8)
+        )
+        line_compactness = min(1.0, label_height / max(1.0, row_height))
+        return round(max(0.0, min(1.0, 0.7 * vertical_alignment + 0.3 * line_compactness)), 3)
+    if not value_bbox:
+        return 0.0
+    vx0, vy0, vx1, vy1 = map(float, value_bbox)
+    value_height = max(1.0, vy1 - vy0)
+    center_delta = abs((ly0 + ly1) / 2 - (vy0 + vy1) / 2)
+    vertical_alignment = max(0.0, 1.0 - center_delta / (max(label_height, value_height) * 1.25))
+    gap = vx0 - lx1
+    normalized_gap = max(0.0, gap) / max(label_height, value_height)
+    gap_quality = math.exp(-abs(math.log((normalized_gap + 0.08) / 1.25)))
+    intervening_quality = 1.0 if gap <= max(label_height, value_height) * 4 else 0.55
+    score = 0.45 * vertical_alignment + 0.35 * gap_quality + 0.20 * intervening_quality
+    if gap < -max(label_height, value_height) * 0.25:
+        score *= 0.7
+    return round(max(0.0, min(1.0, score)), 3)
+
+
 def _inline_rows_from_page(page: fitz.Page, page_dict: dict, existing_rows: list) -> list:
     """Find wide single-cell Pattern C/D lines missed by grid table detection."""
     existing = {" ".join(text for text, _ in row).strip()
@@ -176,8 +270,13 @@ def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = 
             float(result.get("confidence") or 0),
             bool(result.get("disagreement", False)),
             list(result.get("alternates") or []),
+            {key: result.get(key) for key in (
+                "raw_text", "confusion_hits", "wordlist_matches",
+                "wordlist_suggestions", "calibrated_confidence",
+                "calibration_status", "auto_corrected"
+            )},
         )
-    return str(result or "").strip(), 0.0, False, []
+    return str(result or "").strip(), 0.0, False, [], {}
 
 
 def _parts_from_text(text: str):
@@ -194,7 +293,7 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
     key = tuple(round(float(value), 1) for value in bbox) if bbox else None
     if parts_cache is not None and key in parts_cache:
         return parts_cache[key]
-    parts = split_cell_scripts(page, bbox) if bbox else CellParts()
+    parts = split_cell_scripts(page, bbox) if page is not None and bbox else CellParts()
     if parts_cache is not None and key is not None:
         parts_cache[key] = parts
     return parts
@@ -224,17 +323,22 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
+        urdu_diagnostics = {}
         source_urdu = "text" if urdu else "none"
         if parts.urdu_bbox and ocr_reader:
-            urdu, ocr_conf, urdu_disagreement, urdu_alternates = _ocr_label(
+            urdu, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox, parts.urdu
             )
             source_urdu = "ocr" if urdu else "none"
         return [ExtractedField(
             english, urdu, value, "text", source_urdu, "text",
-            page_number, row_bbox, 0.98,
+            page_number, row_bbox,
+            _pairing_confidence(_bbox, _bbox, row_bbox, inline=True),
             urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
             urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
+            source_label_bbox=parts.english_bbox or _bbox,
+            source_value_bbox=_bbox,
+            urdu_ocr_diagnostics=urdu_diagnostics,
         ).to_dict()]
     if len(cells) == 2:
         pairs = [(0, 1)]
@@ -263,17 +367,23 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
+        urdu_diagnostics = {}
         source_urdu = "text" if urdu else "none"
         if parts.urdu_bbox and ocr_reader:
-            urdu, ocr_conf, urdu_disagreement, urdu_alternates = _ocr_label(
+            urdu, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox
             )
             source_urdu = "ocr" if urdu else "none"
+        value_bbox = cells[value_index][1] if value_index is not None else None
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), "text",
-            source_urdu, "text", page_number, row_bbox, 0.95,
+            source_urdu, "text", page_number, row_bbox,
+            _pairing_confidence(label_bbox, value_bbox, row_bbox),
             urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
             urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
+            source_label_bbox=parts.english_bbox or label_bbox,
+            source_value_bbox=value_bbox,
+            urdu_ocr_diagnostics=urdu_diagnostics,
         ).to_dict())
     return output
 
@@ -326,6 +436,8 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                 f"Skipped declaration page {page_no}")
                 continue
             rows = _table_rows(page)
+            if not rows:
+                rows = _geometry_table_rows(page)
             rows.extend(_inline_rows_from_page(page, page_dict, rows))
             # Cache per-cell character geometry. The old implementation split
             # every label cell once to count Urdu OCR work and then split it a
@@ -650,6 +762,9 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "source_urdu": selected.get("source_urdu", "none"),
             "source_value": selected.get("source_value", "text"),
             "source_bbox": selected.get("row_bbox"),
+            "source_label_bbox": selected.get("source_label_bbox"),
+            "source_value_bbox": selected.get("source_value_bbox"),
+            "urdu_ocr_diagnostics": selected.get("urdu_ocr_diagnostics") or {},
             "source_occurrences": [
                 {"page": field.get("page"), "value": field.get("value", "")}
                 for field in matches
