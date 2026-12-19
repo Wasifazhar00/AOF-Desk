@@ -41,7 +41,7 @@ def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
     }
     return [
         item for item in fields
-        if normalize_label(item.get("english_label", "")) not in ignored
+        if normalize_label(item.get("english_label", "")).replace(" ", "") not in ignored
     ]
 
 
@@ -65,9 +65,12 @@ def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
         "value_confidence": 1.0,
         "urdu_confidence": None,
     }
+    # The branch header includes a road suffix; the workbook's Branch Name
+    # destination is the branch locality selected by the operator.
+    branch_name = re.split(r"\s*[-–—]\s*", match.group("name").strip(), maxsplit=1)[0].strip()
     return [
         {**common, "english_label": "Branch Code", "value": match.group("code").strip()},
-        {**common, "english_label": "Branch Name", "value": match.group("name").strip()},
+        {**common, "english_label": "Branch Name", "value": branch_name},
     ]
 
 
@@ -84,25 +87,6 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         item for item in configured
         if "verify only" in str(item.get("target_cell", "")).casefold()
     ]
-    # These fields are present in the NBP PDF and Labels sheet, but the
-    # supplied Data master sheet has no destination cells for them.
-    review_schema.extend([
-        {"field": "Name on Debit Card", "pdf_label": "Name on Debit Card",
-         "occurrence": 1, "value_type": "Text"},
-        {"field": "IBAN", "pdf_label": "IBAN",
-         "occurrence": 1, "value_type": "IBAN"},
-        {"field": "Next of Kin CNIC", "pdf_label": "Next of Kin CNIC",
-         "occurrence": 1, "value_type": "CNIC"},
-        {"field": "Relationship (Next of Kin)", "pdf_label": "Relationship",
-         "occurrence": 2, "value_type": "Text"},
-        {"field": "Next of Kin Contact No", "pdf_label": "Contact No",
-         "occurrence": 1, "value_type": "Phone"},
-        {"field": "Debit Card Preference", "pdf_label": "Debit Card Preference",
-         "occurrence": 1, "value_type": "Text"},
-        {"field": "Cheque Book Required", "pdf_label": "Cheque Book Required",
-         "occurrence": 1, "value_type": "Text"},
-    ])
-
     output = []
     seen_fields = set()
     for item in review_schema:
@@ -322,6 +306,21 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
+    # Split a trailing city out of Address Line 1 only when the workbook's
+    # Address Line 2 was independently populated from the PDF's City label.
+    from aofdesk.services.learning import normalize_label
+    address1 = next((item for item in candidates
+                     if normalize_label(item.get("field", "")).startswith("address line 1")), None)
+    address2 = next((item for item in candidates
+                     if normalize_label(item.get("field", "")).startswith("address line 2")), None)
+    if address1 and address2 and address1.get("value") and address2.get("value"):
+        line1 = str(address1["value"]).rstrip()
+        city = str(address2["value"]).strip()
+        if city and line1.casefold().endswith(city.casefold()):
+            address1["value"] = line1[: -len(city)].rstrip(" ,-/")
+            address1["source_line"] = (
+                f"{address1.get('source_label', '')}: {address1['value']}"
+            )
     review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
     structure = analyze_aof_structure(
