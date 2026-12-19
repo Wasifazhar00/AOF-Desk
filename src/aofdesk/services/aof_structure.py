@@ -381,14 +381,17 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         for index, page in enumerate(document):
             number = index + 1
             text = page_texts[index] if index < len(page_texts) else ""
-            normalized = normalize_text(text)
-            digest = sha256(normalized.encode("utf-8")).hexdigest()
-            duplicate_of = hashes.get(digest) if normalized else None
-            if normalized and duplicate_of is None:
+            normalized_page_text = re.sub(
+                r"\s+", " ",
+                unicodedata.normalize("NFKC", str(text or "")).casefold(),
+            ).strip()
+            digest = sha256(normalized_page_text.encode("utf-8")).hexdigest()
+            duplicate_of = hashes.get(digest) if normalized_page_text else None
+            if normalized_page_text and duplicate_of is None:
                 hashes[digest] = number
             if duplicate_of:
                 duplicate_pages.append({"page": number, "duplicate_of": duplicate_of})
-            blank = not normalized and not _page_has_visual_content(page)
+            blank = not str(text or "").strip() and not _page_has_visual_content(page)
             role, roles, role_confidence = _page_role(text)
             if blank:
                 role = "blank"
