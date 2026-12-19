@@ -598,11 +598,24 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             or item.get("not_found") or item.get("suspicious_value")
             or item.get("cross_page_conflict")
         )
+        checks_total = page["candidate_count"]
+        checks_passed = page["candidate_count"] - page["flagged_count"]
+        for region in (page.get("signature") or {}, page.get("photo") or {}):
+            if region.get("detected") and region.get("present") is not None:
+                checks_total += 1
+                checks_passed += int(region.get("present") is True)
+        if page.get("role") == "declaration" and page.get("declaration_acknowledged") is not None:
+            checks_total += 1
+            checks_passed += int(page["declaration_acknowledged"] is True)
+        page["completion_percent"] = (
+            round(100 * checks_passed / checks_total, 1) if checks_total else None
+        )
         page["review_completion_percent"] = (
             round(100 * (page["candidate_count"] - page["flagged_count"])
                   / page["candidate_count"], 1)
             if page["candidate_count"] else None
         )
+
     fingerprint = _fingerprint(extracted_fields, page_texts)
     detected_labels = sorted({str(item.get("english_label") or "").strip()
                              for item in extracted_fields if str(item.get("english_label") or "").strip()})
