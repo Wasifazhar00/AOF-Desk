@@ -296,7 +296,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._add_page(self._preview_page())
         self._add_page(self._learning_page())
         self._add_page(self._backup_page())
-        self.candidate_table.setItemDelegateForColumn(8, DecisionDelegate(self.candidate_table))
+        self.candidate_table.setItemDelegateForColumn(9, DecisionDelegate(self.candidate_table))
         self.nav.currentRowChanged.connect(self._on_workflow_step_changed)
         split.addWidget(self.nav)
         split.addWidget(self.stack)
@@ -527,7 +527,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         """Store decisions as table data; editors are created only on demand."""
         item = QTableWidgetItem(selected)
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-        self.candidate_table.setItem(row, 8, item)
+        self.candidate_table.setItem(row, 9, item)
 
     def current_form_scope(self):
 
@@ -558,7 +558,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.candidate_table.item(row, 6).setText("Manual correction · validate before Update")
 
     def _row_decision(self, row):
-        item = self.candidate_table.item(row, 8)
+        item = self.candidate_table.item(row, 9)
         value = item.text().strip() if item else "Keep"
         return value if value in ("Keep", "Update", "Clear") else "Keep"
 
@@ -2023,13 +2023,38 @@ class MainWindow(MainWindowPages, QMainWindow):
                 if item.get("urdu_confidence") is not None:
                     confidence_parts.append(f"Urdu {item['urdu_confidence']:.0f}%")
                 confidence_display = " · ".join(confidence_parts) or "Not scored"
+                provenance = (
+                    f"Label: {item.get('source_english', 'unknown')} · "
+                    f"Value: {item.get('source_value', 'unknown')} · "
+                    f"Urdu: {item.get('source_urdu', 'none')}"
+                )
+                def format_bbox(bbox):
+                    if not bbox or len(bbox) != 4:
+                        return "—"
+                    return ", ".join(f"{float(value):.1f}" for value in bbox)
+                label_bbox = item.get("source_label_bbox")
+                value_bbox = item.get("source_value_bbox")
+                row_bbox = item.get("source_bbox")
+                bbox_display = (
+                    f"Label [{format_bbox(label_bbox)}] · "
+                    f"Value [{format_bbox(value_bbox)}]"
+                    if label_bbox or value_bbox else f"Row [{format_bbox(row_bbox)}]"
+                )
                 values = [
-                    item["field"], item["value"], str(item["page"]), item["source"],
-                    confidence_display, target_display, mapping, source_label,
+                    item["field"], item["value"], str(item["page"]), provenance,
+                    confidence_display, target_display, mapping, source_label, bbox_display,
                 ]
                 for col, value in enumerate(values):
                     table_item = QTableWidgetItem(str(value))
                     if col not in (1, 7):
+                        table_item.setFlags(
+                            table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
+                        )
+                    if col == 8:
+                        table_item.setToolTip(
+                            f"Page {item.get('page', '—')} source geometry: {bbox_display}. "
+                            f"Row bounds: {format_bbox(row_bbox)}"
+                        )
                         table_item.setFlags(
                             table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
                         )
@@ -2051,8 +2076,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             f"{len(self.pages)} pages · {total_words} native text words · "
             f"{len(result['fields'])} paired NBP fields · {found} matched / "
             f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
-            "Readable English PDF text is matched without running OCR. Urdu OCR is reserved "
-            "for optional verification or unreadable/scanned content. Review every value before approval."
+            "English values are read from native PDF text first. NBP Urdu label OCR uses cached "
+            "bounding-box crops; mixed image regions are handled separately. Review every value "
+            "against its page, provenance and source coordinates before approval."
         )
         if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
             summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get(
