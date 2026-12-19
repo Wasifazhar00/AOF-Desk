@@ -67,6 +67,8 @@ def run_indra_second_opinion(image, source_text: str = "") -> dict:
     """Read a Latin-only region as a review candidate; never replace primary OCR."""
     if _contains_urdu(source_text):
         return {"status": "skipped", "reason": "Indra Tiny is Latin-only; Urdu remains with Urdu OCR."}
+    if not source_text.strip():
+        return {"status": "skipped", "reason": "No Latin-script OCR evidence; avoid applying the Latin-only model to unknown script."}
     folder = indra_model_dir()
     missing = [name for name in MODEL_FILES if not (folder / name).is_file()]
     if missing:
