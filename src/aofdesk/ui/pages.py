@@ -280,10 +280,10 @@ class MainWindowPages:
         scope_note.setWordWrap(True)
         box.addWidget(scope_note)
 
-        self.candidate_table = QTableWidget(0, 9)
+        self.candidate_table = QTableWidget(0, 10)
         self.candidate_table.setHorizontalHeaderLabels(
-            ["English field", "Candidate value", "PDF page", "Source",
-             "OCR confidence", "Target", "Mapping", "PDF label (editable)", "Decision"])
+            ["English field", "Candidate value", "PDF page", "Provenance",
+             "Confidence", "Target", "Mapping", "PDF label (editable)", "Source bbox", "Decision"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         self.candidate_table.setAlternatingRowColors(True)
         self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -297,6 +297,7 @@ class MainWindowPages:
         self.candidate_table.setColumnWidth(5, 135)
         self.candidate_table.setColumnWidth(6, 115)
         self.candidate_table.setColumnWidth(7, 175)
+        self.candidate_table.setColumnWidth(8, 190)
         self.candidate_table.itemChanged.connect(self._candidate_item_changed)
         box.addWidget(self.candidate_table, 1)
 
@@ -304,11 +305,17 @@ class MainWindowPages:
         rerun = QPushButton("Re-run extraction")
         rerun.setObjectName("primaryButton")
         rerun.clicked.connect(self.run_extraction)
+        urdu_ocr = QPushButton("OCR Urdu labels")
+        urdu_ocr.setToolTip(
+            "Re-run NBP label extraction with Urdu bounding-box OCR enabled. "
+            "Only label crops are processed; cached results are reused."
+        )
+        urdu_ocr.clicked.connect(self.run_extraction)
         region = QPushButton("Read selected PDF area")
         region.clicked.connect(lambda: select_pdf_region(self))
         corrections = QPushButton("Load verified corrections")
         corrections.clicked.connect(lambda: load_sheet_corrections(self))
-        for button in (rerun, region, corrections):
+        for button in (rerun, urdu_ocr, region, corrections):
             recovery_row.addWidget(button)
         recovery_row.addStretch()
         box.addLayout(recovery_row)
