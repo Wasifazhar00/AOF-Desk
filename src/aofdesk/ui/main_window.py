@@ -848,14 +848,18 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _finish_workbook_setup(self, payload):
         source_path = Path(payload["source"])
+        template_path = Path(payload.get("template_path") or payload["source"])
         working_copy = Path(payload["working_copy"])
         info = payload["info"]
-        self.workbook_path = source_path
+        # Keep the complete imported template as the persistent source for future
+        # customer sessions; only the isolated working copy receives customer data.
+        self.workbook_path = template_path
+        self.settings.setValue("workbook/template_path", str(template_path))
         self.output_workbook_path = working_copy
         self.native_excel_mode = bool(payload.get("native"))
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
-        self.xlsx_label.setText(source_path.name + "  ·  isolated working copy")
+        self.xlsx_label.setText(template_path.name + "  ·  saved app template / isolated working copy")
         self.summary.setRowCount(len(info["sheets"]))
         self.forms_list.clear()
         self.form_scope_combo.clear()
@@ -885,8 +889,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         QMessageBox.information(
             self, "Safe working copy ready",
-            f"Original workbook (read-only):\n{source_path}\n\n"
-            f"Working copy used by AOF Desk:\n{working_copy}\n\n"
+            f"Selected source (left unchanged):\n{source_path}\n\n"
+            f"Persistent AOF Desk template (complete workbook copy):\n{template_path}\n\n"
+            f"Writable customer working copy:\n{working_copy}\n\n"
             f"Safety backup of original:\n{payload['backup']}\n\n"
             "All app-generated sheets and changes stay in the working copy.",
         )
@@ -1239,6 +1244,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "Package integrity and offline English/Urdu OCR resources passed startup checks.",
                 )
                 self.status.setText("Ready · offline English and Urdu OCR available")
+            # Reuse the locally installed full workbook template on later launches.
+            # No repeated file picker is needed unless the operator chooses to update it.
+            from aofdesk.services.template_store import get_saved_template
+            saved_template = get_saved_template()
+            if saved_template:
+                self.load_workbook_path(saved_template)
             return
         if payload.get("mode") == "workbook_setup":
             if payload.get("native_error"):
