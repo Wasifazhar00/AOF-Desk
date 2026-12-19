@@ -3,6 +3,12 @@ name: NBP P0 extraction tests
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "src/aofdesk/services/nbp_table_extraction.py"
+      - "tests/test_nbp_table_extraction.py"
+      - ".github/workflows/nbp-p0-tests.yml"
   workflow_dispatch:
 
 permissions:
