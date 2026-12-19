@@ -1631,12 +1631,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             page_progress = []
             for page_info in structure.get("pages", []):
                 page_number = page_info.get("page")
-                flagged_count = sum(
-                    1 for candidate in candidates
-                    if str(candidate.get("page", "")) == str(page_number)
-                    and (candidate.get("validation_error") or candidate.get("ambiguous")
-                         or candidate.get("not_found") or candidate.get("suspicious_value"))
-                )
+                flagged_count = int(page_info.get("flagged_count", 0))
                 role = str(page_info.get("role") or "unknown").replace("_", " ")
                 if page_info.get("blank"):
                     page_progress.append(f"Page {page_number}: blank · skipped")
@@ -1645,9 +1640,13 @@ class MainWindow(MainWindowPages, QMainWindow):
                         f"Page {page_number}: duplicate of page {page_info['duplicate_of']} · skipped"
                     )
                 elif role == "declaration":
-                    page_progress.append(f"Page {page_number}: declaration · skipped")
+                    acknowledgement = page_info.get("declaration_acknowledged")
+                    ack_text = "acknowledgement detected" if acknowledgement is True else "acknowledgement not machine-verifiable"
+                    page_progress.append(f"Page {page_number}: declaration · skipped · {ack_text}")
                 else:
-                    detail = f"Page {page_number}: {role} · {page_info.get('field_count', 0)} fields · {flagged_count} flagged"
+                    completion = page_info.get("review_completion_percent")
+                    completion_text = f" · {completion:.0f}% review-complete" if completion is not None else ""
+                    detail = f"Page {page_number}: {role} · {page_info.get('field_count', 0)} fields · {flagged_count} flagged{completion_text}"
                     signature = page_info.get("signature") or {}
                     photo = page_info.get("photo") or {}
                     if signature.get("detected"):
