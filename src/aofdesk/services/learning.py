@@ -83,7 +83,9 @@ class LabelLearningStore:
                 "hit_count": int(previous.get("hit_count", 0)),
                 "override_count": int(previous.get("override_count", 0)),
                 "last_override_at": previous.get("last_override_at"),
-                "approved_by": str(approved_by or previous.get("approved_by", "")).strip()}
+                "approved_by": str(approved_by or previous.get("approved_by", "")).strip(),
+                "field_type": str(field_type or previous.get("field_type", "")).strip(),
+                "template_fingerprint": str(template_fingerprint or previous.get("template_fingerprint", "")).strip()}
         if region_anchor:
             rule["region_anchor"] = {
                 "page_index": int(region_anchor.get("page_index", 0)),
