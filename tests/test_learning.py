@@ -31,7 +31,7 @@ def test_frozen_portable_build_stores_learning_beside_executable(tmp_path, monke
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "AOF-Desk.exe"))
     path = default_rules_path()
-    assert path == tmp_path / "AOF-Desk-Data" / "label_rules.json"
+    assert path == tmp_path / "AOF-Desk-Data" / "Learning" / "label_rules.json"
     assert path.parent.is_dir()
 
 
