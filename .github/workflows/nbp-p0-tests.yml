@@ -16,6 +16,7 @@ on:
       - "tests/test_lynxtsr_runtime.py"
       - "tests/test_lynxtsr_extractor_integration.py"
       - "tests/test_indra_runtime.py"
+      - "tests/test_asset_integrity.py"
       - "tests/test_nbp_table_extraction.py"
       - "scripts/benchmark_nbp.py"
       - "tests/test_benchmark_nbp.py"
