@@ -3,6 +3,7 @@
   "forms": [
     {
       "id": "heldout-form-001",
+      "split": "held_out",
       "pdf": "C:/local-private-nbp-forms/form-001.pdf",
       "fields": [
         {
