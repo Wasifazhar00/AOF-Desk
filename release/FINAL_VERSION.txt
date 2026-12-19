@@ -183,3 +183,9 @@ AOF completion and visual-check calibration — 19 December 2026
 - Include page completion percentages that combine reviewed field candidates and measurable signature/photo/declaration checklist results.
 - Keep blank/duplicate detection Unicode-safe for Urdu text and measure ink inside signature/photo box interiors rather than printed borders.
 - Run the complete Windows suite, Ruff, offline OCR smoke test, installer and portable package against this final structural head.
+
+
+AOF final page-role classifier refinement — 19 December 2026
+- Prefer explicit customer/account section headings when distinguishing data pages from declaration prose, while retaining specimen, annexure and branch-verification priority.
+- Keep unclassified pages eligible for review extraction by default; operators can tune extract_roles and skip_roles in the portable AOF structure configuration.
+- Final verification must include all AOF structural tests, complete Windows regression, Ruff, offline OCR smoke test, installer and portable package.
