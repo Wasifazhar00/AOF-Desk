@@ -55,7 +55,7 @@ def test_urdu_alias_and_enabled_toggle_are_first_class(tmp_path):
     store.teach("CNIC Number", "CNIC", form="NBP AOF",
                 target_sheet="Data", target_cell="E13",
                 urdu_alias="شناختی کارڈ نمبر")
-    assert store.resolve("شناختی کارڈ نمبر", form="NBP AOF")["field"] == "CNIC"
+    assert store.resolve("شناختی کارڈ نمبر", form="NBP AOF", target_sheet="Data")["field"] == "CNIC"
     rule = store.rules[0]
     assert rule["hit_count"] == 1
     assert rule["last_used_at"]
@@ -104,3 +104,20 @@ def test_learning_backup_restore_replaces_snapshot_safely(tmp_path):
     assert store.restore_snapshot(backup) == 1
     assert store.resolve("Old label", form="NBP")["field"] == "Old field"
     assert store.resolve("New label", form="NBP") is None
+
+ 
+
+def test_rule_override_effectiveness_and_template_fingerprint(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Name", "Customer Name", form="NBP", target_sheet="Data", target_cell="E5")
+    for _ in range(3):
+        store.resolve("Name", form="NBP", target_sheet="Data", target_cell="E5")
+    assert store.record_override("Name", form="NBP", target_cell="E5") == 1
+    assert store.record_override("Name", form="NBP", target_cell="E5") == 1
+    warnings = store.effectiveness_warnings()
+    assert len(warnings) == 1
+    assert warnings[0]["override_rate"] >= 0.4
+    first = store.page_template_fingerprint([595, 842], "AOF Account Name")
+    same = store.page_template_fingerprint([595, 842], " AOF   Account Name ")
+    changed = store.page_template_fingerprint([600, 842], "AOF Account Name")
+    assert first == same and first != changed
