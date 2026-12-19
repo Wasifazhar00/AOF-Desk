@@ -69,6 +69,8 @@ def recognize_table_grid(
                 bbox=tuple(float(value) for value in cell.box),
                 row_span=int(cell.row_span),
                 col_span=int(cell.col_span),
+                row_index=int(cell.row),
+                col_index=int(cell.col),
             )
         )
     for row in predicted_rows:
