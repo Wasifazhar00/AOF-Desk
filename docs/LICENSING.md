@@ -24,4 +24,25 @@ Until the owner confirms one of these paths, AOF Desk must not be advertised as 
 
 ## Indra OCR model licence boundary
 
-The Indra OCR Python package is Apache-2.0. Its default multilingual model weights are separately licensed under a modified OpenRAIL-M model licence with use restrictions. The Indra Tiny v1 model weights are Apache-2.0 but support printed Latin-script OCR only. AOF Desk bundles only the Tiny v1 weights. The multilingual weights must not be bundled or used for business distribution until the intended use has been checked against the model licence or a commercial licence has been obtained. See the upstream model documentation: https://github.com/datalab-to/indra
+The Indra OCR Python package is Apache-2.0. AOF Desk now bundles the full
+multilingual default model weights from
+https://huggingface.co/datalab-to/indra-ocr at tag `v1.2.0`, paired with
+`indra-ocr==1.3.1`. These weights use a separate modified OpenRAIL-M licence
+(`MODEL_LICENSE` upstream; distributed as `models/indra_default/LICENSE`
+inside the app), not Apache-2.0. The upstream model card expressly permits
+personal and research use, subject to the complete licence's use restrictions,
+attribution, distribution and share-alike conditions. This AOF Desk project is
+designated for the owner's personal use only; it is not intended for employer,
+bank, customer, third-party or commercial use. The model may not be used to
+compete with Datalab products or services. Read
+[the complete upstream model licence](https://github.com/datalab-to/indra/blob/main/MODEL_LICENSE)
+and the bundled copy before using it.
+
+The model's OCR outputs are also covered by the model licence's share-alike
+clause. Keep model-derived outputs private for this personal-use workflow and
+do not redistribute them without checking the complete licence conditions.
+The build downloads the model only at build time; the installed app runs with
+Hugging Face offline mode enabled. Math weights are excluded. Indra results
+remain second-opinion candidates and require operator verification; Tesseract
+Urdu/English remains the fallback. This is engineering guidance, not legal
+advice.
