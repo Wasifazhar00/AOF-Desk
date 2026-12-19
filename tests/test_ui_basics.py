@@ -22,7 +22,7 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     QSettings("AOFDesk", "AOFDesk").remove("ui_mode")
     window = MainWindow()
     assert window.nav.count() == 7
-    assert window.nav.isRowHidden(5)
+    assert not window.nav.isRowHidden(5)
     assert window.nav.isRowHidden(6)
 
     window.mode_combo.setCurrentText("Advanced")
@@ -130,7 +130,7 @@ def test_workflow_footer_tracks_beginner_and_advanced_steps(qapp):
     window = MainWindow()
     assert not window.previous_step_button.isEnabled()
     assert window.next_step_button.isEnabled()
-    assert "STEP 1 OF 5" in window.step_hint.text()
+    assert "STEP 1 OF 6" in window.step_hint.text()
 
     window.nav.setCurrentRow(1)
     assert window.previous_step_button.isEnabled()
