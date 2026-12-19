@@ -2465,6 +2465,22 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )
             else:
                 self.learning_conflicts.setText("No active mapping conflicts detected.")
+        if hasattr(self, "learning_conflict_table"):
+            self.learning_conflict_table.setRowCount(0)
+            for conflict in conflicts:
+                row = self.learning_conflict_table.rowCount()
+                self.learning_conflict_table.insertRow(row)
+                destinations = sorted({
+                    (str(rule.get("target_sheet") or "Data") + "!" +
+                     str(rule.get("target_cell") or "schema") + " · " + str(rule.get("field", "")))
+                    for rule in conflict["rules"]
+                })
+                values = [
+                    conflict["alias"], conflict["form"], " | ".join(destinations),
+                    conflict["reason"],
+                ]
+                for column, value in enumerate(values):
+                    self.learning_conflict_table.setItem(row, column, QTableWidgetItem(str(value)))
         if hasattr(self, "learning_region_table"):
             self.learning_region_table.setRowCount(0)
             for rule in self.learning.rules:
