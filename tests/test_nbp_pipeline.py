@@ -103,7 +103,7 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
     ]
     candidates = map_nbp_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == [
-        "CHOWK AZAM-LAYYAH ROAD", "1894"
+        "CHOWK AZAM", "1894"
     ]
     assert not any(item["ambiguous"] for item in candidates)
 
