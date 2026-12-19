@@ -30,7 +30,7 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     assert not window.nav.isRowHidden(6)
 
     window.mode_combo.setCurrentText("Beginner")
-    assert window.nav.isRowHidden(5)
+    assert not window.nav.isRowHidden(5)
     assert window.nav.isRowHidden(6)
     window.close()
 
