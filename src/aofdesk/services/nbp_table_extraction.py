@@ -918,9 +918,9 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "source_english": selected.get("source_english", "text"),
             "source_urdu": selected.get("source_urdu", "none"),
             "source_value": selected.get("source_value", "text"),
-            "source_bbox": selected.get("row_bbox"),
-            "source_label_bbox": selected.get("source_label_bbox"),
-            "source_value_bbox": selected.get("source_value_bbox"),
+            "source_bbox": selected.get("row_bbox") or selected.get("bbox"),
+            "source_label_bbox": selected.get("source_label_bbox") or selected.get("bbox"),
+            "source_value_bbox": selected.get("source_value_bbox") or selected.get("bbox"),
             "urdu_ocr_diagnostics": selected.get("urdu_ocr_diagnostics") or {},
             "source_occurrences": [
                 {"page": field.get("page"), "value": field.get("value", "")}
