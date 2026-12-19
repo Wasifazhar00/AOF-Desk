@@ -854,7 +854,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         # Keep the complete imported template as the persistent source for future
         # customer sessions; only the isolated working copy receives customer data.
         self.workbook_path = template_path
-        self.settings.setValue("workbook/template_path", str(template_path))
+        self.settings.setValue("workbook/template_path", str(template_path))\n        self.settings.sync()
         self.output_workbook_path = working_copy
         self.native_excel_mode = bool(payload.get("native"))
         self.customer_identity_baseline = None
