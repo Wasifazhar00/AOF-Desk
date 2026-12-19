@@ -2555,7 +2555,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                                 form=form, target_sheet=self.sheet_input.text(),
                                 target_cell=self.cell_input.text(),
                                 urdu_alias=self.urdu_alias_input.text(),
-                                approved_by=self.operator_input.text())
+                                approved_by=self.operator_input.text(),
+                                field_type=self.field_type_input.text())
             self.refresh_rules_list()
             self.refresh_learning_history()
             self._workflow_complete("Learning rule saved", "The verified label mapping is stored locally and can be reused offline.")
