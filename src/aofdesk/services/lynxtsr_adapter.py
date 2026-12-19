@@ -104,7 +104,11 @@ def adapt_structure_grid(
                 raise GridValidationError("cell lies outside the table crop")
             if cell.row_span < 1 or cell.col_span < 1:
                 raise GridValidationError("cell spans must be positive")
-            row.append(GridCell(box, cell.row_span, cell.col_span, row_index, len(row)))
+            row.append(GridCell(
+                box, cell.row_span, cell.col_span,
+                cell.row_index if cell.row_index is not None else row_index,
+                cell.col_index if cell.col_index is not None else len(row),
+            ))
         if not row:
             raise GridValidationError("predicted grid contains an empty row")
         cells_by_row.append(row)
