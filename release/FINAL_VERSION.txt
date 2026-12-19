@@ -197,3 +197,8 @@ Joint-holder completion metric correction — 19 December 2026
 
 Bilingual AOF revision fingerprint — 19 December 2026
 - Include both English and Urdu extracted label text, plus normalized section headings, in revision fingerprints; add regression coverage for Urdu-only label changes.
+
+
+AOF revision identity hardening — 19 December 2026
+- Include page count alongside bilingual label text and section headings in the AOF revision fingerprint, preventing same-label 3-page and 5-page layouts from being treated as identical.
+- Verify both Urdu-label and page-count fingerprint changes in regression tests.
