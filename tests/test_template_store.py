@@ -56,7 +56,7 @@ def test_replacing_template_keeps_backup_and_updates_content(tmp_path):
 
 
 def test_saved_template_uses_local_appdata_and_returns_writable_copy(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(tmp_path / "portable"))
     source = tmp_path / "source.xlsx"
     _make_workbook(source, "saved")
     expected = install_template(source)
