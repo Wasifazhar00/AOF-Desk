@@ -1,5 +1,6 @@
 """Extraction review actions separated from the main desktop window."""
 from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtCore import Qt
 
 from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 
@@ -75,7 +76,7 @@ def apply_saved_region_anchor(window):
         return
     candidate = window.candidates[row]
     metadata_item = table.item(table.currentRow(), 0)
-    metadata = metadata_item.data(256) if metadata_item else None
+    metadata = metadata_item.data(Qt.ItemDataRole.UserRole) if metadata_item else None
     if not isinstance(metadata, dict):
         QMessageBox.warning(window, "Region data unavailable",
             "Rescan the current PDF and select a valid region preview row.")
