@@ -89,3 +89,30 @@ def test_english_ocr_postprocessing_skips_urdu_dictionary_work(monkeypatch):
     assert result["wordlist_matches"] == []
     assert result["wordlist_suggestions"] == []
     assert result["confusion_hits"] == []
+
+
+def test_operator_calibration_overrides_bundled_default_from_portable_learning(monkeypatch, tmp_path):
+    import json
+    from pathlib import Path
+
+    learning = tmp_path / "Learning"
+    learning.mkdir()
+    (learning / "ocr_calibration.json").write_text(json.dumps({
+        "status": "calibrated",
+        "calibration_points": [
+            {"confidence_min": 80, "confidence_max": 100, "accuracy": 0.93},
+        ],
+        "field_thresholds": {"default": 0.9},
+    }), encoding="utf-8")
+    monkeypatch.setattr(urdu_quality, "portable_folder", lambda _name: learning)
+    monkeypatch.setattr(
+        urdu_quality, "_asset_path",
+        lambda name: (_ for _ in ()).throw(AssertionError("bundled fallback should not be used")),
+    )
+    urdu_quality.load_urdu_assets.cache_clear()
+    try:
+        result = urdu_quality.calibrate_confidence(0.9)
+        assert result["calibrated"] == 0.93
+        assert result["status"] == "calibrated"
+    finally:
+        urdu_quality.load_urdu_assets.cache_clear()
