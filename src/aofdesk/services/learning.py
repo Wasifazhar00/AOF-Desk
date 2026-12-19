@@ -46,17 +46,19 @@ class LabelLearningStore:
         self.path = Path(path) if path else default_rules_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.rules: list[dict[str, Any]] = []
+        self.audit: list[dict[str, Any]] = []
         if self.path.exists():
             try:
                 payload = json.loads(self.path.read_text(encoding="utf-8"))
                 self.rules = payload.get("rules", [])
+                self.audit = payload.get("audit", []) if isinstance(payload.get("audit", []), list) else []
             except (OSError, json.JSONDecodeError, AttributeError):
                 self.rules = []
 
     def teach(self, alias: str, field: str, *, form: str = "*",
               target_sheet: str = "", target_cell: str = "",
               note: str = "", region_anchor: dict[str, Any] | None = None,
-              urdu_alias: str = "") -> None:
+              urdu_alias: str = "", approved_by: str = "") -> None:
         alias_key = normalize_label(alias)
         field_key = str(field).strip()
         if not alias_key or not field_key:
@@ -78,7 +80,8 @@ class LabelLearningStore:
                 "last_used_at": previous.get("last_used_at"),
                 "hit_count": int(previous.get("hit_count", 0)),
                 "override_count": int(previous.get("override_count", 0)),
-                "last_override_at": previous.get("last_override_at")}
+                "last_override_at": previous.get("last_override_at"),
+                "approved_by": str(approved_by or previous.get("approved_by", "")).strip()}
         if region_anchor:
             rule["region_anchor"] = {
                 "page_index": int(region_anchor.get("page_index", 0)),
@@ -91,6 +94,10 @@ class LabelLearningStore:
             r.get("target_sheet", "") == rule["target_sheet"] and
             r.get("target_cell", "") == rule["target_cell"])]
         self.rules.append(rule)
+        self.audit.append({"action": "teach_or_update", "alias": alias.strip(),
+                           "field": field_key, "form": rule["form"],
+                           "approved_by": rule["approved_by"], "timestamp": now})
+        self.audit = self.audit[-500:]
         self.save()
 
     def resolve(self, label: str, *, form: str = "*",
@@ -188,7 +195,7 @@ class LabelLearningStore:
                              key=lambda item: item.stat().st_mtime, reverse=True)
             for stale in backups[20:]:
                 stale.unlink(missing_ok=True)
-        self.path.write_text(json.dumps({"version": 1, "rules": self.rules},
+        self.path.write_text(json.dumps({"version": 1, "rules": self.rules, "audit": self.audit[-500:]},
                                         ensure_ascii=False, indent=2), encoding="utf-8")
 
     
