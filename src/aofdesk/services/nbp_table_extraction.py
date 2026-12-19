@@ -498,6 +498,51 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         return []
     if _is_section_header_row(cells):
         return []
+
+    def inline_colon_result(text: str, bbox):
+        # Some NBP versions print a bilingual label followed by its value
+        # inside one merged cell, e.g. Urdu + "Account Opening Date: 09-12-2026".
+        # The regular Pattern C parser expects Urdu after the value, so parse
+        # the English font run as a conservative fallback.
+        parts = _cached_cell_parts(page, bbox, parts_cache)
+        english_text = parts.english or "".join(
+            char for char in text if not is_urdu_char(char)
+        ).strip()
+        match = re.match(
+            r"^\\s*(?P<eng>[A-Za-z][A-Za-z0-9 /().,'&-]{1,78}?)"
+            r"\\s*[:：]\\s*(?P<val>.+?)\\s*$",
+            english_text,
+        )
+        if not match:
+            return None
+        english = match.group("eng").strip()
+        value = match.group("val").strip()
+        if not english or not value:
+            return None
+        urdu = parts.urdu
+        source_urdu = (
+            source if source != "text" and urdu else ("text" if urdu else "none")
+        )
+        return [ExtractedField(
+            english, urdu, value, source, source_urdu, source,
+            page_number, row_bbox,
+            _pairing_confidence(bbox, bbox, row_bbox, inline=True),
+            english_confidence=source_confidence,
+            value_confidence=source_confidence,
+            source_label_bbox=parts.english_bbox or bbox,
+            source_value_bbox=parts.english_bbox or bbox,
+            urdu_ocr_diagnostics=dict(ocr_diagnostics or {}),
+        ).to_dict()]
+
+    # Handle both a single merged cell and a table row whose trailing
+    # logical cells are empty because the PDF renderer exposed a colspan.
+    if cells and cells[0][0] and (
+        len(cells) == 1 or not any(text for text, _bbox in cells[1:])
+    ) and not INLINE_PATTERN.match(cells[0][0]):
+        inline = inline_colon_result(cells[0][0], cells[0][1])
+        if inline:
+            return inline
+
     if len(cells) == 1:
         text, _bbox = cells[0]
         match = INLINE_PATTERN.match(text)
