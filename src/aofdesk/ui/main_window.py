@@ -565,11 +565,11 @@ class MainWindow(MainWindowPages, QMainWindow):
     def _set_row_decision(self, row, decision):
         if decision not in ("Keep", "Update", "Clear"):
             raise ValueError("Decision must be Keep, Update or Clear.")
-        item = self.candidate_table.item(row, 8)
+        item = self.candidate_table.item(row, 9)
         if item is None:
             item = QTableWidgetItem()
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-            self.candidate_table.setItem(row, 8, item)
+            self.candidate_table.setItem(row, 9, item)
         item.setText(decision)
 
     def set_all_decisions(self, decision):
@@ -2016,6 +2016,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                     alternatives = " / ".join(item.get("urdu_alternates") or [])
                     source_label = f"{source_label} · OCR alternate: {alternatives}"
                 confidence_parts = []
+                if item.get("confidence") is not None:
+                    status = str(item.get("confidence_calibration_status") or "uncalibrated")
+                    confidence_parts.append(f"Overall {item['confidence']:.0f}% · {status}")
                 if item.get("english_confidence") is not None:
                     confidence_parts.append(f"Text {item['english_confidence'] * 100:.0f}%")
                 if item.get("pairing_confidence") is not None:
@@ -2053,7 +2056,11 @@ class MainWindow(MainWindowPages, QMainWindow):
                     if col == 8:
                         table_item.setToolTip(
                             f"Page {item.get('page', '—')} source geometry: {bbox_display}. "
-                            f"Row bounds: {format_bbox(row_bbox)}"
+                            f"Row bounds: {format_bbox(row_bbox)}. "
+                            f"Label source: {item.get('source_english', 'unknown')}; "
+                            f"value source: {item.get('source_value', 'unknown')}; "
+                            f"Urdu source: {item.get('source_urdu', 'none')}. "
+                            f"OCR diagnostics: {item.get('urdu_ocr_diagnostics') or {}}"
                         )
                         table_item.setFlags(
                             table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
