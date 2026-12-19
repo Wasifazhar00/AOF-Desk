@@ -56,3 +56,9 @@ Conditional business-field safety and runtime offline policy guard included · 2
 
 - Recognize the bilingual NBP label variant "IBAN (IBAN)" and show IBAN separately from Account Number as a read-only review field when the Data sheet has no IBAN destination.
 - Final field detection tests: 55 focused NBP tests, 220 total tests and Ruff all passed.
+
+Portable UX and storage validation request — 19 December 2026
+- Keep templates, settings, learned mappings, practice files, backups, working copies and default exports beside the extracted application in AOF-Desk-Data; do not use AppData or the Windows Registry.
+- Replace navigation and form-sheet selection lists with large explanatory buttons and hover help.
+- Replace indeterminate progress animations with measured percentages and visible stage estimates when a task cannot expose item totals.
+- Run the complete Windows regression, Ruff, OCR smoke test, installer and portable package build against this exact main-branch head.
