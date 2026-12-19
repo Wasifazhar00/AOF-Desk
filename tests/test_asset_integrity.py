@@ -43,6 +43,13 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
     (assets / "ocr_calibration.json").write_text("{}", encoding="utf-8")
     for pattern in "ABCD":
         (fixtures / f"nbp_pattern_{pattern}.pdf").write_bytes(b"%PDF-fixture")
+    models = bundle / "models"
+    (models / "lynxtsr").mkdir(parents=True)
+    (models / "lynxtsr" / "eyes_splitter.onnx").write_bytes(b"lynx-split")
+    (models / "lynxtsr" / "head.onnx").write_bytes(b"lynx-head")
+    (models / "indra_tiny").mkdir(parents=True)
+    for name in ("det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx"):
+        (models / "indra_tiny" / name).write_bytes(name.encode())
     tessdata = tmp_path / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
     (tessdata / "eng.traineddata").write_bytes(b"english-model")
@@ -54,4 +61,6 @@ def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_pa
     manifest = json.loads(raw.decode("utf-8"))
     paths = {entry["path"] for entry in manifest["files"]}
     assert "assets/urdu_wordlist.txt" in paths
+    assert "models/lynxtsr/eyes_splitter.onnx" in paths
+    assert "models/indra_tiny/rec.onnx" in paths
     assert "../tesseract/tessdata/urd.traineddata" in paths
