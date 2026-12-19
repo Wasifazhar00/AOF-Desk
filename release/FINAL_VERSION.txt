@@ -264,3 +264,5 @@ FINAL VERSION: add regression for the exact empty-parenthesis wrapper emitted by
 FINAL VERSION: include end-to-end table extraction regression for merged Account Opening Date row.
 
 FINAL VERSION: rebuild after correcting empty Urdu wrapper regex; merged-cell tests must pass before packaging.
+
+FINAL VERSION real-document safety regression: reject mapping Expected Monthly Debit/Credit Amount into total Monthly Turnover, and reject copying the complete Present Address into a separate Address Line 2 field. Keep both candidates visible for manual review; never guess these values.
