@@ -30,7 +30,7 @@ def test_runtime_uses_local_table_reader_and_native_word_assignment(monkeypatch,
     )
     result = lynxtsr_runtime.recognize_table_grid(
         image=object(),
-        native_words=[(10, 10, 40, 20, "Customer")],
+        native_words=[(110, 210, 140, 220, "Customer")],
         crop_size=(100, 40),
         pdf_crop_bbox=(100, 200, 200, 240),
         weights_dir=tmp_path,
