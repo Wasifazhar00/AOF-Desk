@@ -62,12 +62,13 @@ def postprocess_urdu_ocr(text: str) -> dict:
             hits.append({"index": index, "character": char, "alternatives": sorted(choices)})
     wordlist = assets["wordlist"]
     tokens = [token for token in re.split(r"\s+", normalized) if token]
-    exact = [token for token in tokens if token in wordlist]
+    exact = sorted(entry for entry in wordlist if entry and entry in normalized)
+    word_tokens = {token for entry in wordlist for token in entry.split()}
     suggestions = []
     for token in tokens:
-        if token in wordlist or len(token) < 3:
+        if token in word_tokens or len(token) < 3:
             continue
-        best = max(wordlist, key=lambda candidate: SequenceMatcher(None, token, candidate).ratio(),
+        best = max(word_tokens, key=lambda candidate: SequenceMatcher(None, token, candidate).ratio(),
                    default="")
         score = SequenceMatcher(None, token, best).ratio() if best else 0.0
         if score >= 0.78:
