@@ -15,6 +15,7 @@ import pytesseract
 from pytesseract import Output
 
 from aofdesk.services.ocr import bundled_tesseract
+from aofdesk.services.urdu_quality import postprocess_urdu_ocr, calibrate_confidence
 
 _LOCK = threading.RLock()
 _CACHE = OrderedDict()
@@ -127,9 +128,24 @@ def _run_best_urdu_pass(image: Image.Image) -> dict:
             unique_texts.append(candidate)
     best_key = normalized(best.get("text", ""))
     alternates = [value for value in unique_texts if normalized(value) != best_key]
+    processed = postprocess_urdu_ocr(best.get("text", ""))
+    calibration = calibrate_confidence(
+        float(best.get("confidence") or 0) / 100.0, "urdu_label"
+    )
     return {
         **best,
-        "disagreement": bool(alternates),
+        "text": processed["text"],
+        "raw_text": processed["raw_text"],
+        "confusion_hits": processed["confusion_hits"],
+        "wordlist_matches": processed["wordlist_matches"],
+        "wordlist_suggestions": processed["wordlist_suggestions"],
+        "auto_corrected": False,
+        "calibrated_confidence": (
+            calibration["calibrated"] * 100
+            if calibration["calibrated"] is not None else None
+        ),
+        "calibration_status": calibration["status"],
+        "disagreement": bool(alternates or processed["confusion_hits"]),
         "alternates": alternates,
         "pass_results": [
             {"psm": item.get("psm"), "text": item.get("text", ""),
