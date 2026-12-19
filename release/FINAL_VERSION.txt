@@ -98,3 +98,4 @@ Learning UX follow-up: persistent Learning navigation, selected-row mapping appr
 Learning rules now support enabled/disabled state, Urdu aliases, usage metadata and a 20-backup retention limit.
 Final Learning navigation count correction included in validation build.
 Learning workspace follow-up: editable rule table, dry-run and conflict tools, import preview, history restore, form bundles and effectiveness metadata.
+Final Learning release: searchable editable rules, suggestions, bulk approvals, Urdu aliases, effectiveness tracking, dry-run/conflicts, selective-safe import preview, backups restore, form bundles, layout fingerprints and local audit metadata.
