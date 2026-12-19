@@ -58,20 +58,23 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
                            required_fields: list[str] | None = None) -> dict:
     """Find cross-page duplicate destinations and required-field omissions."""
     required = {_key(x) for x in (required_fields or DEFAULT_REQUIRED_FIELDS)}
-    by_field: dict[str, list[dict]] = {}
+    by_field: dict[tuple[str, int], list[dict]] = {}
     for item in candidates:
         if item.get("review_only"):
             continue
         key = _key(item.get("field"))
+        holder = int(item.get("holder_index") or 1)
         if key:
-            by_field.setdefault(key, []).append(item)
+            by_field.setdefault((key, holder), []).append(item)
     duplicates = []
-    for field, rows in by_field.items():
+    for (field, holder), rows in by_field.items():
         occurrences = []
         for row in rows:
             if str(row.get("value") or "").strip():
                 occurrences.append({"page": row.get("page", "?"), "value": row.get("value")})
             for source in row.get("source_occurrences") or []:
+                if int(source.get("holder_index") or holder) != holder:
+                    continue
                 if str(source.get("value") or "").strip():
                     occurrences.append({"page": source.get("page", "?"), "value": source.get("value")})
         unique = {(str(item["page"]), _key(item["value"])): item for item in occurrences}
@@ -80,13 +83,12 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
         if len(populated) > 1 and len(distinct_pages) > 1:
             values = {_key(item["value"]) for item in populated}
             pages = sorted(distinct_pages)
+            details = {"field": field, "holder_index": holder, "pages": pages}
             if len(values) > 1:
-                duplicates.append({"field": field, "pages": pages,
-                                   "values": [str(item["value"]) for item in populated],
+                duplicates.append({**details, "values": [str(item["value"]) for item in populated],
                                    "type": "conflicting duplicate"})
             else:
-                duplicates.append({"field": field, "pages": pages,
-                                   "values": [str(populated[0]["value"])],
+                duplicates.append({**details, "values": [str(populated[0]["value"])],
                                    "type": "repeated value"})
     completeness = []
     schema = schema or []
@@ -94,7 +96,7 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
         name = str(item.get("field") or "").strip()
         if not name or _key(name) not in required:
             continue
-        rows = by_field.get(_key(name), [])
+        rows = by_field.get((_key(name), 1), [])
         if not rows or not any(str(row.get("value") or "").strip() and
                                not row.get("not_found") for row in rows):
             completeness.append(name)
