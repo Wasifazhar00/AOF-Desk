@@ -136,7 +136,10 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str, thresh
     if not label:
         return {"detected": False, "present": None, "label": None, "ink_ratio": None, "status": "not labelled"}
     rect = _rect_for_label(page, label)
-    ratio = _ink_ratio(page, rect)
+    try:
+        ratio = _ink_ratio(page, rect)
+    except Exception:
+        ratio = None
     if ratio is None:
         return {"detected": True, "present": None, "label": label,
                 "ink_ratio": None, "status": "region could not be measured"}
