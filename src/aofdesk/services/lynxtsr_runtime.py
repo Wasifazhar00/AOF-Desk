@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+from functools import lru_cache
+from importlib import metadata
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -19,6 +21,9 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 
+_USE_COUNT = 0
+
+
 class LynxTSRUnavailable(RuntimeError):
     """The optional runtime or local model files are unavailable."""
 
@@ -27,6 +32,28 @@ def default_weights_dir() -> Path:
     """Find the bundled offline model; an explicit local override is supported."""
     override = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip()
     return Path(override).expanduser().resolve() if override else bundled_root() / "models" / "lynxtsr"
+
+
+def runtime_status() -> dict:
+    folder = default_weights_dir()
+    try:
+        package_version = metadata.version("lynxtsr")
+    except metadata.PackageNotFoundError:
+        package_version = None
+    try:
+        onnxruntime_version = metadata.version("onnxruntime")
+    except metadata.PackageNotFoundError:
+        onnxruntime_version = None
+    return {
+        "package_version": package_version,
+        "onnxruntime_version": onnxruntime_version,
+        "model_files_found": all(
+            (folder / name).is_file() for name in ("eyes_splitter.onnx", "head.onnx")
+        ),
+        "runtime_loaded": _load_reader.cache_info().currsize > 0,
+        "successful_table_calls": _USE_COUNT,
+        "mode": "CPU table structure; native PyMuPDF text remains authoritative",
+    }
 
 
 def _weights_fingerprint(folder: Path) -> str:
@@ -46,6 +73,17 @@ def _weights_fingerprint(folder: Path) -> str:
     return digest.hexdigest()
 
 
+@lru_cache(maxsize=2)
+def _load_reader(folder: str, model_hash: str):
+    try:
+        from lynxtsr import TableReader
+    except ImportError as exc:
+        raise LynxTSRUnavailable(
+            "The LynxTSR runtime is missing from this installation; reinstall the complete AOF Desk package."
+        ) from exc
+    return TableReader(weights=Path(folder), device="cpu", build="fp32")
+
+
 def recognize_table_grid(
     image,
     native_words: Iterable[Sequence],
@@ -62,16 +100,12 @@ def recognize_table_grid(
     """
     folder = Path(weights_dir).expanduser().resolve() if weights_dir else default_weights_dir()
     model_hash = _weights_fingerprint(folder)
-    try:
-        from lynxtsr import TableReader
-    except ImportError as exc:
-        raise LynxTSRUnavailable(
-            "The LynxTSR runtime is missing from this installation; reinstall the complete AOF Desk package."
-        ) from exc
-
-    # Explicit local path plus CPU mode prevents implicit Hugging Face downloads.
-    reader = TableReader(weights=folder, device="cpu", build="fp32")
+    # Cache the CPU model across all table crops in this application session.
+    # The model fingerprint is part of the cache key, so changed weights reload.
+    reader = _load_reader(str(folder), model_hash)
     table = reader.read(image)
+    global _USE_COUNT
+    _USE_COUNT += 1
     predicted_rows: list[list[GridCell]] = [
         [] for _ in range(int(table.n_rows))
     ]
