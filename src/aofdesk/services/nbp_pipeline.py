@@ -236,17 +236,17 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         "document_profile": document_profile,
         "aof_structure": preliminary_structure,
     }
-    stage_started = time.perf_counter()
-    fields = extract_nbp_table_fields(
-        str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
-        diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
-    )
     skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
     skipped_pages = {
         item["page"] for item in preliminary_structure.get("pages", [])
         if item.get("blank") or item.get("duplicate_of") or item.get("role") in skipped_roles
     }
-    fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
+    stage_started = time.perf_counter()
+    fields = extract_nbp_table_fields(
+        str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
+        diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
+        skip_pages=skipped_pages,
+    )
     for extracted_page in pages:
         fields.extend(_branch_header_fields(extracted_page.text, extracted_page.page_number))
     stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
