@@ -57,3 +57,51 @@ def test_benchmark_qualification_requires_five_held_out_forms_and_100_fields():
     assert benchmark_qualification(5, 99, [True] * 5) == "provisional"
     assert benchmark_qualification(5, 100, [True] * 4 + [False]) == "provisional"
     assert benchmark_qualification(5, 100, [True] * 5) == "qualified"
+
+
+
+def test_benchmark_scores_optional_section_holder_and_source_coordinates():
+    expected = [{
+        "target_sheet": "Data", "target_cell": "E5",
+        "pdf_label": "Title of Account", "page": 1,
+        "expected_value": "Verified Name",
+        "section": "Customer Information", "holder_index": 1,
+        "source_label_bbox": [10, 20, 80, 32],
+        "source_value_bbox": [90, 20, 160, 32],
+    }]
+    candidates = [{
+        "target_sheet": "Data", "target_cell": "E5",
+        "source_label": "Title of Account", "page": 1,
+        "value": "Verified Name", "not_found": False,
+        "section": "Customer Information", "holder_index": 1,
+        "source_label_bbox": [11, 20, 80, 32],
+        "source_value_bbox": [90, 20, 160, 32],
+        "source_value": "text", "source_english": "text",
+        "source_urdu": "none",
+    }]
+    metrics = score_form(expected, candidates)
+    assert metrics["five_axis"]["section"]["accuracy"] == 1.0
+    assert metrics["five_axis"]["holder"]["accuracy"] == 1.0
+    assert metrics["five_axis"]["source_coordinates"]["accuracy"] == 1.0
+    assert metrics["stage_provenance_ledger"]["native_text"] == 1
+
+
+def test_benchmark_reports_unavailable_axes_instead_of_guessing():
+    expected = [{
+        "target_sheet": "Data", "target_cell": "E5",
+        "pdf_label": "Title of Account", "page": 1,
+        "expected_value": "Verified Name",
+        "section": "Customer Information", "holder_index": 2,
+        "source_label_bbox": [10, 20, 80, 32],
+        "source_value_bbox": [90, 20, 160, 32],
+    }]
+    candidate = {
+        "target_sheet": "Data", "target_cell": "E5",
+        "source_label": "Title of Account", "page": 1,
+        "value": "Verified Name", "not_found": False,
+    }
+    metrics = score_form(expected, [candidate])
+    assert metrics["five_axis"]["section"]["unavailable"] == 1
+    assert metrics["five_axis"]["holder"]["unavailable"] == 1
+    assert metrics["five_axis"]["source_coordinates"]["unavailable"] == 1
+    assert metrics["five_axis"]["section"]["accuracy"] is None
