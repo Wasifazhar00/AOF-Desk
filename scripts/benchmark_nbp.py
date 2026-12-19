@@ -149,6 +149,7 @@ def score_form(expected_fields: list[dict], candidates: list[dict]) -> dict:
                 or any("legacy_unattributed" in str(provenance.get(key) or "")
                        for key in ("layout", "table_structure", "pairing"))
                 or source_urdu in {"ocr", "tesseract"}
+                or "tesseract" in str(provenance.get("urdu_recognition") or "").casefold()
             ):
                 stage_ledger["legacy_or_unattributed"] += 1
 
