@@ -178,7 +178,6 @@ def complete_manual_region_ocr(window, payload):
 
     candidate["value"] = value
     second_opinion = result.get("indra_second_opinion") or {}
-    candidate["indra_second_opinion"] = second_opinion
     candidate["page"] = selection["page_index"] + 1
     candidate["source"] = "Manual region OCR"
     candidate["confidence"] = result.get("mean_word_confidence")
