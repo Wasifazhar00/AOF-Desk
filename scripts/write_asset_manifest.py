@@ -18,9 +18,23 @@ def build_manifest(bundle_root: Path) -> dict:
     for relative in required_assets:
         if not (bundle_root / "assets" / relative).is_file():
             raise FileNotFoundError(f"Required offline asset missing: assets/{relative}")
+    model_files = [
+        "models/lynxtsr/eyes_splitter.onnx",
+        "models/lynxtsr/head.onnx",
+        "models/indra_tiny/det.onnx",
+        "models/indra_tiny/rec.onnx",
+        "models/indra_tiny/order.onnx",
+        "models/indra_tiny/orient.onnx",
+        "models/indra_tiny/tsr_rel.onnx",
+        "models/indra_tiny/tsr_split.onnx",
+    ]
+    for relative in model_files:
+        if not (bundle_root / relative).is_file():
+            raise FileNotFoundError(f"Required offline AI model missing: {relative}")
     files = []
     roots = [
         (bundle_root / "assets", Path("assets")),
+        (bundle_root / "models", Path("models")),
         (bundle_root.parent / "tesseract", Path("../tesseract")),
     ]
     for source_root, relative_root in roots:
