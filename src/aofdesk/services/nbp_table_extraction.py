@@ -942,7 +942,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "not_found": False,
             "ambiguous": ambiguous,
             "validation_error": validation_error,
-            "value_type": item.get("value_type", "Text"),
+            "value_type": validation_item.get("value_type", "Text"),
             "suspicious_value": is_suspicious_value(str(selected.get("value", "") or "")),
         })
     return results
