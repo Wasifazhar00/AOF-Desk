@@ -260,6 +260,48 @@ def _inline_rows_from_page(page: fitz.Page, page_dict: dict, existing_rows: list
     return discovered
 
 
+def _image_region_ocr_rows(pdf_path: str, page_index: int, page: fitz.Page,
+                            page_dict: dict, diagnostics: dict | None = None):
+    """OCR only embedded image regions on otherwise text-bearing pages."""
+    from aofdesk.services.ocr import ocr_pdf_region_data
+
+    page_area = max(1.0, float(page.rect.width) * float(page.rect.height))
+    for block in page_dict.get("blocks", []):
+        if block.get("type") != 1:
+            continue
+        bbox = block.get("bbox")
+        if not bbox or len(bbox) != 4:
+            continue
+        rect = fitz.Rect(bbox) & page.rect
+        area_ratio = (rect.width * rect.height) / page_area
+        # A near-full-page image belongs to the scanned-page workflow, not
+        # this mixed-page fallback. Tiny logos and signatures are not tables.
+        if area_ratio < 0.003 or area_ratio > 0.82:
+            continue
+        normalized = (
+            rect.x0 / page.rect.width, rect.y0 / page.rect.height,
+            rect.x1 / page.rect.width, rect.y1 / page.rect.height,
+        )
+        try:
+            result = ocr_pdf_region_data(pdf_path, page_index, normalized)
+        except Exception as exc:
+            if diagnostics is not None:
+                diagnostics.setdefault("region_ocr_warnings", []).append({
+                    "page": page_index + 1, "bbox": tuple(bbox), "error": str(exc),
+                })
+            continue
+        rows = _rows_from_word_boxes(result.get("word_boxes") or [])
+        confidence = float(result.get("mean_word_confidence") or 0) / 100.0
+        if diagnostics is not None:
+            diagnostics.setdefault("image_regions", []).append({
+                "page": page_index + 1, "bbox": tuple(round(float(v), 2) for v in bbox),
+                "word_count": int(result.get("word_count") or 0),
+                "row_count": len(rows), "mean_word_confidence": round(confidence * 100, 1),
+            })
+        if rows:
+            yield rows, confidence
+
+
 def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = ""):
     if not ocr_reader or not bbox:
         return "", 0.0, False, []
@@ -301,7 +343,8 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
 
 def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tuple | None]],
                    row_bbox, *, ocr_reader: Callable | None = None,
-                   parts_cache: dict | None = None) -> list[dict]:
+                   parts_cache: dict | None = None, source: str = "text",
+                   source_confidence: float = 1.0) -> list[dict]:
     """Pair one detected row using NBP Patterns A-D; retain blank value cells."""
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
@@ -313,10 +356,21 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
     if len(cells) == 1:
         text, _bbox = cells[0]
         match = INLINE_PATTERN.match(text)
-        if not match:
+        if match:
+            english, value, urdu = (
+                match.group("eng").strip(), match.group("val").strip(),
+                match.group("urd").strip(),
+            )
+        elif source == "ocr":
+            simple = re.match(
+                r"^\s*(?P<eng>[A-Za-z][A-Za-z0-9 /().,'-]{1,65}?)\s*[:：]\s*(?P<val>.*?)\s*$",
+                text,
+            )
+            if not simple:
+                return []
+            english, value, urdu = simple.group("eng").strip(), simple.group("val").strip(), ""
+        else:
             return []  # Pattern D / section heading, not a field.
-        english, value, urdu = (match.group("eng").strip(), match.group("val").strip(),
-                                match.group("urd").strip())
         if not english or english.casefold() in {"account opening form"}:
             return []
         parts = _cached_cell_parts(page, _bbox, parts_cache)
@@ -331,7 +385,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             )
             source_urdu = "ocr" if urdu else "none"
         return [ExtractedField(
-            english, urdu, value, "text", source_urdu, "text",
+            english, urdu, value, source, source_urdu, source,
             page_number, row_bbox,
             _pairing_confidence(_bbox, _bbox, row_bbox, inline=True),
             urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
@@ -339,6 +393,8 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             source_label_bbox=parts.english_bbox or _bbox,
             source_value_bbox=_bbox,
             urdu_ocr_diagnostics=urdu_diagnostics,
+            english_confidence=source_confidence,
+            value_confidence=source_confidence,
         ).to_dict()]
     if len(cells) == 2:
         pairs = [(0, 1)]
@@ -376,14 +432,16 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             source_urdu = "ocr" if urdu else "none"
         value_bbox = cells[value_index][1] if value_index is not None else None
         output.append(ExtractedField(
-            english.strip(" :"), urdu, value_text.strip(), "text",
-            source_urdu, "text", page_number, row_bbox,
+            english.strip(" :"), urdu, value_text.strip(), source,
+            source_urdu, source, page_number, row_bbox,
             _pairing_confidence(label_bbox, value_bbox, row_bbox),
             urdu_confidence=ocr_conf if source_urdu == "ocr" else None,
             urdu_disagreement=urdu_disagreement, urdu_alternates=urdu_alternates,
             source_label_bbox=parts.english_bbox or label_bbox,
             source_value_bbox=value_bbox,
             urdu_ocr_diagnostics=urdu_diagnostics,
+            english_confidence=source_confidence,
+            value_confidence=source_confidence,
         ).to_dict())
     return output
 
@@ -509,6 +567,35 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 if progress_cb:
                     progress_cb("pairing", row_index, len(rows), None,
                                 f"Pairing row {row_index} of {len(rows)} on page {page_no}")
+            # Mixed pages may contain a rasterized form block beside a
+            # searchable text layer. OCR each partial image block only.
+            for region_rows, region_confidence in _image_region_ocr_rows(
+                pdf_path, page_index, page, page_dict, diagnostics
+            ):
+                for region_row in region_rows:
+                    if cancel_token and cancel_token.is_cancelled():
+                        return results
+                    region_bbox = _union(bbox for _, bbox in region_row if bbox)
+                    if not region_bbox:
+                        continue
+                    results.extend(pair_table_row(
+                        None, page_no, region_row, region_bbox,
+                        source="ocr", source_confidence=region_confidence,
+                    ))
+            page_fields = results[page_field_start:]
+            # Prefer native text when OCR finds the same label/value pair.
+            deduplicated = []
+            seen_page_fields = set()
+            for item in page_fields:
+                key = (
+                    re.sub(r"[^a-z0-9]+", "", str(item.get("english_label", "")).casefold()),
+                    re.sub(r"\s+", " ", str(item.get("value", "")).casefold()).strip(),
+                )
+                if key in seen_page_fields:
+                    continue
+                seen_page_fields.add(key)
+                deduplicated.append(item)
+            results[page_field_start:] = deduplicated
             page_fields = results[page_field_start:]
             used_urdu_ocr = any(item["source_urdu"] == "ocr" for item in page_fields)
             if diagnostics is not None:
