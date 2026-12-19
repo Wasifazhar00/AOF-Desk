@@ -45,7 +45,7 @@ def _page_layout(page: fitz.Page):
             words.append((float(x0), float(y0), float(x1), float(y1), str(text)))
 
     rules = []
-    for drawing in page.get_drawings():
+    for drawing in getattr(page, "get_drawings", lambda: [])():
         for item in drawing.get("items", []):
             kind = item[0]
             if kind == "l":
