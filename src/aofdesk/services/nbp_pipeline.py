@@ -351,7 +351,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         page_info["flagged_count"] = sum(
             1 for item in page_rows
             if item.get("validation_error") or item.get("ambiguous")
-            or item.get("not_found") or item.get("suspicious_value")
+            or item.get("not_found") or item.get("suspicious_value") or item.get("review_only")
         )
         checks_total = page_info["candidate_count"]
         checks_passed = page_info["candidate_count"] - page_info["flagged_count"]
