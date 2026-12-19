@@ -569,6 +569,12 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                                     and str(item.get("page")) == str(source_occurrence.get("page"))), None)
             if matching_source:
                 source_occurrence["holder_index"] = matching_source.get("holder_index", 1)
+        for source_occurrence in candidate.get("source_occurrences") or []:
+            matching_source = next((item for item in extracted_fields
+                                    if normalize_text(item.get("english_label") or item.get("field")) == key
+                                    and str(item.get("page")) == str(source_occurrence.get("page"))), None)
+            if matching_source:
+                source_occurrence["holder_index"] = matching_source.get("holder_index", 1)
         candidate["source_page"] = candidate.get("page")
         candidate["source_bbox"] = candidate.get("source_bbox") or candidate.get("row_bbox")
         source_method = str(candidate.get("source_value") or candidate.get("source") or "").casefold()
