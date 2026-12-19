@@ -20,6 +20,7 @@ def test_aof_classifier_accepts_three_four_five_pages_and_detects_sections():
         assert result["document_type"] == "AOF"
         assert result["page_count"] == count
     assert classify_aof_document(["Bank statement"] * 4)["document_type"] == "unsupported"
+    assert classify_aof_document(["National Bank of Pakistan - Account Statement"] * 4)["document_type"] == "unsupported"
 
 
 def test_nbp_aof_detector_accepts_three_four_five_pages_only(tmp_path):
@@ -41,6 +42,15 @@ def test_nbp_aof_detector_accepts_three_four_five_pages_only(tmp_path):
     doc.save(path)
     doc.close()
     assert not is_nbp_aof_pdf(path)
+    generic = tmp_path / "generic-aof.pdf"
+    doc = fitz.open()
+    for index in range(3):
+        page = doc.new_page()
+        if index == 0:
+            page.insert_text((40, 40), "Account Opening Form")
+    doc.save(generic)
+    doc.close()
+    assert is_nbp_aof_pdf(generic)
 
 
 def test_duplicate_and_required_field_checks():

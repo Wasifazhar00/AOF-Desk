@@ -23,9 +23,8 @@ def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
         if len(document) not in (3, 4, 5):
             return False
         text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
-        has_bank = bool(re.search(r"\bNBP\b|National Bank of Pakistan", text, re.I))
-        has_aof = bool(re.search(r"account\s+opening\s+form|account\s+opening", text, re.I))
-        return has_bank and has_aof
+        has_aof = bool(re.search(r"account\s+opening(?:\s+form)?", text, re.I))
+        return has_aof
 
 
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
