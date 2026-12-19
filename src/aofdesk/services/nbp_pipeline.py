@@ -222,13 +222,28 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
 
     stage_timings["native_text_seconds"] = round(time.perf_counter() - stage_started, 4)
     from aofdesk.services.aof_workflow import classify_aof_document
-    document_profile = classify_aof_document([page.text for page in pages])
-    diagnostics = {"stage_timings": stage_timings, "document_profile": document_profile}
+    from aofdesk.services.aof_structure import analyze_aof_structure
+    page_texts = [page.text for page in pages]
+    document_profile = classify_aof_document(page_texts)
+    # Classify page roles before field extraction so non-data pages can be
+    # routed safely. Declaration, blank and exact duplicate pages are skipped.
+    preliminary_structure = analyze_aof_structure(pdf_path, page_texts)
+    diagnostics = {
+        "stage_timings": stage_timings,
+        "document_profile": document_profile,
+        "aof_structure": preliminary_structure,
+    }
     stage_started = time.perf_counter()
     fields = extract_nbp_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
         diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
     )
+    skipped_pages = {
+        item["page"] for item in preliminary_structure.get("pages", [])
+        if item.get("blank") or item.get("duplicate_of")
+        or item.get("role") == "declaration"
+    }
+    fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
     for extracted_page in pages:
         fields.extend(_branch_header_fields(extracted_page.text, extracted_page.page_number))
     stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
@@ -280,6 +295,13 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     )
     review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
+    structure = analyze_aof_structure(pdf_path, page_texts, fields, candidates)
+    # Keep the pre-extraction routing decisions visible and attach complete
+    # per-page structure/provenance to diagnostics and review candidates.
+    structure["skipped_pages"] = sorted(skipped_pages)
+    structure["revision_match"] = None
+    structure["revision_learning_required"] = True
+    diagnostics["aof_structure"] = structure
     stage_timings["schema_mapping_seconds"] = round(time.perf_counter() - stage_started, 4)
     diagnostics["candidate_count"] = len(candidates)
     diagnostics["review_only_candidate_count"] = len(review_only)
