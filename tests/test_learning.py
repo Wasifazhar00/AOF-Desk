@@ -148,3 +148,29 @@ def test_form_bundle_import_rejects_tampered_hash(tmp_path):
         assert "integrity" in str(exc).casefold()
     else:
         raise AssertionError("Tampered form bundle was accepted")
+
+ 
+
+def test_region_anchor_requires_matching_template_fingerprint(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    fingerprint = store.page_template_fingerprint([595, 842], "Static NBP form headings")
+    store.teach("CNIC", "CNIC Number", form="NBP", target_sheet="Data",
+        target_cell="E13", region_anchor={
+            "page_index": 0, "rect": [0.1, 0.2, 0.6, 0.3],
+            "page_size": [595, 842], "template_fingerprint": fingerprint,
+        })
+    assert store.matching_region_anchor(
+        "CNIC", form="NBP", template_fingerprint=fingerprint
+    )["page_index"] == 0
+    assert store.matching_region_anchor(
+        "CNIC", form="NBP", template_fingerprint="0" * 64
+    ) is None
+
+
+def test_learning_audit_records_operator_without_customer_values(tmp_path):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Account title", "Account Title", form="NBP", approved_by="Operator A")
+    restored = LabelLearningStore(tmp_path / "rules.json")
+    assert restored.audit[-1]["approved_by"] == "Operator A"
+    assert "customer_value" not in restored.audit[-1]
+    assert restored.audit[-1]["timestamp"]
