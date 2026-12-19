@@ -650,3 +650,67 @@ def test_extractor_routes_by_supplied_page_roles_not_fixed_page_three(tmp_path):
     fields = extract_nbp_table_fields(str(path), skip_pages={2})
     assert [item["page"] for item in fields] == [1, 3]
     assert [item["value"] for item in fields] == ["Current", "Savings"]
+
+def test_pattern_d_prime_fatca_section_header_is_not_a_field():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    cells = [
+        ("A. FATCA Information Section", (10, 10, 260, 30)),
+        ("", (260, 10, 300, 30)),
+    ]
+    assert pair_table_row(None, 2, cells, (10, 10, 300, 30)) == []
+
+
+def test_pattern_e_urdu_only_alias_row_is_detected_by_cell_slot():
+    from aofdesk.services.nbp_table_extraction import _urdu_only_subrow_aliases
+
+    aliases = _urdu_only_subrow_aliases([
+        ("ایف اے ٹی سی اے معلومات", (0, 20, 80, 40)),
+        ("", (80, 20, 140, 40)),
+        ("ٹیکس شناختی نمبر", (140, 20, 230, 40)),
+        ("", (230, 20, 300, 40)),
+    ])
+    assert aliases == {0: "ایف اے ٹی سی اے معلومات", 2: "ٹیکس شناختی نمبر"}
+    assert _urdu_only_subrow_aliases([
+        ("ایف اے ٹی سی اے معلومات", None), ("some value", None),
+        ("ٹیکس شناختی نمبر", None), ("", None),
+    ]) == {}
+
+
+def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_path, monkeypatch):
+    from aofdesk.services import nbp_table_extraction as extraction
+
+    path = tmp_path / "pattern-e.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((30, 40), "AOF")
+    document.save(path)
+    document.close()
+
+    rows = [
+        [
+            ("FATCA Status", (10, 50, 80, 70)),
+            ("Non U.S. Person", (80, 50, 140, 70)),
+            ("Tax Identification No.", (140, 50, 230, 70)),
+            ("", (230, 50, 300, 70)),
+        ],
+        [
+            ("ایف اے ٹی سی اے معلومات", (10, 72, 80, 90)),
+            ("", (80, 72, 140, 90)),
+            ("ٹیکس شناختی نمبر", (140, 72, 230, 90)),
+            ("", (230, 72, 300, 90)),
+        ],
+    ]
+    monkeypatch.setattr(extraction, "_table_rows", lambda _page: rows)
+    monkeypatch.setattr(extraction, "_geometry_table_rows", lambda _page: [])
+
+    fields = extraction.extract_nbp_table_fields(str(path), ocr_urdu_labels=False)
+    assert [item["english_label"] for item in fields] == [
+        "FATCA Status", "Tax Identification No."
+    ]
+    assert [item["value"] for item in fields] == ["Non U.S. Person", ""]
+    assert [item["urdu_label"] for item in fields] == [
+        "ایف اے ٹی سی اے معلومات", "ٹیکس شناختی نمبر"
+    ]
+    assert [item["source_urdu"] for item in fields] == ["text", "text"]
+
