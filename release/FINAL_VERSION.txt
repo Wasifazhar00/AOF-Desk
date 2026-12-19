@@ -246,3 +246,5 @@ The final Windows build must also:
 - Include LynxTSR wheel LICENSE/NOTICE and Indra Tiny model LICENSE beside the local model weights; hash these notices in the offline manifest.
 - Keep both model loaders in Hugging Face offline mode. A missing local model must fail closed to the existing fallback and must never trigger a runtime download.
 - Run the focused tests, full regression suite and Ruff lint before packaging, then run the real-weight synthetic CPU smoke tests and offline Tesseract smoke test.
+
+- Include the bundled personal-use notice beside the full Indra model licence and include both in the offline SHA-256 asset manifest.
