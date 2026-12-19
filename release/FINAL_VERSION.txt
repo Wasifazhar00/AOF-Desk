@@ -260,3 +260,5 @@ FINAL VERSION regression follow-up: corrected the inline merged-cell whitespace 
 FINAL VERSION: rebuild with corrected inline-cell parser regex and merged-cell regression coverage.
 
 FINAL VERSION: add regression for the exact empty-parenthesis wrapper emitted by the bilingual date cell.
+
+FINAL VERSION: include end-to-end table extraction regression for merged Account Opening Date row.
