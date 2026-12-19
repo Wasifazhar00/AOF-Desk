@@ -12,7 +12,6 @@ from importlib import metadata
 import os
 from pathlib import Path
 
-import numpy as np
 
 from aofdesk.services.asset_integrity import bundled_root
 
@@ -77,6 +76,7 @@ def run_indra_second_opinion(image, source_text: str = "") -> dict:
         }
     try:
         converter = _load_converter(str(folder))
+        import numpy as np
         gray = np.ascontiguousarray(np.asarray(image.convert("L"), dtype=np.uint8))
         page = converter.ocr(gray)
         lines = []
