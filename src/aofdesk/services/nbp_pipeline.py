@@ -353,11 +353,21 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
             if item.get("validation_error") or item.get("ambiguous")
             or item.get("not_found") or item.get("suspicious_value")
         )
+        checks_total = page_info["candidate_count"]
+        checks_passed = page_info["candidate_count"] - page_info["flagged_count"]
+        for region in (page_info.get("signature") or {}, page_info.get("photo") or {}):
+            if region.get("detected") and region.get("present") is not None:
+                checks_total += 1
+                checks_passed += int(region.get("present") is True)
+        page_info["completion_percent"] = (
+            round(100 * checks_passed / checks_total, 1) if checks_total else None
+        )
         page_info["review_completion_percent"] = (
             round(100 * (page_info["candidate_count"] - page_info["flagged_count"])
                   / page_info["candidate_count"], 1)
             if page_info["candidate_count"] else None
         )
+
     # Keep the pre-extraction routing decisions visible and attach complete
     # per-page structure/provenance to diagnostics and review candidates.
     structure["skipped_pages"] = sorted(skipped_pages)
