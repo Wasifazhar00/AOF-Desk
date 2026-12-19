@@ -108,7 +108,7 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
     assert not any(item["ambiguous"] for item in candidates)
 
 
-def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
+def test_only_workbook_configured_verify_only_fields_are_shown():
     from aofdesk.services.nbp_pipeline import _review_only_candidates
 
     fields = [
@@ -116,17 +116,11 @@ def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
          "pairing_confidence": 1.0},
         {"english_label": "Next of Kin Name", "value": "SAMPLE PERSON", "page": 2,
          "pairing_confidence": 1.0},
-        {"english_label": "Next of Kin CNIC", "value": "", "page": 2,
-         "pairing_confidence": 1.0},
-        {"english_label": "Relationship", "value": "Father", "page": 1,
-         "pairing_confidence": 1.0},
-        {"english_label": "Relationship", "value": "Brother", "page": 2,
-         "pairing_confidence": 1.0},
-        {"english_label": "Contact No", "value": "03000000000", "page": 2,
+        {"english_label": "Next of Kin CNIC", "value": "12345-1234567-1", "page": 2,
          "pairing_confidence": 1.0},
         {"english_label": "Name on Debit Card", "value": "SAMPLE PERSON", "page": 2,
          "pairing_confidence": 1.0},
-        {"english_label": "IBAN (IBAN)", "value": "PK00TEST0000000000000000", "page": 2,
+        {"english_label": "IBAN", "value": "PK00TEST0000000000000000", "page": 2,
          "pairing_confidence": 1.0},
     ]
     configured = [
@@ -135,18 +129,11 @@ def test_unmapped_nbp_fields_are_visible_but_have_no_data_destination():
         {"field": "Next of Kin Name", "pdf_label": "Next of Kin Name",
          "target_cell": "(verify only)", "occurrence": 1, "value_type": "Text"},
     ]
-    candidates = _review_only_candidates(
-        fields, configured, {"IBAN": ["IBAN", "IBAN (IBAN)"]}
-    )
-    by_field = {item["field"]: item for item in candidates}
-
-    assert by_field["Account Operation Mode"]["value"] == "Single"
-    assert by_field["Next of Kin Name"]["value"] == "SAMPLE PERSON"
-    assert by_field["Next of Kin CNIC"]["value"] == ""
-    assert by_field["Relationship (Next of Kin)"]["value"] == "Brother"
-    assert by_field["Next of Kin Contact No"]["value"] == "03000000000"
-    assert by_field["Name on Debit Card"]["value"] == "SAMPLE PERSON"
-    assert by_field["IBAN"]["value"] == "PK00TEST0000000000000000"
+    candidates = _review_only_candidates(fields, configured, {"IBAN": ["IBAN"]})
+    assert [item["field"] for item in candidates] == [
+        "Account Operation Mode", "Next of Kin Name"
+    ]
+    assert [item["value"] for item in candidates] == ["Single", "SAMPLE PERSON"]
     assert all(item["review_only"] for item in candidates)
     assert all(item["target_cell"] == "" for item in candidates)
 
