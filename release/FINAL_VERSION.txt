@@ -273,3 +273,6 @@ Regression correction: Address Line 2 semantic guard now recognises qualified wo
 
 
 2026-12-19 extraction-scope correction: only Data-sheet destinations and workbook-configured PDF_Extractor verify-only rules are surfaced; unrequested PDF labels remain hidden. Account Opening Date aliases are excluded. Address Line 2 (City / Tehsil) rejects a full Present/Permanent Address match and requires a separately labelled city/tehsil source. These changes must pass the complete Windows test suite before this marker represents a releasable build.
+
+
+Additional schema-specific mapping correction (2026-12-19): the PDF's explicit City value is allowed to populate both the Data sheet's Address Line 2 (City / Tehsil) and City / State destinations. The full Present/Permanent Address remains blocked from Address Line 2. This requires full regression validation; it is not a release approval by itself.
