@@ -521,3 +521,16 @@ def test_ocr_word_boxes_are_converted_to_pdf_coordinates(monkeypatch, tmp_path):
     )
     assert result["word_boxes"][0][4] == "Name"
     assert result["word_boxes"][0][:4] == (30.0, 30.0, 38.0, 32.0)
+
+
+def test_pairing_confidence_penalizes_intervening_text_blocks():
+    from aofdesk.services.nbp_table_extraction import _pairing_confidence
+
+    label = (10, 10, 60, 20)
+    value = (110, 10, 160, 20)
+    row = (10, 10, 160, 20)
+    clear = _pairing_confidence(label, value, row)
+    blocked = _pairing_confidence(
+        label, value, row, intervening_bboxes=[(75, 10, 95, 20)]
+    )
+    assert blocked < clear
