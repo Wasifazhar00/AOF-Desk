@@ -1,11 +1,10 @@
 from pathlib import Path
-import os
 import sys
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidgetItem, QMessageBox, QStackedWidget,
-    QListWidget, QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
+    QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar
 )
 
 from aofdesk.services.field_extract import (
