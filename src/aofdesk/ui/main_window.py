@@ -2300,22 +2300,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             and item.get("confidence", 0) >= 90
         ]
         incoming_identity = candidates_to_identity(identity_candidates)
-        master_identity = result.get("master_identity") or {}
         strong_keys = ("account_number", "cif", "cnic")
         if self.customer_identity_baseline:
+            # Compare successive PDFs in the same active customer session,
+            # but never compare the incoming customer with old values already
+            # present in the reusable Data sheet. Those mapped cells are meant
+            # to be replaced after the operator reviews this extraction.
             self.identity_reconciliation = compare_identity(
                 self.customer_identity_baseline, incoming_identity
             )
-        elif any(master_identity.get(key) for key in strong_keys):
-            # A workbook selected with an already-populated Data sheet may
-            # contain another customer's record. Reconcile before permitting
-            # Update; New customer creates a cleared working copy and removes
-            # this baseline intentionally.
-            self.identity_reconciliation = compare_identity(
-                master_identity, incoming_identity
-            )
-            if not self.identity_reconciliation.get("blocked"):
-                self.customer_identity_baseline = incoming_identity
         elif any(incoming_identity.get(key) for key in strong_keys):
             self.customer_identity_baseline = incoming_identity
             self.identity_reconciliation = None
