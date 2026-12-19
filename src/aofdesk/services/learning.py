@@ -88,8 +88,9 @@ class LabelLearningStore:
                 "page_index": int(region_anchor.get("page_index", 0)),
                 "rect": [float(value) for value in region_anchor.get("rect", [])],
                 "page_size": [float(value) for value in region_anchor.get("page_size", [])],
-                "template_fingerprint": str(region_anchor.get("template_fingerprint") or ""),
             }
+            if region_anchor.get("template_fingerprint"):
+                rule["region_anchor"]["template_fingerprint"] = str(region_anchor["template_fingerprint"])
         self.rules = [r for r in self.rules if not (
             r.get("normalized_alias") == alias_key and
             r.get("form", "*") == rule["form"] and
@@ -180,6 +181,19 @@ class LabelLearningStore:
         payload = json.dumps([round(float(page_size[0]), 1), round(float(page_size[1]), 1), normalized],
                              ensure_ascii=False, separators=(",", ":"))
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def matching_region_anchor(self, alias: str, *, form: str,
+                               template_fingerprint: str) -> dict[str, Any] | None:
+        """Return one exact alias/form/layout match, or None for a changed layout."""
+        key = normalize_label(alias)
+        for rule in self.rules:
+            if (rule.get("enabled", True)
+                    and key in (rule.get("normalized_alias"), rule.get("normalized_urdu_alias"))
+                    and rule.get("form", "*") in ("*", form)):
+                anchor = rule.get("region_anchor")
+                if isinstance(anchor, dict) and anchor.get("template_fingerprint") == template_fingerprint:
+                    return dict(anchor)
+        return None
 
     def matching_region_anchors(self, *, form: str, template_fingerprint: str) -> list[dict[str, Any]]:
         """Return only region anchors whose stored page fingerprint exactly matches."""
