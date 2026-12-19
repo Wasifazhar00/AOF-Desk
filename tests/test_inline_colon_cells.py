@@ -6,7 +6,7 @@ from aofdesk.services.nbp_table_extraction import pair_table_row
 def test_inline_date_inside_single_merged_cell_is_split_into_label_and_value():
     document = fitz.open()
     page = document.new_page()
-    text = "Account Opening Date: 09-12-2026"
+    text = "() Account Opening Date: 09-12-2026"
     page.insert_text((40, 50), text, fontsize=10)
     bbox = tuple(page.search_for(text)[0])
     try:
@@ -23,7 +23,7 @@ def test_inline_date_inside_single_merged_cell_is_split_into_label_and_value():
 def test_inline_date_with_trailing_empty_colspan_cell_is_split():
     document = fitz.open()
     page = document.new_page()
-    text = "Account Opening Date: 09-12-2026"
+    text = "() Account Opening Date: 09-12-2026"
     page.insert_text((40, 50), text, fontsize=10)
     bbox = tuple(page.search_for(text)[0])
     blank_bbox = (bbox[2], bbox[1], bbox[2] + 20, bbox[3])
