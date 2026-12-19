@@ -2509,7 +2509,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                 try:
                     self.learning.teach(alias, field, form=form,
                         target_sheet=sheet or "Data", target_cell=cell if cell != "schema" else "",
-                        urdu_alias=urdu, note=rule.get("note", ""))
+                        urdu_alias=urdu, note=rule.get("note", ""),
+                        field_type=rule.get("field_type", ""),
+                        approved_by=self.operator_input.text())
                     self.learning.rules[-1]["enabled"] = previous.get("enabled", True)
                     self.learning.save(backup=False)
                 except Exception:
