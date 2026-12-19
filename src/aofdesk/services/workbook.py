@@ -194,7 +194,7 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         if "AOF_Extraction" not in wb.sheetnames:
             return {}
         ws = wb["AOF_Extraction"]
-        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"
+        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"]
         actual = [ws.cell(1, column).value for column in range(1, 11)]
         if actual != expected:
             raise ValueError("The AOF_Extraction sheet has a different layout.")
