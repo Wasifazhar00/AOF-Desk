@@ -1,18 +1,53 @@
-# NBP benchmark data
+# NBP benchmark and OCR calibration data
+
+## Held-out extraction benchmark
 
 The benchmark harness is `scripts/benchmark_nbp.py`. It compares extraction output
 with operator-verified held-out ground truth and reports:
 
 - Label-to-value pairing accuracy (expected label and page were correctly paired).
 - Field-level exact-match rate.
-- Empty-value correctness (a field intentionally left blank stays blank).
+- Empty-value correctness (an intentionally blank field stays blank).
 - Populated-field exact-match rate.
+
+Use at least **5 independent held-out forms and 100 expected fields** before treating
+the report as a meaningful published benchmark. Smaller runs are explicitly marked
+`provisional`; they are useful for debugging, not for making a 99% claim. Keep the
+held-out forms separate from all tuning/training forms.
+
+## Urdu OCR confidence calibration
+
+The calibrator is `scripts/calibrate.py`. It requires at least 50 operator-labelled
+OCR samples, at least five correct and five incorrect labels, and coverage across
+three confidence bands. Sparse bins are merged before isotonic fitting to avoid
+one-example bins. The input is only confidence and correctness; never include OCR
+text or customer data.
+
+Create a private JSON file like:
+
+```json
+[
+  {"confidence": 92.4, "correct": true},
+  {"confidence": 68.1, "correct": false}
+]
+```
+
+Each row must be manually verified against the original form. Run:
+
+```powershell
+python scripts/calibrate.py "C:\private\urdu-ocr-labels.json" --output "AOF-Desk-Data\Learning\ocr_calibration.json"
+```
+
+After reviewing the generated calibration file, copy it to the app's local
+`assets/ocr_calibration.json` location for the next packaged build. Until genuine
+labels are supplied and the calibrated file is installed, the application correctly
+reports confidence as uncalibrated.
 
 ## Privacy
 
-Keep real PDFs and ground-truth JSON in a local private folder. Do not commit them.
-The benchmark report contains aggregate counts and rates only, not field values,
-customer names, account numbers, CNICs, or source text.
+Keep real PDFs, ground-truth JSON and calibration samples in a local private folder.
+Do not commit them. Benchmark reports contain aggregate counts and rates only, not
+field values, customer names, account numbers, CNICs or source text.
 
 Copy `nbp_ground_truth.example.json` to a private location, replace the placeholders
 with manually verified labels, pages and values, and run:
@@ -20,6 +55,3 @@ with manually verified labels, pages and values, and run:
 ```powershell
 python scripts/benchmark_nbp.py --workbook "C:\path\to\AOF_Auto_Latest_v13.xlsx" --ground-truth "C:\private\nbp-ground-truth.json" --output "C:\private\nbp-benchmark-report.json"
 ```
-
-Use separate held-out forms that were not used to tune labels, thresholds or OCR
-rules. A single PDF is a smoke test, not a defensible accuracy benchmark.
