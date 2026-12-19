@@ -41,6 +41,13 @@ def install_template(source: str | Path, destination_dir: str | Path | None = No
 
     if target.exists():
         backup_file(target, folder / "Backups")
+    # Keep exactly one active template extension so startup cannot reopen an
+    # older .xlsx after the operator replaces it with an .xlsm, or vice versa.
+    other_suffix = ".xlsm" if target.suffix.casefold() == ".xlsx" else ".xlsx"
+    other = folder / f"AOF_Master_Template{other_suffix}"
+    if other.exists():
+        backup_file(other, folder / "Backups")
+        other.unlink()
 
     temporary = target.with_name(target.name + ".importing")
     try:
