@@ -202,3 +202,7 @@ Bilingual AOF revision fingerprint — 19 December 2026
 AOF revision identity hardening — 19 December 2026
 - Include page count alongside bilingual label text and section headings in the AOF revision fingerprint, preventing same-label 3-page and 5-page layouts from being treated as identical.
 - Verify both Urdu-label and page-count fingerprint changes in regression tests.
+
+
+Final provenance cleanup — 19 December 2026
+- Clear stale cell provenance comments when an operator clears a Data value, in both openpyxl and native Excel save paths.
