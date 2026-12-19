@@ -2156,6 +2156,18 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.pages = result["pages"]
         self.schema = result["schema"]
         self.candidates = result["candidates"]
+        quality = analyze_aof_candidates(self.candidates, self.schema)
+        duplicate_by_field = {item["field"]: item for item in quality.get("duplicate_fields", [])}
+        for candidate in self.candidates:
+            duplicate = duplicate_by_field.get(str(candidate.get("field") or "").casefold().strip())
+            if duplicate:
+                detail = (f"{duplicate['type'].title()} across PDF pages "
+                          f"{', '.join(duplicate['pages'])}. Verify the correct value.")
+                candidate["duplicate_warning"] = detail
+                candidate["validation_error"] = "; ".join(
+                    part for part in (str(candidate.get("validation_error") or ""), detail) if part
+                )
+                candidate["needs_review"] = True
         identity_candidates = [
             item for item in self.candidates
             if not confidence_requires_review(

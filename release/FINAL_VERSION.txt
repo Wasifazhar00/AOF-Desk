@@ -136,3 +136,5 @@ AOF workflow expansion:
 - Add folder-based sequential batch queue and optional consolidated batch workbook.
 - Surface high-override learning rules for operator re-teaching or disabling.
 - Keep OCR/manual corrections review-only; auto-accept never writes Data without explicit save.
+
+Final validation note: AOF duplicate conflicts are surfaced in the review queue and block auto-accept until resolved.
