@@ -1273,7 +1273,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._start_batch_queue(paths)
 
     def _start_batch_queue(self, paths):
-        self.batch_pdf_paths = [Path(path) for path in paths if Path(path).is_file()]
+        self.batch_pdf_paths = [Path(path) for path in paths]
         if not self.batch_pdf_paths:
             return
         self.batch_consolidated_path = None
