@@ -2463,6 +2463,21 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )
             else:
                 self.learning_conflicts.setText("No active mapping conflicts detected.")
+        if hasattr(self, "learning_region_table"):
+            self.learning_region_table.setRowCount(0)
+            for rule in self.learning.rules:
+                anchor = rule.get("region_anchor")
+                if not isinstance(anchor, dict):
+                    continue
+                row = self.learning_region_table.rowCount()
+                self.learning_region_table.insertRow(row)
+                values = [
+                    rule.get("alias", ""), rule.get("form", "*"),
+                    str(int(anchor.get("page_index", 0)) + 1),
+                    anchor.get("template_fingerprint", "Legacy anchor · no fingerprint"),
+                ]
+                for column, value in enumerate(values):
+                    self.learning_region_table.setItem(row, column, QTableWidgetItem(str(value)))
 
     def _learning_rule_item_changed(self, item):
         if getattr(self, "_updating_learning_table", False) or item is None:
