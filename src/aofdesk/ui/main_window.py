@@ -541,6 +541,43 @@ class MainWindow(MainWindowPages, QMainWindow):
         action.triggered.connect(lambda: approve_selected_learning(self))
         menu.exec(self.candidate_table.viewport().mapToGlobal(position))
 
+    def _offer_learning_suggestion(self, row):
+        if not hasattr(self, "learning_suggestion") or row < 0 or row >= len(self.candidates):
+            return
+        candidate = self.candidates[row]
+        field = str(candidate.get("field", ""))
+        if field in getattr(self, "_learning_suppressed_fields", set()):
+            return
+        scope = self.current_form_scope()
+        alias = str(candidate.get("source_label") or "").strip()
+        if scope in ("", "*") or not alias or not field:
+            return
+        self._suggested_learning_row = row
+        self.learning_suggestion.setText(
+            f"Save this mapping for future {scope} forms? {alias} → {field}. "
+            "Only the label and destination are saved; the extracted value is not."
+        )
+        self.learning_suggestion.show()
+        self.remember_suggestion_button.show()
+        self.dismiss_suggestion_button.show()
+
+    def remember_suggested_mapping(self):
+        row = getattr(self, "_suggested_learning_row", -1)
+        if 0 <= row < len(self.candidates):
+            self.candidate_table.selectRow(row)
+            approve_selected_learning(self)
+        self.dismiss_learning_suggestion()
+
+    def dismiss_learning_suggestion(self):
+        row = getattr(self, "_suggested_learning_row", -1)
+        if 0 <= row < len(self.candidates):
+            fields = getattr(self, "_learning_suppressed_fields", set())
+            fields.add(str(self.candidates[row].get("field", "")))
+            self._learning_suppressed_fields = fields
+        for name in ("learning_suggestion", "remember_suggestion_button", "dismiss_suggestion_button"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.hide()
     def current_form_scope(self):
 
         """Return the stored matching scope, not its user-facing display label."""
@@ -557,7 +594,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         candidate = self.candidates[row]
         if item.column() == 7:
             candidate["source_label"] = item.text().strip()
-            self.status.setText("Mapping edit is pending. Use Approve label learning to save it for future forms.")
+            self.status.setText("Mapping edit is pending. Review it, then use Remember mapping to save it for future forms.")
+            self._offer_learning_suggestion(row)
         elif item.column() == 1:
             candidate["value"] = item.text().strip()
             candidate["manual_verified"] = True
@@ -568,6 +606,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.candidate_table.item(row, 3).setText(candidate["source"])
             self.candidate_table.item(row, 4).setText("Manually verified")
             self.candidate_table.item(row, 6).setText("Manual correction · validate before Update")
+            self._offer_learning_suggestion(row)
 
     def _row_decision(self, row):
         item = self.candidate_table.item(row, 9)
@@ -2434,9 +2473,17 @@ class MainWindow(MainWindowPages, QMainWindow):
                 sheet, _, cell = target.partition("!")
                 if sheet not in ("", "Data"):
                     raise ValueError("Learning rules may only target the Data sheet.")
-                self.learning.teach(alias, field, form=form,
-                    target_sheet=sheet or "Data", target_cell=cell if cell != "schema" else "",
-                    urdu_alias=urdu, note=rule.get("note", ""))
+                previous = dict(rule)
+                self.learning.rules.pop(int(rule_index))
+                try:
+                    self.learning.teach(alias, field, form=form,
+                        target_sheet=sheet or "Data", target_cell=cell if cell != "schema" else "",
+                        urdu_alias=urdu, note=rule.get("note", ""))
+                    self.learning.rules[-1]["enabled"] = previous.get("enabled", True)
+                    self.learning.save(backup=False)
+                except Exception:
+                    self.learning.rules.insert(int(rule_index), previous)
+                    raise
             self.refresh_rules_list()
             self.refresh_learning_history()
         except Exception as exc:
