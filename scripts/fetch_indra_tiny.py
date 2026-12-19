@@ -9,7 +9,7 @@ from huggingface_hub import snapshot_download
 
 MODEL_REPO = "datalab-to/indra-tiny"
 MODEL_REVISION = "v1"
-REQUIRED = ("det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx")
+REQUIRED = ("det.onnx", "rec.onnx", "order.onnx", "orient.onnx", "tsr_rel.onnx", "tsr_split.onnx", "meta.json", "table_verify.json")
 
 
 def fetch_model(destination: Path) -> Path:
