@@ -304,6 +304,54 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         stitch_rules=structure_config.get("stitch_rules"),
         expected_specimen_echoes=structure_config.get("expected_specimen_echoes"),
     )
+    # Keep joint-holder values visible as read-only rows until the operator
+    # maps them to explicit, separate Data destinations.
+    existing_holder_rows = {
+        (str(item.get("source_label") or "").casefold().strip(),
+         str(item.get("page")), int(item.get("holder_index") or 1))
+        for item in candidates
+    }
+    for holder_field in structure.get("holder_fields", []):
+        label = str(holder_field.get("label") or "").strip()
+        page_number = holder_field.get("page")
+        holder_index = int(holder_field.get("holder_index") or 1)
+        key = (label.casefold(), str(page_number), holder_index)
+        if not label or holder_index <= 1 or key in existing_holder_rows:
+            continue
+        raw = next((item for item in fields
+                    if str(item.get("english_label") or "").strip() == label
+                    and str(item.get("page")) == str(page_number)
+                    and int(item.get("holder_index") or 1) == holder_index), {})
+        candidates.append({
+            "field": f"{label} (Holder {holder_index})",
+            "value": holder_field.get("value", ""), "page": page_number,
+            "source": "Joint-holder additional field · review only",
+            "source_label": label, "source_urdu_label": raw.get("urdu_label", ""),
+            "target_cell": "", "target_sheet": "",
+            "confidence": round(float(raw.get("pairing_confidence") or 0) * 100, 1),
+            "source_bbox": holder_field.get("source_bbox"), "source_page": page_number,
+            "source_method": holder_field.get("source_method", "text"),
+            "section": holder_field.get("section", "Unassigned"),
+            "holder_index": holder_index, "occurrence_role": "holder-specific",
+            "needs_review": True, "not_found": False, "not_applicable": False,
+            "ambiguous": False, "review_only": True, "validation_error": "",
+            "suspicious_value": False,
+        })
+        existing_holder_rows.add(key)
+    for page_info in structure.get("pages", []):
+        page_rows = [item for item in candidates
+                     if str(item.get("page")) == str(page_info.get("page"))]
+        page_info["candidate_count"] = len(page_rows)
+        page_info["flagged_count"] = sum(
+            1 for item in page_rows
+            if item.get("validation_error") or item.get("ambiguous")
+            or item.get("not_found") or item.get("suspicious_value")
+        )
+        page_info["review_completion_percent"] = (
+            round(100 * (page_info["candidate_count"] - page_info["flagged_count"])
+                  / page_info["candidate_count"], 1)
+            if page_info["candidate_count"] else None
+        )
     # Keep the pre-extraction routing decisions visible and attach complete
     # per-page structure/provenance to diagnostics and review candidates.
     structure["skipped_pages"] = sorted(skipped_pages)
