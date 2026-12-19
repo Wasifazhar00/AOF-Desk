@@ -126,6 +126,7 @@ class WorkflowButtonNavigation(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._buttons = []
+        self._hidden_rows = set()
         self._current = -1
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
@@ -163,11 +164,16 @@ class WorkflowButtonNavigation(QWidget):
         self.currentRowChanged.emit(row)
 
     def setRowHidden(self, row, hidden):
-        if 0 <= int(row) < len(self._buttons):
-            self._buttons[int(row)].setVisible(not hidden)
+        row = int(row)
+        if 0 <= row < len(self._buttons):
+            if hidden:
+                self._hidden_rows.add(row)
+            else:
+                self._hidden_rows.discard(row)
+            self._buttons[row].setVisible(not hidden)
 
     def isRowHidden(self, row):
-        return not self._buttons[int(row)].isVisible()
+        return int(row) in self._hidden_rows
 
     def item(self, row):
         return self._buttons[int(row)]
@@ -2210,7 +2216,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         output = Path(pending["output"])
         backup = payload["backup"]
         self.output_workbook_path = output
-        working_dir = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "AOFDesk" / "Working"
+        from aofdesk.services.portable_paths import portable_folder
+        working_dir = portable_folder("Working")
         delete_working_copy(Path(pending["working_copy"]), working_dir)
         self._pending_save = None
         self._background_mode = None
