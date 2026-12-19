@@ -285,6 +285,84 @@ def approve_aof_revision(fingerprint: str, approved_by: str = "operator") -> boo
             return True
     return False
 
+
+def _holder_index_for_field(field: dict, page_layout: dict, fallback: int = 1) -> int:
+    bbox = field.get("row_bbox") or field.get("source_bbox")
+    if not bbox:
+        return fallback
+    try:
+        field_y = float(bbox[1])
+    except (TypeError, ValueError, IndexError):
+        return fallback
+    markers = []
+    repeated_customer_sections = 0
+    for block in page_layout.get("blocks", []):
+        for line in block.get("lines", []):
+            value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
+            lower = value.casefold()
+            line_bbox = line.get("bbox") or (0, 0, 0, 0)
+            y = float(line_bbox[1])
+            explicit = None
+            for pattern in HOLDER_PATTERNS:
+                match = re.search(pattern, value, re.I)
+                if match:
+                    explicit = next((int(group) for group in match.groups()
+                                     if group and group.isdigit()), None)
+                    if explicit is None:
+                        explicit = (2 if re.search(r"second|2nd", match.group(0), re.I)
+                                    else 3 if re.search(r"third|3rd", match.group(0), re.I)
+                                    else 4 if re.search(r"fourth|4th", match.group(0), re.I)
+                                    else None)
+                    break
+            if explicit:
+                markers.append((y, explicit))
+            elif "customer information" in lower:
+                repeated_customer_sections += 1
+                markers.append((y, repeated_customer_sections))
+    preceding = [marker for marker in markers if marker[0] <= field_y]
+    return max(preceding, key=lambda item: item[0])[1] if preceding else fallback
+
+
+def _holder_count(page_texts: list[str]) -> int:
+    count = 1
+    for text in page_texts:
+        count = max(count, len(re.findall(r"customer\\s+information", text or "", re.I)))
+        for line in (text or "").splitlines():
+            for pattern in HOLDER_PATTERNS:
+                match = re.search(pattern, line, re.I)
+                if match:
+                    number = next((int(group) for group in match.groups()
+                                   if group and group.isdigit()), None)
+                    if number:
+                        count = max(count, number)
+                    elif re.search(r"second|2nd", match.group(0), re.I):
+                        count = max(count, 2)
+                    elif re.search(r"third|3rd", match.group(0), re.I):
+                        count = max(count, 3)
+                    elif re.search(r"fourth|4th", match.group(0), re.I):
+                        count = max(count, 4)
+    return count
+
+
+def _signature_box_count(text: str) -> int:
+    patterns = (r"signature\\s*/\\s*thumb\\s+impression",
+                r"specimen\\s+signature", r"customer\\s+signature")
+    return sum(len(re.findall(pattern, text or "", re.I)) for pattern in patterns)
+
+
+def _declaration_acknowledged(text: str, page: fitz.Page) -> bool | None:
+    lower = (text or "").casefold()
+    if not any(term in lower for term in ("declaration", "i hereby declare", "i agree", "undertaking")):
+        return None
+    if re.search(r"(?:☒|✓|✔|\\[\\s*x\\s*\\]|\\(\\s*x\\s*\\))", text or "", re.I):
+        return True
+    widgets = list(page.widgets() or [])
+    if any(str(getattr(widget, "field_value", "")).casefold() in ("yes", "true", "1", "on") for widget in widgets):
+        return True
+    if any(term in lower for term in ("i hereby declare", "i agree", "i accept")):
+        return False
+    return None
+
 def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                           extracted_fields: list[dict] | None = None,
                           candidates: list[dict] | None = None,
