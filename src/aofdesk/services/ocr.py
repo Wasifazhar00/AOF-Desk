@@ -168,12 +168,17 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     raw_text = "\n".join(" ".join(items) for items in lines.values())
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
+    second_opinion = None
+    if mean_confidence < 68:
+        from aofdesk.services.indra_runtime import run_indra_second_opinion
+        second_opinion = run_indra_second_opinion(enhanced, raw_text)
     return {
         **processed,
         "mean_word_confidence": mean_confidence,
         "word_count": len(words),
         "engine": f"Tesseract {selected_language} (multi-pass offline OCR)",
         "low_confidence_words": sum(1 for score in scores if score < 55),
+        "indra_second_opinion": second_opinion,
     }
 
 
@@ -276,6 +281,7 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
         "low_confidence_words": sum(1 for score in scores if score < 55),
         "page_index": page_index,
         "normalized_rect": [x0, y0, x1, y1],
+        "indra_second_opinion": second_opinion,
         "page_size": [round(bounds.width, 2), round(bounds.height, 2)],
     }
 
