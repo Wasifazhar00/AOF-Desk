@@ -270,3 +270,6 @@ FINAL VERSION real-document safety regression: reject mapping Expected Monthly D
 USER WORKFLOW CORRECTION: Account Opening Date is excluded from extraction candidates because it is not required by Data or target forms. Existing Data-sheet customer identifiers are no longer compared against the incoming customer; reviewed mapped cells are replaced for the new customer. Cross-PDF identity mismatch checks remain within one active customer session. VBA is out of scope.
 
 Regression correction: Address Line 2 semantic guard now recognises qualified workbook labels such as 'Address Line 2 (City / Tehsil)'.
+
+
+2026-12-19 extraction-scope correction: only Data-sheet destinations and workbook-configured PDF_Extractor verify-only rules are surfaced; unrequested PDF labels remain hidden. Account Opening Date aliases are excluded. Address Line 2 (City / Tehsil) rejects a full Present/Permanent Address match and requires a separately labelled city/tehsil source. These changes must pass the complete Windows test suite before this marker represents a releasable build.
