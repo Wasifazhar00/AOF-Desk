@@ -227,7 +227,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     document_profile = classify_aof_document(page_texts)
     # Classify page roles before field extraction so non-data pages can be
     # routed safely. Declaration, blank and exact duplicate pages are skipped.
-    preliminary_structure = analyze_aof_structure(pdf_path, page_texts)
+    preliminary_structure = analyze_aof_structure(pdf_path, page_texts, measure_regions=False)
     diagnostics = {
         "stage_timings": stage_timings,
         "document_profile": document_profile,
@@ -279,6 +279,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         })
     if widgets:
         diagnostics["acroform_fields"] = len(widgets)
+    fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
 
     stage_started = time.perf_counter()
     configured = read_extraction_schema(workbook_path)
