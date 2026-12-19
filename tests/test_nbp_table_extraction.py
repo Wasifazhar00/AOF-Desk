@@ -502,6 +502,8 @@ def test_ocr_word_boxes_are_converted_to_pdf_coordinates(monkeypatch, tmp_path):
             return self
         def __exit__(self, *_args):
             return None
+        def __len__(self):
+            return 1
         def __getitem__(self, _index):
             return FakePage()
 
