@@ -2359,28 +2359,111 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.continue_batch()
 
     def refresh_rules_list(self):
-        if not hasattr(self, "rules_list"):
+        if not hasattr(self, "rules_table"):
             return
-        self.rules_list.clear()
-        for rule in self.learning.rules:
-            scope = rule.get("form", "*")
+        query = self.rules_search.text().casefold().strip() if hasattr(self, "rules_search") else ""
+        form_filter = self.rules_form_filter.text().casefold().strip() if hasattr(self, "rules_form_filter") else ""
+        self.rules_table.blockSignals(True)
+        self.rules_table.setRowCount(0)
+        for index, rule in enumerate(self.learning.rules):
             target = (rule.get("target_sheet") or "Data") + "!" + (rule.get("target_cell") or "schema")
-            self.rules_list.addItem(rule.get("alias", "") + "  ->  " +
-                                    rule.get("field", "") + "  [" + scope + "; " + target + "]")
+            region = "Yes" if rule.get("region_anchor") else "No"
+            values = [
+                rule.get("alias", ""), rule.get("urdu_alias", ""), rule.get("field", ""),
+                rule.get("form", "*"), target, region,
+                "", rule.get("last_used_at") or "Never", str(rule.get("hit_count", 0)),
+            ]
+            searchable = " ".join(str(value) for value in values).casefold()
+            if query and query not in searchable:
+                continue
+            if form_filter and form_filter not in str(rule.get("form", "*")).casefold():
+                continue
+            row = self.rules_table.rowCount()
+            self.rules_table.insertRow(row)
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column in (0, 1, 2, 3, 4):
+                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+                else:
+                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                if column == 6:
+                    item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                                  & ~Qt.ItemFlag.ItemIsEditable)
+                    item.setCheckState(Qt.CheckState.Checked if rule.get("enabled", True)
+                                       else Qt.CheckState.Unchecked)
+                item.setData(Qt.ItemDataRole.UserRole, index)
+                self.rules_table.setItem(row, column, item)
+        self.rules_table.blockSignals(False)
         self.rules_summary.setText(
-            str(len(self.learning.rules)) + " saved local rules · storage: " + str(self.learning.path)
+            f"{len(self.learning.rules)} saved local rules · {self.rules_table.rowCount()} shown · "
+            f"storage: {self.learning.path}"
         )
+        conflicts = self.learning.conflicts()
+        if hasattr(self, "learning_conflicts"):
+            if conflicts:
+                self.learning_conflicts.setText(
+                    f"Conflicts: {len(conflicts)} · " + "; ".join(
+                        f"{item['alias']} [{item['form']}] → "
+                        + ", ".join(sorted({str(rule.get('target_cell') or rule.get('field')) for rule in item['rules']}))
+                        for item in conflicts[:5]
+                    ) + (" …" if len(conflicts) > 5 else "")
+                )
+            else:
+                self.learning_conflicts.setText("No active mapping conflicts detected.")
+
+    def _learning_rule_item_changed(self, item):
+        if getattr(self, "_updating_learning_table", False) or item is None:
+            return
+        row = item.row()
+        index_item = self.rules_table.item(row, 0)
+        if index_item is None:
+            return
+        rule_index = index_item.data(Qt.ItemDataRole.UserRole)
+        if rule_index is None or not 0 <= int(rule_index) < len(self.learning.rules):
+            return
+        rule = self.learning.rules[int(rule_index)]
+        try:
+            if item.column() == 6:
+                self.learning.set_enabled(int(rule_index), item.checkState() == Qt.CheckState.Checked)
+            elif item.column() in (0, 1, 2, 3, 4):
+                alias = self.rules_table.item(row, 0).text().strip()
+                urdu = self.rules_table.item(row, 1).text().strip()
+                field = self.rules_table.item(row, 2).text().strip()
+                form = self.rules_table.item(row, 3).text().strip() or "*"
+                target = self.rules_table.item(row, 4).text().strip()
+                sheet, _, cell = target.partition("!")
+                if sheet not in ("", "Data"):
+                    raise ValueError("Learning rules may only target the Data sheet.")
+                self.learning.teach(alias, field, form=form,
+                    target_sheet=sheet or "Data", target_cell=cell if cell != "schema" else "",
+                    urdu_alias=urdu, note=rule.get("note", ""))
+            self.refresh_rules_list()
+            self.refresh_learning_history()
+        except Exception as exc:
+            QMessageBox.warning(self, "Invalid learning rule", str(exc))
+            self.refresh_rules_list()
 
     def remove_selected_rule(self):
-        row = self.rules_list.currentRow()
-        if row < 0:
+        selected = self.rules_table.selectionModel().selectedRows()
+        if not selected:
             QMessageBox.information(self, "Select rule", "Choose a learning rule to remove.")
             return
-        self._workflow_start("Remove learning rule", "Removing the selected local mapping rule.")
+        row = selected[0].row()
+        index_item = self.rules_table.item(row, 0)
+        rule_index = index_item.data(Qt.ItemDataRole.UserRole)
+        if rule_index is None:
+            return
+        answer = QMessageBox.question(self, "Remove learning rule",
+            "Delete the selected mapping? A backup will be created first.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         try:
-            self.learning.rules.pop(row)
+            self.learning.rules.pop(int(rule_index))
             self.learning.save()
             self.refresh_rules_list()
+            self.refresh_learning_history()
             self._workflow_complete("Learning rule removed", "The selected mapping was removed from local learning.")
         except Exception as exc:
             self._workflow_failed("Remove learning rule", exc, "Close any program using the local AOF Desk data folder, then retry.")
@@ -2389,16 +2472,91 @@ class MainWindow(MainWindowPages, QMainWindow):
     def teach_label(self):
         self._workflow_start("Save learning rule", "Validating and saving a reusable label mapping locally.")
         try:
+            form = self.form_input.text().strip()
+            if form in ("", "*"):
+                raise ValueError("Choose a specific PDF profile. Global rules should be created deliberately, not by accident.")
             self.learning.teach(self.alias_input.text(), self.field_input.text(),
-                                form=self.form_input.text() or "*",
-                                target_sheet=self.sheet_input.text(),
-                                target_cell=self.cell_input.text())
+                                form=form, target_sheet=self.sheet_input.text(),
+                                target_cell=self.cell_input.text(),
+                                urdu_alias=self.urdu_alias_input.text())
             self.refresh_rules_list()
+            self.refresh_learning_history()
             self._workflow_complete("Learning rule saved", "The verified label mapping is stored locally and can be reused offline.")
             QMessageBox.information(self, "Saved", "This label rule will be used in future extraction.")
         except Exception as exc:
-            self._workflow_failed("Save learning rule", exc, "Enter both the printed PDF label and exact Data field. Choose a specific form profile and confirm the destination cell.")
+            self._workflow_failed("Save learning rule", exc, "Enter the printed PDF label, optional Urdu label, exact Data field and a specific form profile.")
             QMessageBox.warning(self, "Cannot save rule", str(exc))
+
+    def test_learning_rule(self):
+        label = self.alias_input.text().strip()
+        if not label:
+            selected = self.rules_table.selectionModel().selectedRows()
+            if selected:
+                label = self.rules_table.item(selected[0].row(), 0).text()
+        if not label:
+            QMessageBox.information(self, "Enter a label", "Type a printed PDF label to test.")
+            return
+        scope = self.form_input.text().strip() or self.current_form_scope()
+        result = self.learning.test_mapping(label, form=scope,
+            target_sheet="Data", target_cell=self.cell_input.text().strip())
+        if result["status"] == "unmatched":
+            message = f"No rule matches '{label}' in profile '{scope}'."
+        elif result["status"] == "conflict":
+            message = f"Ambiguous: {len(result['matches'])} rules match. No destination will be selected. Tighten the form or target-cell scope."
+        else:
+            winner = result["winner"]
+            message = (f"Would resolve '{label}' → {winner.get('field')} "
+                       f"({winner.get('target_sheet') or 'Data'}!{winner.get('target_cell') or 'schema'}). "
+                       "Dry run only; no rule, PDF or workbook was changed.")
+        self.learning_test_result.setText(message)
+
+    def refresh_learning_history(self):
+        if not hasattr(self, "learning_history_list"):
+            return
+        self.learning_history_list.clear()
+        folder = self.learning.path.parent / "rule_backups"
+        backups = sorted(folder.glob("label_rules_*.json"),
+                         key=lambda item: item.stat().st_mtime, reverse=True)[:20] if folder.exists() else []
+        for backup in backups:
+            from PySide6.QtWidgets import QListWidgetItem
+            item = QListWidgetItem(backup.stem.replace("label_rules_", ""))
+            item.setData(Qt.ItemDataRole.UserRole, str(backup))
+            self.learning_history_list.addItem(item)
+
+    def restore_learning_backup(self):
+        item = self.learning_history_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, "Choose a backup", "Select a timestamp from Learning history first.")
+            return
+        answer = QMessageBox.question(self, "Restore learning rules",
+            "Replace the current label rules with this snapshot? Current rules will be backed up first.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            count = self.learning.restore_snapshot(item.data(Qt.ItemDataRole.UserRole))
+            self.refresh_rules_list()
+            self.refresh_learning_history()
+            QMessageBox.information(self, "Learning restored", f"Restored {count} rules.")
+        except Exception as exc:
+            QMessageBox.critical(self, "Restore failed", explain_error(exc, "restoring learning rules"))
+
+    def export_form_rule_bundle(self):
+        from PySide6.QtWidgets import QFileDialog
+        from aofdesk.services.portable_paths import portable_folder
+        form = self.form_input.text().strip() or self.current_form_scope()
+        if form in ("", "*"):
+            QMessageBox.information(self, "Choose form profile", "Select a specific form profile before exporting a bundle.")
+            return
+        default = portable_folder("Learning") / (form.replace(" ", "_") + "-rules.bundle.json")
+        path, _ = QFileDialog.getSaveFileName(self, "Export form rule bundle", str(default), "JSON (*.json)")
+        if path:
+            try:
+                self.learning.export_form_bundle(path, form)
+                QMessageBox.information(self, "Bundle exported", f"Exported rules for {form}. The file includes a SHA-256 integrity hash.")
+            except Exception as exc:
+                QMessageBox.critical(self, "Export failed", explain_error(exc, "exporting a form rule bundle"))
 
     def export_rules(self):
         from aofdesk.services.portable_paths import portable_folder
@@ -2406,27 +2564,35 @@ class MainWindow(MainWindowPages, QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, "Export learning rules", str(default_rules), "JSON (*.json)")
         if path:
-            self._workflow_start("Export learning rules", "Saving approved label mappings to a JSON file. Customer values are not included.")
             try:
                 self.learning.export_rules(path)
-                self._workflow_complete("Learning rules exported", "The local mapping rules were exported without customer values.")
-                QMessageBox.information(self, "Exported", "Learning rules exported.")
+                QMessageBox.information(self, "Exported", "Learning rules exported without customer values.")
             except Exception as exc:
-                self._workflow_failed("Export learning rules", exc, "Choose a writable folder and a .json filename, then retry.")
                 QMessageBox.critical(self, "Export error", explain_error(exc, "exporting learning rules"))
 
     def import_rules(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import learning rules", "", "JSON (*.json)")
-        if path:
-            self._workflow_start("Import learning rules", "Checking the selected local rules file and merging valid mappings.")
-            try:
-                count = self.learning.import_rules(path)
-                self.refresh_rules_list()
-                self._workflow_complete("Learning rules imported", f"Imported {count} reusable mapping rule(s).")
-                QMessageBox.information(self, "Imported", f"Imported {count} rules.")
-            except Exception as exc:
-                self._workflow_failed("Import learning rules", exc, "Select a valid AOF Desk rules JSON export. Do not import customer records or unrelated JSON files.")
-                QMessageBox.critical(self, "Import error", explain_error(exc, "importing learning rules"))
+        if not path:
+            return
+        try:
+            preview = self.learning.preview_import(path)
+            counts = {name: sum(1 for item in preview if item["status"] == name)
+                      for name in ("New", "Changed", "Unchanged")}
+            summary = "\\n".join(f"{name}: {count}" for name, count in counts.items())
+            answer = QMessageBox.question(self, "Review import preview",
+                "The following metadata-only changes are proposed:\\n\\n" + summary
+                + "\\n\\nOnly New and Changed rules will be merged. Existing rules not in the file are retained.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            count = self.learning.import_rules(path)
+            self.refresh_rules_list()
+            self.refresh_learning_history()
+            QMessageBox.information(self, "Imported", f"Imported {count} reusable mapping(s).")
+        except Exception as exc:
+            QMessageBox.critical(self, "Import error", explain_error(exc, "importing learning rules"))
+
 
     def create_backup(self):
         if not self.workbook_path:
