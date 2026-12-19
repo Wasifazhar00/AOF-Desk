@@ -7,11 +7,16 @@ text and PDF-point coordinates.
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 from typing import Iterable, Sequence
 
 from aofdesk.services.lynxtsr_adapter import GridCell, GridResult, adapt_structure_grid
 from aofdesk.services.asset_integrity import bundled_root
+
+# Third-party model loaders must remain offline even if a local asset is missing.
+os.environ.setdefault("HF_HUB_OFFLINE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 
 class LynxTSRUnavailable(RuntimeError):
@@ -20,8 +25,6 @@ class LynxTSRUnavailable(RuntimeError):
 
 def default_weights_dir() -> Path:
     """Find the bundled offline model; an explicit local override is supported."""
-    import os
-
     override = os.environ.get("AOF_LYNXTSR_WEIGHTS", "").strip()
     return Path(override).expanduser().resolve() if override else bundled_root() / "models" / "lynxtsr"
 
