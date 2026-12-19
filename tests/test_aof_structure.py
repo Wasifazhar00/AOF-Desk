@@ -98,3 +98,34 @@ def test_stitch_rules_only_suggest_and_never_auto_apply(tmp_path):
     )
     assert result["stitched_suggestions"][0]["value"] == "12 Main, Street Road"
     assert result["stitched_suggestions"][0]["applied"] is False
+
+
+def test_joint_holder_blocks_are_not_misreported_as_echo_conflicts(tmp_path):
+    path = tmp_path / "joint-aof.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((40, 50), "CUSTOMER INFORMATION")
+    page.insert_text((40, 80), "Customer Name: First Holder")
+    page.insert_text((40, 300), "CUSTOMER INFORMATION")
+    page.insert_text((40, 330), "Customer Name: Second Holder")
+    page.insert_text((40, 600), "TERMS AND CONDITIONS")
+    doc.new_page().insert_text((40, 40), "Specimen Signature Card")
+    doc.new_page().insert_text((40, 40), "Account Opening Form")
+    doc.save(path)
+    doc.close()
+    texts = [
+        "CUSTOMER INFORMATION\nCustomer Name: First Holder\nCUSTOMER INFORMATION\nCustomer Name: Second Holder",
+        "Specimen Signature Card", "Account Opening Form",
+    ]
+    fields = [
+        {"english_label": "Customer Name", "value": "First Holder", "page": 1,
+         "row_bbox": (40, 80, 220, 100)},
+        {"english_label": "Customer Name", "value": "Second Holder", "page": 1,
+         "row_bbox": (40, 330, 220, 350)},
+    ]
+    result = analyze_aof_structure(path, texts, fields, measure_regions=False)
+    assert result["holder_count"] == 2
+    assert fields[0]["holder_index"] == 1
+    assert fields[1]["holder_index"] == 2
+    assert result["consistency"] == []
+    assert result["holder_fields"][0]["holder_index"] == 2
