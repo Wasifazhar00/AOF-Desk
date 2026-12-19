@@ -1273,9 +1273,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
                        self.cancel_operation_button):
             widget.show()
-        self.progress_bar.setRange(0, 0)
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(1)
         self.progress_stage.setText("Starting")
-        self.progress_eta.setText("Estimating…")
+        self.progress_eta.setText("1%")
 
     def _hide_background_progress(self):
         for widget in (self.progress_stage, self.progress_bar, self.progress_eta,
