@@ -2422,7 +2422,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             region = "Yes" if rule.get("region_anchor") else "No"
             values = [
                 rule.get("alias", ""), rule.get("urdu_alias", ""), rule.get("field", ""),
-                rule.get("form", "*"), target, region,
+                rule.get("form", "*"), target, rule.get("field_type", ""), region,
                 "", rule.get("last_used_at") or "Never", str(rule.get("hit_count", 0)), str(rule.get("override_count", 0)),
             ]
             searchable = " ".join(str(value) for value in values).casefold()
@@ -2436,11 +2436,11 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.rules_table.insertRow(row)
             for column, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
-                if column in (0, 1, 2, 3, 4):
+                if column in (0, 1, 2, 3, 4, 5):
                     item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
                 else:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                if column == 6:
+                if column == 7:
                     item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                                   & ~Qt.ItemFlag.ItemIsEditable)
                     item.setCheckState(Qt.CheckState.Checked if rule.get("enabled", True)
@@ -2493,14 +2493,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             return
         rule = self.learning.rules[int(rule_index)]
         try:
-            if item.column() == 6:
+            if item.column() == 7:
                 self.learning.set_enabled(int(rule_index), item.checkState() == Qt.CheckState.Checked)
-            elif item.column() in (0, 1, 2, 3, 4):
+            elif item.column() in (0, 1, 2, 3, 4, 5):
                 alias = self.rules_table.item(row, 0).text().strip()
                 urdu = self.rules_table.item(row, 1).text().strip()
                 field = self.rules_table.item(row, 2).text().strip()
                 form = self.rules_table.item(row, 3).text().strip() or "*"
                 target = self.rules_table.item(row, 4).text().strip()
+                field_type = self.rules_table.item(row, 5).text().strip()
                 sheet, _, cell = target.partition("!")
                 if sheet not in ("", "Data"):
                     raise ValueError("Learning rules may only target the Data sheet.")
@@ -2510,7 +2511,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self.learning.teach(alias, field, form=form,
                         target_sheet=sheet or "Data", target_cell=cell if cell != "schema" else "",
                         urdu_alias=urdu, note=rule.get("note", ""),
-                        field_type=rule.get("field_type", ""),
+                        field_type=field_type,
                         approved_by=self.operator_input.text())
                     self.learning.rules[-1]["enabled"] = previous.get("enabled", True)
                     self.learning.save(backup=False)
