@@ -95,3 +95,4 @@ Final calibration and benchmark validation — 2026-12-19
 - Validate held-out benchmark qualification gates: at least 5 held-out forms and 100 expected fields; smaller results remain provisional.
 - Run complete Windows tests, Ruff, offline OCR smoke test, installer and portable folder packaging.
 Learning UX follow-up: persistent Learning navigation, selected-row mapping approvals, and context-menu remember action.
+Learning rules now support enabled/disabled state, Urdu aliases, usage metadata and a 20-backup retention limit.
