@@ -229,6 +229,72 @@ def extract_labeled_candidates(pages: list[ExtractedPage],
     return results
 
 
+def _geometry_rows(page: ExtractedPage) -> list[list[tuple[float, float, float, float, str]]]:
+    """Group positioned PDF words into visual rows, independent of PDF text order."""
+    rows: list[list[tuple[float, float, float, float, str]]] = []
+    for word in sorted(page.word_boxes, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
+        center_y = (word[1] + word[3]) / 2
+        target = next(
+            (row for row in rows
+             if abs(((row[0][1] + row[0][3]) / 2) - center_y) <= 3.5),
+            None,
+        )
+        if target is None:
+            rows.append([word])
+        else:
+            target.append(word)
+    for row in rows:
+        row.sort(key=lambda item: item[0])
+    return rows
+
+
+def _geometry_candidates(page: ExtractedPage, aliases: list[str],
+                         all_labels: list[str]) -> list[dict]:
+    """Extract a value from the same visual row as its label."""
+    if not page.word_boxes:
+        return []
+    found: list[dict] = []
+    for row in _geometry_rows(page):
+        line = " ".join(word[4] for word in row)
+        for alias in aliases:
+            match = _find_label(line, alias, "contains", all_labels)
+            if not match:
+                continue
+            positions = []
+            cursor = 0
+            for word in row:
+                start, end = cursor, cursor + len(word[4])
+                positions.append((start, end, word))
+                cursor = end + 1
+            start_index = next(
+                (i for i, (_, end, _) in enumerate(positions) if end > match.end()),
+                len(row),
+            )
+            stop_index = len(row)
+            for other in all_labels:
+                other_match = _find_label(line, other, "contains", all_labels)
+                if other_match and other_match.start() > match.end():
+                    next_index = next(
+                        (i for i, (start, _, _) in enumerate(positions)
+                         if start >= other_match.start()),
+                        len(row),
+                    )
+                    stop_index = min(stop_index, next_index)
+            value = " ".join(
+                word[4] for word in row[start_index:stop_index]
+                if word[4].strip(" :：-")
+            ).strip(" :：-")
+            if value:
+                found.append({
+                    "value": value, "page": page.page_number,
+                    "source_label": match.group(0).strip(" :：-"),
+                    "source_line": line, "source": "Native PDF text + layout",
+                    "confidence": None, "low_confidence_words": page.low_confidence_words,
+                })
+                break
+    return found
+
+
 def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                  label_catalog: dict[str, list[str]] | None = None,
                                  learning_store: LabelLearningStore | None = None,
@@ -300,6 +366,11 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         seen_native = set()
         seen_ocr = set()
         for page in pages:
+            # Preserve table columns and side-by-side fields using positioned words.
+            layout_found = _geometry_candidates(page, aliases, all_labels)
+            if layout_found:
+                native_occurrences.extend(layout_found)
+                continue
             for text, source, confidence in _page_sources(page):
                 # Native text wins for this field/page; OCR is used only if it
                 # did not produce a candidate on that same page.
