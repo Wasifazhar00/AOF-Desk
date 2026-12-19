@@ -2557,7 +2557,17 @@ class MainWindow(MainWindowPages, QMainWindow):
         if answer != QMessageBox.StandardButton.Yes:
             return
         try:
-            self.learning.rules.pop(int(rule_index))
+            removed = self.learning.rules.pop(int(rule_index))
+            self.learning.audit.append({
+                "action": "delete",
+                "timestamp": __import__("datetime").datetime.now().astimezone().isoformat(timespec="seconds"),
+                "approved_by": self.operator_input.text(),
+                "alias": removed.get("alias", ""),
+                "field": removed.get("field", ""),
+                "form": removed.get("form", "*"),
+                "target_cell": removed.get("target_cell", ""),
+            })
+            self.learning.audit = self.learning.audit[-500:]
             self.learning.save()
             self.refresh_rules_list()
             self.refresh_learning_history()
