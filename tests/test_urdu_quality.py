@@ -73,3 +73,19 @@ def test_shared_ocr_postprocessor_applies_urdu_rules_to_region_and_page_text():
     assert result["calibrated_confidence"] == 81.0
     assert result["calibration_status"] == "uncalibrated"
     assert result["auto_corrected"] is False
+
+
+def test_english_ocr_postprocessing_skips_urdu_dictionary_work(monkeypatch):
+    monkeypatch.setattr(
+        urdu_quality, "load_urdu_assets",
+        lambda: {
+            "calibration": {},
+            "confusion": {"normalization": {}, "confusions": []},
+            "wordlist": {"اکاؤنٹ نمبر"},
+        },
+    )
+    result = urdu_quality.postprocess_urdu_ocr("Account Number 123456")
+    assert result["text"] == "Account Number 123456"
+    assert result["wordlist_matches"] == []
+    assert result["wordlist_suggestions"] == []
+    assert result["confusion_hits"] == []
