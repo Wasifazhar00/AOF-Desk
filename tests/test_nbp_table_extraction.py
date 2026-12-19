@@ -777,6 +777,30 @@ def test_city_value_can_fill_address_line_two_and_city_state_destinations():
     assert not any(item.get("validation_error") for item in candidates)
 
 
+def test_explicit_city_is_preferred_over_full_present_address_for_address_line_two():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{
+        "field": "Address Line 2 (City / Tehsil)",
+        "pdf_label": "Present Address",
+        "target_cell": "E10",
+        "value_type": "Addr2",
+    }]
+    fields = [
+        {"english_label": "Present Address",
+         "value": "WARD NO 4 FATEH PUR ROAD CHOWK AZAM LAYYAH",
+         "page": 1, "row_bbox": (0, 10, 300, 20),
+         "pairing_confidence": 1.0, "source_value": "text"},
+        {"english_label": "City", "value": "LAYYAH",
+         "page": 1, "row_bbox": (0, 30, 300, 40),
+         "pairing_confidence": 1.0, "source_value": "text"},
+    ]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["value"] == "LAYYAH"
+    assert candidate["source_label"] == "City"
+    assert not candidate.get("validation_error")
+
+
 def test_city_label_never_fills_address_line_two_from_full_present_address():
     from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
 
