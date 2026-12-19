@@ -251,12 +251,72 @@ class LabelLearningStore:
     
     def matching_region_anchor(self, label: str, *, form: str,
                                template_fingerprint: str) -> dict[str, Any] | None:
-        """Return a saved OCR region only when the exact page-layout fingerprint matches."""
-        for rule in self.matching_rules(label, form=form):
+        """Return an exact alias/form/layout match, independent of destination filtering."""
+        if not template_fingerprint:
+            return None
+        key = normalize_label(label)
+        for rule in self.rules:
+            aliases = {
+                rule.get("normalized_alias") or normalize_label(rule.get("alias", "")),
+                rule.get("normalized_urdu_alias") or normalize_label(rule.get("urdu_alias", "")),
+            }
+            if not rule.get("enabled", True) or key not in aliases:
+                continue
+            if rule.get("form", "*") not in ("*", form):
+                continue
             anchor = rule.get("region_anchor")
-            if anchor and anchor.get("template_fingerprint") == template_fingerprint:
+            if not isinstance(anchor, dict):
+                continue
+            saved = anchor.get("template_fingerprint") or rule.get("template_fingerprint", "")
+            if saved == template_fingerprint:
                 return dict(anchor)
         return None
+
+    def merge_rules(self, rule_indices: list[int], *, approved_by: str = "") -> dict[str, Any]:
+        """Merge aliases only when selected rules share the exact same destination."""
+        indices = sorted(set(int(index) for index in rule_indices))
+        if len(indices) < 2:
+            raise ValueError("Select at least two rules to merge.")
+        if any(index < 0 or index >= len(self.rules) for index in indices):
+            raise IndexError("A selected learning rule no longer exists.")
+        selected = [self.rules[index] for index in indices]
+        signatures = {
+            (rule.get("form", "*"), rule.get("target_sheet", ""),
+             rule.get("target_cell", ""), rule.get("field", ""))
+            for rule in selected
+        }
+        if len(signatures) != 1:
+            raise ValueError(
+                "These rules have different form profiles or Data destinations. "
+                "They cannot be safely merged. Choose a winner or tighten the scope instead."
+            )
+        primary = dict(selected[0])
+        aliases, urdu_aliases = [], []
+        for rule in selected:
+            alias = str(rule.get("alias", "")).strip()
+            if alias and alias.casefold() not in {item.casefold() for item in aliases}:
+                aliases.append(alias)
+            urdu = str(rule.get("urdu_alias", "")).strip()
+            if urdu and urdu not in urdu_aliases:
+                urdu_aliases.append(urdu)
+        primary.update({
+            "alias": aliases[0], "normalized_alias": normalize_label(aliases[0]),
+            "aliases": aliases,
+            "urdu_alias": urdu_aliases[0] if urdu_aliases else "",
+            "normalized_urdu_alias": normalize_label(urdu_aliases[0]) if urdu_aliases else "",
+            "urdu_aliases": urdu_aliases,
+            "hit_count": sum(int(rule.get("hit_count", 0)) for rule in selected),
+            "override_count": sum(int(rule.get("override_count", 0)) for rule in selected),
+            "enabled": any(rule.get("enabled", True) for rule in selected),
+            "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "approved_by": str(approved_by or primary.get("approved_by", "")).strip(),
+        })
+        for index in reversed(indices):
+            self.rules.pop(index)
+        self.rules.append(primary)
+        self._record_audit("merge_rules", primary, approved_by=approved_by)
+        self.save()
+        return dict(primary)
 
     def matching_rules(self, label: str, *, form: str = "*",
                        target_sheet: str = "", target_cell: str = "") -> list[dict[str, Any]]:
