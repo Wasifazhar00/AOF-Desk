@@ -8,7 +8,10 @@ from openpyxl import load_workbook
 
 
 def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, str]:
-    wb = load_workbook(path, read_only=True, data_only=True)
+    # Style metadata is required to distinguish AOF label/value blocks from
+    # legacy alternating pairs; read_only worksheets expose ReadOnlyCell
+    # objects without style_id/fill information.
+    wb = load_workbook(path, read_only=False, data_only=True)
     try:
         if sheet_name not in wb.sheetnames:
             raise ValueError(f"Workbook has no '{sheet_name}' sheet.")
