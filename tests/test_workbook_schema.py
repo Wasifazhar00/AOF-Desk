@@ -304,3 +304,62 @@ def test_real_aof_data_layout_detects_all_46_label_destinations(tmp_path):
     assert all(item["target_sheet"] == "Data" for item in schema)
     assert {item["target_cell"] for item in schema} >= {"E5", "E6", "H6", "H7", "K7", "K13"}
     assert not any("ADDITIONAL" in item["field"] or "ANEXURE" in item["field"] for item in schema)
+
+
+def test_read_master_data_does_not_mistake_legacy_value_columns_for_aof_labels(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_master_data
+
+    path = tmp_path / "legacy-master.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    # Legacy alternating pairs: D/G/J are values, not AOF label columns.
+    for cell, value in {
+        "A1": "Customer Name", "B1": "Alice Example",
+        "C1": "Father Name", "D1": "Robert Example",
+        "E1": "Address", "F1": "House 12, Main Road",
+        "G1": "City", "H1": "Lahore",
+        "I1": "Employer", "J1": "Example Services Ltd",
+    }.items():
+        ws[cell] = value
+    wb.save(path)
+    wb.close()
+
+    values = read_master_data(path)
+    assert values == {
+        "Customer Name": "Alice Example",
+        "Father Name": "Robert Example",
+        "Address": "House 12, Main Road",
+        "City": "Lahore",
+        "Employer": "Example Services Ltd",
+    }
+
+
+def test_read_master_data_reads_all_three_aof_blocks(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_master_data
+
+    path = tmp_path / "aof-master.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    for label_cell, value_cell, label, value in [
+        ("D5", "E5", "Title", "Mr"),
+        ("G5", "H5", "Branch Name", "CHOWK AZAM"),
+        ("J5", "K5", "Remitter Name", "Example Remitter"),
+    ]:
+        ws[label_cell] = label
+        ws[label_cell].fill = fill
+        ws[value_cell] = value
+    wb.save(path)
+    wb.close()
+
+    values = read_master_data(path)
+    assert values == {
+        "Title": "Mr",
+        "Branch Name": "CHOWK AZAM",
+        "Remitter Name": "Example Remitter",
+    }
