@@ -3,6 +3,26 @@ from openpyxl import Workbook
 from aofdesk.services.workbook_data import read_data_extraction_schema
 
 
+
+def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
+    path = tmp_path / "aof-master.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws["D1"], ws["E1"] = "Account Number", "4520105044"
+    ws["G1"], ws["H1"] = "Branch Name", "CHOWK AZAM"
+    ws["J1"], ws["K1"] = "Remitter Name", "EXAMPLE PERSON"
+    wb.save(path)
+    wb.close()
+
+    values = read_master_data(path)
+
+    assert values == {
+        "Account Number": "4520105044",
+        "Branch Name": "CHOWK AZAM",
+        "Remitter Name": "EXAMPLE PERSON",
+    }
+
 def test_data_sheet_labels_are_fallback_targets(tmp_path):
     path = tmp_path / "master.xlsx"
     wb = Workbook()
