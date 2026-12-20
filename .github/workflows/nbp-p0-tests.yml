@@ -10,6 +10,7 @@ on:
       - "src/aofdesk/services/nbp_pipeline.py"
       - "src/aofdesk/services/workbook_data.py"
       - "tests/test_workbook_schema.py"
+      - "tests/test_data_sheet_schema.py"
       - "tests/test_nbp_pipeline.py"
       - "src/aofdesk/services/lynxtsr_adapter.py"
       - "src/aofdesk/services/lynxtsr_runtime.py"
