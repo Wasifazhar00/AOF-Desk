@@ -9,9 +9,20 @@ def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
     wb = Workbook()
     ws = wb.active
     ws.title = "Data"
-    ws["D1"], ws["E1"] = "Account Number", "4520105044"
-    ws["G1"], ws["H1"] = "Branch Name", "CHOWK AZAM"
-    ws["J1"], ws["K1"] = "Remitter Name", "EXAMPLE PERSON"
+    from openpyxl.styles import PatternFill
+
+    label_fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    for label_cell, value_cell, label, value in [
+        ("D1", "E1", "Account Number", "4520105044"),
+        ("D2", "E2", "Customer Name", "EXAMPLE PERSON"),
+        ("G1", "H1", "Branch Name", "CHOWK AZAM"),
+        ("G2", "H2", "Branch Code", "001"),
+        ("J1", "K1", "Remitter Name", "EXAMPLE PERSON"),
+        ("J2", "K2", "Remitter CNIC", "12345"),
+    ]:
+        ws[label_cell] = label
+        ws[label_cell].fill = label_fill
+        ws[value_cell] = value
     wb.save(path)
     wb.close()
 
@@ -19,8 +30,11 @@ def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
 
     assert values == {
         "Account Number": "4520105044",
+        "Customer Name": "EXAMPLE PERSON",
         "Branch Name": "CHOWK AZAM",
+        "Branch Code": "001",
         "Remitter Name": "EXAMPLE PERSON",
+        "Remitter CNIC": "12345",
     }
 
 def test_data_sheet_labels_are_fallback_targets(tmp_path):
