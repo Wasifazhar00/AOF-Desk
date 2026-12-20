@@ -363,6 +363,9 @@ def test_read_master_data_reads_all_three_aof_blocks(tmp_path):
     values = read_master_data(path)
     assert values == {
         "Title": "Mr",
+        "Account Number": "12345",
         "Branch Name": "CHOWK AZAM",
+        "Branch Code": "001",
         "Remitter Name": "Example Remitter",
+        "Remitter CNIC": "12345",
     }
