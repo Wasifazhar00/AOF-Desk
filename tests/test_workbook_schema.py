@@ -350,6 +350,9 @@ def test_read_master_data_reads_all_three_aof_blocks(tmp_path):
         ("D5", "E5", "Title", "Mr"),
         ("G5", "H5", "Branch Name", "CHOWK AZAM"),
         ("J5", "K5", "Remitter Name", "Example Remitter"),
+        ("D6", "E6", "Account Number", "12345"),
+        ("G6", "H6", "Branch Code", "001"),
+        ("J6", "K6", "Remitter CNIC", "12345"),
     ]:
         ws[label_cell] = label
         ws[label_cell].fill = fill
