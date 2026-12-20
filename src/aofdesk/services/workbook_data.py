@@ -14,8 +14,24 @@ def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, st
             raise ValueError(f"Workbook has no '{sheet_name}' sheet.")
         ws = wb[sheet_name]
         values: dict[str, str] = {}
+        # The standard AOF master sheet uses three side-by-side blocks:
+        # D/E, G/H and J/K. Older/simple workbooks use alternating pairs
+        # from A/B onward. Detect the AOF layout from its label columns so
+        # value columns are never accidentally treated as labels.
+        aof_label_columns = (3, 6, 9)  # zero-based D, G, J
+        has_aof_layout = any(
+            isinstance(ws.cell(row, col + 1).value, str)
+            and str(ws.cell(row, col + 1).value).strip()
+            for row in range(1, ws.max_row + 1)
+            for col in aof_label_columns
+        )
+        pair_starts = aof_label_columns if has_aof_layout else tuple(
+            range(0, max(0, ws.max_column - 1), 2)
+        )
         for row in ws.iter_rows():
-            for col in range(0, len(row) - 1, 2):
+            for col in pair_starts:
+                if col + 1 >= len(row):
+                    continue
                 label, value = row[col].value, row[col + 1].value
                 if label is None or str(label).strip() == "":
                     continue
