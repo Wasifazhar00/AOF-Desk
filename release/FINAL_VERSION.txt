@@ -287,3 +287,10 @@ Extraction corrections validated in CI (2026-12-19):
 - Existing Data-sheet customer values do not block a new extraction; active-session identity checks remain in place.
 - CI validation: focused NBP tests 102 passed; full regression suite 322 passed; Ruff checks passed.
 - Actual customer PDF and workbook remain local and are not committed or uploaded to the repository.
+
+
+Final main-branch validation request — 20 December 2026
+- Validate the current workbook layout detection fix and all merged NBP/AOF changes on the exact main-branch head.
+- Run the full Windows test suite, Ruff, offline English/Urdu OCR smoke checks, PyInstaller packaging, portable package and Inno Setup installer.
+- Record package sizes and confirm artifacts are produced only after every validation stage passes.
+- Treat clean-machine GUI operation, real customer workbook/PDF acceptance, held-out OCR accuracy and PyMuPDF redistribution licensing as separate release gates.
