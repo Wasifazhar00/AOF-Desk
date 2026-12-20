@@ -19,12 +19,35 @@ def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, st
         # from A/B onward. Detect the AOF layout from its label columns so
         # value columns are never accidentally treated as labels.
         aof_label_columns = (3, 6, 9)  # zero-based D, G, J
-        has_aof_layout = any(
-            isinstance(ws.cell(row, col + 1).value, str)
-            and str(ws.cell(row, col + 1).value).strip()
-            for row in range(1, ws.max_row + 1)
-            for col in aof_label_columns
-        )
+
+        # Do not identify the AOF layout merely because D/G/J contain text:
+        # in legacy alternating-pair workbooks those columns are value
+        # columns and commonly contain customer names or addresses. The AOF
+        # label columns are consistently styled differently from their
+        # adjacent value cells. Require a real label/value style pattern in
+        # at least two of the three blocks before selecting the AOF layout.
+        aof_layout_blocks = 0
+        for col in aof_label_columns:
+            populated = [
+                ws.cell(row, col + 1)
+                for row in range(1, ws.max_row + 1)
+                if isinstance(ws.cell(row, col + 1).value, str)
+                and str(ws.cell(row, col + 1).value).strip()
+            ]
+            if len(populated) < 2:
+                continue
+            styled_labels = sum(
+                1 for cell in populated
+                if cell.fill and cell.fill.fill_type == "solid"
+            )
+            distinct_value_styles = sum(
+                1 for cell in populated
+                if ws.cell(cell.row, col + 2).style_id != cell.style_id
+            )
+            count = len(populated)
+            if styled_labels / count >= 0.55 and distinct_value_styles / count >= 0.55:
+                aof_layout_blocks += 1
+        has_aof_layout = aof_layout_blocks >= 2
         pair_starts = aof_label_columns if has_aof_layout else tuple(
             range(0, max(0, ws.max_column - 1), 2)
         )
