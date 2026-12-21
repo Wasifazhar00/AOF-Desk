@@ -1,4 +1,4 @@
-"""Background-safe NBP AOF extraction orchestration; never performs page-wide OCR."""
+"""Background-safe NBP AOF extraction orchestration with selective full-page OCR."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -204,7 +204,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         })
     return output
 
-def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
+def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = False) -> dict:
@@ -490,3 +490,73 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         "master_identity": master_identity,
         "diagnostics": diagnostics,
     }
+
+def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
+                       form_scope: str = "*", learning_store=None,
+                       progress_cb=None, cancel_token=None,
+                       ocr_urdu_labels: bool = False) -> dict:
+    """OCR image-only pages into a temporary searchable copy, then extract normally.
+
+    Native-text pages remain untouched. OCR-derived candidates are explicitly
+    marked for operator review; the user's original PDF is never overwritten.
+    """
+    import shutil
+    import tempfile
+
+    from aofdesk.services.ocr_layer import make_searchable
+    from aofdesk.services.ocr import bundled_tesseract
+
+    source = Path(pdf_path).expanduser().resolve()
+    workbook = Path(workbook_path).expanduser().resolve()
+    binary = bundled_tesseract()
+    tesseract = str(binary) if binary else (shutil.which("tesseract") or "tesseract")
+
+    with tempfile.TemporaryDirectory(prefix="aofdesk-ocr-") as temporary:
+        searchable_copy = Path(temporary) / "searchable-copy.pdf"
+        scanned_indexes = make_searchable(str(source), str(searchable_copy), tesseract)
+        extraction_source = searchable_copy if scanned_indexes else source
+        result = _run_nbp_extraction_searchable(
+            extraction_source,
+            workbook,
+            form_scope=form_scope,
+            learning_store=learning_store,
+            progress_cb=progress_cb,
+            cancel_token=cancel_token,
+            ocr_urdu_labels=ocr_urdu_labels,
+        )
+        if result.get("cancelled"):
+            return result
+
+        scanned_pages = {index + 1 for index in scanned_indexes}
+        if scanned_pages:
+            for page in result.get("pages", []):
+                if page.page_number in scanned_pages:
+                    page.is_scanned = True
+                    page.native_source = "OCR text layer · needs review"
+            for field in result.get("fields", []):
+                if int(field.get("page") or 0) in scanned_pages:
+                    field["source_english"] = "ocr_layer"
+                    field["source_value"] = "ocr_layer"
+                    field["ocr_provenance"] = "Full-page Tesseract OCR"
+                    field["needs_review"] = True
+            for candidate in result.get("candidates", []):
+                if int(candidate.get("page") or 0) in scanned_pages:
+                    candidate["source"] = "OCR text layer · needs review"
+                    candidate["ocr_provenance"] = "Full-page Tesseract OCR"
+                    candidate["needs_review"] = True
+                    candidate["confidence"] = min(
+                        float(candidate.get("confidence") or 0), 85.0
+                    )
+            result.setdefault("diagnostics", {})["full_page_ocr"] = {
+                "pages": sorted(scanned_pages),
+                "engine": "Tesseract",
+                "review_required": True,
+            }
+        else:
+            result.setdefault("diagnostics", {})["full_page_ocr"] = {
+                "pages": [],
+                "engine": "not required",
+                "review_required": False,
+            }
+        return result
+
