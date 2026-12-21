@@ -486,6 +486,11 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not advanced and self.nav.currentRow() == 6:
             self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
+        for widget in getattr(self, "advanced_extraction_widgets", []):
+            widget.setVisible(advanced)
+        if hasattr(self, "candidate_table"):
+            for column in (3, 5, 6, 7, 8, 10, 11):
+                self.candidate_table.setColumnHidden(column, not advanced)
         self._update_step_navigation(self.nav.currentRow())
 
     def offer_first_run_tour(self):
