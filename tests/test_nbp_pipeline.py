@@ -254,3 +254,20 @@ def test_prepopulated_data_identity_is_not_an_extraction_blocker():
     )
     assert result["blocked"] is True
     assert set(result["conflicts"]) == {"account_number", "cif", "cnic"}
+
+def test_address_city_suffix_requires_a_token_separator():
+    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+
+    candidates = [
+        {"field": "Address Line 1", "value": "MALAYYAH STREET"},
+        {"field": "Address Line 2 (City / Tehsil)", "value": "LAYYAH"},
+    ]
+    _split_address_line_candidates(candidates)
+    assert candidates[0]["value"] == "MALAYYAH STREET"
+
+    candidates = [
+        {"field": "Address Line 1", "value": "WARD 4, LAYYAH"},
+        {"field": "Address Line 2 (City / Tehsil)", "value": "LAYYAH"},
+    ]
+    _split_address_line_candidates(candidates)
+    assert candidates[0]["value"] == "WARD 4"
