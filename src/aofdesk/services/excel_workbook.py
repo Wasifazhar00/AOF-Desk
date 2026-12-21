@@ -164,6 +164,12 @@ _REVIEW_HEADERS = [
 _XL_UP = -4162
 
 
+def _extraction_correction_key(sheet: str | None, cell: str | None) -> str:
+    sheet_name = str(sheet or "Data").strip().casefold()
+    cell_name = str(cell or "").strip().upper()
+    return f"{sheet_name}!{cell_name}" if sheet_name and cell_name else ""
+
+
 def _create_excel_application():
     try:
         import win32com.client
@@ -361,10 +367,14 @@ def write_extraction_candidates_with_excel(path: str | Path,
         last_row = int(ws.Cells(ws.Rows.Count, 3).End(_XL_UP).Row)
         corrections = {}
         for row in range(2, last_row + 1):
+            sheet_name = str(ws.Cells(row, 2).Value or "Data").strip()
             cell = str(ws.Cells(row, 3).Value or "").strip().upper()
             correction = str(ws.Cells(row, 10).Value or "").strip()
             if cell and correction:
-                corrections[cell] = correction
+                key = _extraction_correction_key(sheet_name, cell)
+                if key in corrections and corrections[key] != correction:
+                    raise ValueError(f"Conflicting verified corrections exist for {key}; resolve them in AOF_Extraction.")
+                corrections[key] = correction
         if last_row > 1:
             ws.Range(f"A2:P{last_row}").ClearContents()
 
@@ -388,7 +398,9 @@ def write_extraction_candidates_with_excel(path: str | Path,
                 item.get("target_cell", ""), item.get("source_label", ""),
                 item.get("value", ""), item.get("page", ""),
                 item.get("source", ""), item.get("confidence", ""), status,
-                corrections.get(target_cell, ""),
+                corrections.get(
+                    _extraction_correction_key(item.get("target_sheet") or "Data", target_cell), ""
+                ),
                 str(item.get("source_bbox") or item.get("row_bbox") or ""),
                 item.get("source_method") or item.get("source", ""),
                 item.get("section", "Unassigned"),

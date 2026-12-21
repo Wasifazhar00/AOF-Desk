@@ -180,20 +180,15 @@ def normalize_urdu_text(text: str, mapping: dict[int, str]) -> str:
 
 
 def read_master_identity(path: str | Path) -> dict[str, str]:
-    """Read the known identity cells used by this workbook's Data master sheet."""
-    wb = load_workbook(path, read_only=True, data_only=True)
-    try:
-        if "Data" not in wb.sheetnames:
-            raise ValueError("Workbook has no Data sheet.")
-        ws = wb["Data"]
-        return {
-            "name": str(ws["E7"].value or "").strip(),
-            "account_number": str(ws["E6"].value or "").strip(),
-            "cnic": str(ws["E13"].value or "").strip(),
-            "cif": str(ws["H8"].value or "").strip(),
-        }
-    finally:
-        wb.close()
+    """Read identity values from labelled Data fields, regardless of cell layout."""
+    from .reconcile import identity_key_for_label
+    identity: dict[str, str] = {}
+    for item in read_data_extraction_schema(path):
+        key = identity_key_for_label(str(item.get("field") or ""))
+        value = str(item.get("data_value") or "").strip()
+        if key and value and key not in identity:
+            identity[key] = value
+    return identity
 
 
 def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] | None = None) -> list[dict]:

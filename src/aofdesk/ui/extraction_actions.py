@@ -327,8 +327,10 @@ def complete_sheet_corrections(window, payload):
     try:
         for row, candidate in enumerate(window.candidates):
             target = str(candidate.get("target_cell", "")).strip().upper()
-            if target and target in corrections:
-                candidate["value"] = corrections[target]
+            sheet = str(candidate.get("target_sheet") or "Data").strip().casefold()
+            correction_key = f"{sheet}!{target}" if sheet and target else ""
+            if correction_key and correction_key in corrections:
+                candidate["value"] = corrections[correction_key]
                 candidate["source"] = "Verified AOF_Extraction correction"
                 candidate["manual_verified"] = True
                 candidate["low_confidence_words"] = 0

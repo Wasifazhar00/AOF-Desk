@@ -27,40 +27,37 @@ def compare_identity(master: dict, incoming: dict) -> dict:
             "missing": missing, "name_similarity": similarity, "reason": reason}
 
 
+def identity_key_for_label(label: str) -> str | None:
+    """Classify identity fields from semantic labels, not workbook coordinates."""
+    compact = re.sub(r"[^a-z0-9]+", "", str(label or "").casefold())
+    if any(token in compact for token in (
+        "cnic", "nationalidentitynumber", "identitynumber", "identityno",
+        "identitycardnumber", "nationalidnumber",
+    )):
+        return "cnic"
+    if any(token in compact for token in ("cif", "customerid", "customeridentificationnumber")):
+        return "cif"
+    if any(token in compact for token in (
+        "accountnumber", "accountno", "accountnum", "acnumber", "acno",
+    )):
+        return "account_number"
+    if any(token in compact for token in (
+        "accountholdername", "accounttitle", "titleofaccount",
+        "customername", "nameaspercnic", "nameofaccountholder",
+        "applicantname", "nameofapplicant",
+    )):
+        return "name"
+    return None
+
+
 def candidates_to_identity(candidates: list[dict]) -> dict:
-    """Read identity candidates by both their Data label and authoritative target cell."""
+    """Extract identity values from semantic Data labels, independent of cell layout."""
     identity = {}
-    field_mapping = {
-        "account_number": ("Account Number", "Account Number (AOF)", "Account No",
-                          "A/C Number", "Account number"),
-        "cif": ("CIF Number", "CIF No", "CIF", "Customer ID"),
-        "cnic": ("CNIC Number", "Identity No", "CNIC", "National Identity Number"),
-        "name": ("Account Holder Name (CNIC)", "Account Holder Name",
-                 "Title (Account Title)", "Account Title", "Customer Name",
-                 "Name as per CNIC", "Account holder name"),
-    }
-    target_mapping = {
-        "E6": "account_number",
-        "H8": "cif",
-        "E13": "cnic",
-        "E7": "name",
-    }
-    # Prefer exact Data destinations: field labels can be edited or differ
-    # between workbook versions, but the target cell remains authoritative.
     for item in candidates:
-        if not item.get("value") or item.get("not_found"):
+        if (not item.get("value") or item.get("not_found") or item.get("review_only")
+                or str(item.get("target_sheet") or "Data").casefold() != "data"):
             continue
-        if str(item.get("target_sheet") or "Data").casefold() != "data":
-            continue
-        key = target_mapping.get(str(item.get("target_cell") or "").strip().upper())
+        key = identity_key_for_label(str(item.get("field") or ""))
         if key and key not in identity:
             identity[key] = item["value"]
-    for key, names in field_mapping.items():
-        if key in identity:
-            continue
-        match = next((item for item in candidates
-                      if not item.get("not_found")
-                      and item.get("field") in names and item.get("value")), None)
-        if match:
-            identity[key] = match["value"]
     return identity

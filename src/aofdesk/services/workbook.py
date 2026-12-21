@@ -223,6 +223,21 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
     return destination
 
 
+def _extraction_correction_key(sheet: str | None, cell: str | None) -> str:
+    sheet_name = str(sheet or "Data").strip().casefold()
+    cell_name = str(cell or "").strip().upper()
+    return f"{sheet_name}!{cell_name}" if sheet_name and cell_name else ""
+
+
+def _record_extraction_correction(mapping: dict[str, str], key: str, value: str) -> None:
+    if not key:
+        return
+    previous = mapping.get(key)
+    if previous is not None and previous != value:
+        raise ValueError(f"Conflicting verified corrections exist for {key}; resolve them in AOF_Extraction.")
+    mapping[key] = value
+
+
 def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> None:
     """Update only the app-owned review worksheet without starting Excel.
 
@@ -303,10 +318,12 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
                     )
                 for row in ws.iter_rows(min_row=2, values_only=True):
                     if len(row) > 9:
+                        target_sheet = str(row[1] or "Data").strip()
                         target_cell = str(row[2] or "").strip().upper()
                         correction = str(row[9] or "").strip()
                         if target_cell and correction:
-                            existing_corrections[target_cell] = correction
+                            _record_extraction_correction(existing_corrections,
+                                _extraction_correction_key(target_sheet, target_cell), correction)
             finally:
                 workbook.close()
             replacements = {sheet_path: None}
@@ -382,7 +399,9 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
             item.get("field", ""), item.get("target_sheet", "Data"), target_cell,
             item.get("source_label", ""), item.get("value", ""), item.get("page", ""),
             item.get("source", ""), item.get("confidence", ""), status,
-            existing_corrections.get(target_cell, ""),
+            existing_corrections.get(
+                _extraction_correction_key(item.get("target_sheet") or "Data", target_cell), ""
+            ),
             str(item.get("source_bbox") or item.get("row_bbox") or ""),
             item.get("source_method") or item.get("source", ""),
             item.get("section", "Unassigned"), item.get("holder_index", 1),
@@ -470,7 +489,7 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
 
 
 def read_extraction_corrections(path: str | Path) -> dict[str, str]:
-    """Read only operator-entered values from AOF_Extraction column J."""
+    """Read verified corrections keyed by normalized destination sheet and cell."""
     path = Path(path)
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -483,10 +502,12 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
             raise ValueError("The AOF_Extraction sheet has a different layout.")
         corrections = {}
         for row in ws.iter_rows(min_row=2, values_only=True):
+            sheet = str(row[1] or "Data").strip() if len(row) > 1 else "Data"
             target = str(row[2] or "").strip().upper() if len(row) > 2 else ""
             value = str(row[9] or "").strip() if len(row) > 9 else ""
             if target and value:
-                corrections[target] = value
+                _record_extraction_correction(corrections,
+                    _extraction_correction_key(sheet, target), value)
         return corrections
     finally:
         wb.close()
