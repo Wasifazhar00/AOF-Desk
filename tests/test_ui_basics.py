@@ -30,7 +30,10 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     assert not window.nav.isRowHidden(6)
 
     window.mode_combo.setCurrentText("Beginner")
+    assert window.workbook_button.text() == "Choose Excel workbook"
+    assert window.extract_button.text() == "Extract data"
     assert window.nav.isRowHidden(5)
+    assert all(widget.isHidden() for widget in window.advanced_import_widgets)
     assert window.nav.isRowHidden(6)
     window.close()
 
