@@ -1454,11 +1454,22 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         "business", "self employed", "self-employed", "sole proprietor",
         "soleproprietor", "trader", "merchant", "proprietor", "shop owner",
     ))
+    employment_context = any(token in context_text for token in (
+        "employee", "salaried", "salary", "employed", "government service",
+        "armed forces", "defence forces", "defense forces",
+    ))
+    applicability_evidence = " | ".join(
+        str(field.get("english_label", "")).strip() + ": " + str(field.get("value", "")).strip()
+        for field in fields
+        if normalize_label(field.get("english_label", "")).replace(" ", "")
+        in {"consumersegment", "occupation", "workingas", "sourceofincome"}
+        and str(field.get("value", "")).strip()
+    )
     for item in schema:
         target = str(item.get("target_cell", "")).strip().upper()
         value_type = str(item.get("value_type", "")).casefold()
-        if value_type == "businessname" and not business_context:
-            prepared.append((item, [], set(), True))
+        if value_type in {"businessname", "businessnature"} and not business_context and employment_context:
+            prepared.append((item, [], set(), False, applicability_evidence))
             continue
         if value_type == "businessnature":
             # The workbook's current "Employer Name" hint is only a guess;
@@ -1496,7 +1507,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         prepared.append((item, aliases, normalized, False))
 
     results = []
-    for item, aliases, normalized, not_applicable in prepared:
+    for item, aliases, normalized, not_applicable, applicability_hint in prepared:
         if not_applicable:
             target = str(item.get("target_cell", "")).strip().upper()
             results.append({
@@ -1514,6 +1525,30 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                 "needs_review": False,
                 "not_found": False,
                 "not_applicable": True,
+                "ambiguous": False,
+                "value_type": item.get("value_type", "Text"),
+                "suspicious_value": False,
+            })
+            continue
+        if applicability_hint:
+            target = str(item.get("target_cell", "")).strip().upper()
+            results.append({
+                "field": item.get("field", target),
+                "value": "",
+                "page": "—",
+                "source": "Likely not applicable — verify",
+                "source_label": item.get("pdf_label", item.get("field", "")),
+                "source_urdu_label": "",
+                "source_line": "",
+                "target_cell": target,
+                "target_sheet": item.get("target_sheet") or "Data",
+                "confidence": None,
+                "pairing_confidence": None,
+                "needs_review": True,
+                "not_found": False,
+                "not_applicable": False,
+                "applicability_hint": "suggested_not_applicable",
+                "applicability_evidence": applicability_hint,
                 "ambiguous": False,
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": False,
@@ -1548,7 +1583,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         selected_urdu_label = normalize_label(selected.get("urdu_label", "")) if selected else ""
         selected_match_labels = {selected_label, selected_urdu_label} - {""}
         selected_owners = [
-            other for other, other_aliases, other_normalized, other_na in prepared
+            other for other, other_aliases, other_normalized, other_na, _hint in prepared
             if not other_na and selected_match_labels.intersection(other_normalized)
         ]
         owner_occurrences = [

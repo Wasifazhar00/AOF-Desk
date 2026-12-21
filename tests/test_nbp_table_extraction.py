@@ -329,10 +329,29 @@ def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer
          "target_cell": "E11", "value_type": "BusinessNature"},
     ]
     candidates = map_nbp_fields_to_schema(fields, schema)
-    assert candidates[0]["not_applicable"] is True
+    assert candidates[0]["not_applicable"] is False
+    assert candidates[0]["applicability_hint"] == "suggested_not_applicable"
+    assert candidates[0]["needs_review"] is True
+    assert "Defence Forces Employee" in candidates[0]["applicability_evidence"]
     assert candidates[0]["value"] == ""
-    assert candidates[1]["not_found"] is True
+    assert candidates[1]["applicability_hint"] == "suggested_not_applicable"
+    assert candidates[1]["needs_review"] is True
     assert candidates[1]["value"] == ""
+
+
+def test_business_fields_without_any_customer_context_are_not_assumed_inapplicable():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Business Name", "pdf_label": "Employer Name",
+         "target_cell": "E8", "value_type": "BusinessName"},
+        {"field": "Nature of Business", "pdf_label": "Employer Name",
+         "target_cell": "E11", "value_type": "BusinessNature"},
+    ]
+    candidates = map_nbp_fields_to_schema([], schema)
+    assert all(item["not_found"] is True for item in candidates)
+    assert all(item["not_applicable"] is False for item in candidates)
+    assert all(item["needs_review"] is True for item in candidates)
 
 
 def test_explicit_not_applicable_value_is_flagged_but_not_inferred():
