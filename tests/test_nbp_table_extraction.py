@@ -870,3 +870,27 @@ def test_schema_guided_recovery_keeps_repeated_occurrences_and_stops_at_next_lab
         (1, "1234567890"), (2, "9876543210")
     ]
 
+
+
+def test_schema_guided_recovery_recognizes_single_word_labels_and_neighbour_boundary(tmp_path):
+    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+
+    path = tmp_path / "city-form.pdf"
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((35, 120), "City")
+    page.insert_text((95, 120), "LAYYAH")
+    page.insert_text((190, 120), "Country")
+    page.insert_text((280, 120), "PAKISTAN")
+    document.save(path)
+    document.close()
+
+    fields = extract_schema_guided_text_fields(
+        str(path),
+        [{"field": "City / State", "pdf_label": "City",
+          "target_cell": "H11", "value_type": "Text"}],
+    )
+    assert [(item["english_label"], item["value"]) for item in fields] == [
+        ("City", "LAYYAH")
+    ]
+
