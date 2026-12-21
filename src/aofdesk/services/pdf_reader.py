@@ -79,9 +79,9 @@ def _docx_element_text(element) -> str:
         if node.tag == word_ns + "t":
             pieces.append(node.text or "")
         elif node.tag == word_ns + "tab":
-            pieces.append("\\t")
+            pieces.append("\t")
         elif node.tag in (word_ns + "br", word_ns + "cr"):
-            pieces.append("\\n")
+            pieces.append("\n")
     return "".join(pieces).strip()
 
 
@@ -125,7 +125,7 @@ def _extract_docx_text(path: Path) -> str:
                     blocks.append(" | ".join(pairs))
                 else:
                     blocks.append(cells[0])
-    return "\\n".join(blocks)
+    return "\n".join(blocks)
 
 
 def extract_pdf(path: str | Path) -> list[ExtractedPage]:
