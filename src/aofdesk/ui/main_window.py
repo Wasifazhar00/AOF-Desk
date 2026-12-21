@@ -333,6 +333,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         # more specific tooltip supplied by their page.
         button_help = {
             "Import / Update Excel Template": "Copy the complete Excel workbook into this portable app folder. Use again only when you add or change forms.",
+            "Choose Excel workbook": "Choose the Excel workbook that contains your Data master sheet and printable forms.",
+            "Extract data": "Read the selected account-opening PDF and prepare values for your review. Nothing is saved to Excel yet.",
+            "Start new customer": "Create a fresh customer copy from your saved template so previous customer values are not carried forward.",
             "Choose filled PDF": "Select the completed customer PDF to read. The original PDF is not modified.",
             "New customer · clear previous customer data": "Create a fresh working copy from the saved template so customer details cannot carry over.",
             "Choose multiple customer PDFs": "Queue several PDFs for separate customer sessions. Each customer gets a fresh workbook copy.",
@@ -486,8 +489,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         if not advanced and self.nav.currentRow() in (5, 6):
             self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
+        for widget in getattr(self, "advanced_import_widgets", []):
+            widget.setVisible(advanced)
         for widget in getattr(self, "advanced_extraction_widgets", []):
             widget.setVisible(advanced)
+        if hasattr(self, "workbook_button"):
+            self.workbook_button.setText(
+                "Import / Update Excel Template" if advanced else "Choose Excel workbook"
+            )
+        if hasattr(self, "extract_button"):
+            self.extract_button.setText("Re-run extraction" if advanced else "Extract data")
         if hasattr(self, "candidate_table"):
             for column in (3, 5, 6, 7, 8, 10, 11):
                 self.candidate_table.setColumnHidden(column, not advanced)
