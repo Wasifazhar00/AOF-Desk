@@ -279,7 +279,20 @@ def _lynxtsr_table_rows(
 
 
 def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
-    """Cluster positioned words into visual rows and spatial columns."""
+    """Cluster positioned words using page-adaptive overlap and spacing thresholds."""
+    heights = sorted(
+        max(1.0, float(word[3]) - float(word[1]))
+        for word in words if len(word) >= 5
+    )
+    if heights:
+        median_height = heights[len(heights) // 2]
+        deviations = sorted(abs(value - median_height) for value in heights)
+        height_mad = deviations[len(deviations) // 2]
+        variation = min(1.0, height_mad / max(1.0, median_height))
+    else:
+        variation = 0.0
+    overlap_threshold = max(0.32, min(0.48, 0.42 - 0.08 * variation))
+    center_tolerance_factor = max(0.50, min(0.68, 0.55 + 0.13 * variation))
     visual_rows: list[list[tuple]] = []
     for word in sorted(words, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
         _x0, y0, _x1, y1, _text = word[:5]
@@ -304,7 +317,9 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
                         (float(y0) + float(y1)) / 2
                         - (float(item[1]) + float(item[3])) / 2
                     )
-            if best_overlap >= 0.4:
+            if best_overlap >= overlap_threshold and best_center_delta <= max(
+                3.0, min(height, item_height) * center_tolerance_factor
+            ):
                 candidates.append((best_overlap, -best_center_delta, row_index))
         target = (
             visual_rows[max(candidates)[2]] if candidates else None
@@ -1402,11 +1417,22 @@ def extract_schema_guided_text_fields(
             ordered_words = sorted(
                 words, key=lambda value: ((value[1] + value[3]) / 2, value[0])
             )
+            page_heights = sorted(
+                max(1.0, float(word[3]) - float(word[1])) for word in ordered_words
+            )
+            median_page_height = page_heights[len(page_heights) // 2]
+            page_height_mad = sorted(
+                abs(value - median_page_height) for value in page_heights
+            )[len(page_heights) // 2]
+            page_height_variation = min(
+                1.0, page_height_mad / max(1.0, median_page_height)
+            )
+            row_center_factor = max(0.50, min(0.68, 0.55 + 0.13 * page_height_variation))
             for word in ordered_words:
                 height = max(1.0, float(word[3]) - float(word[1]))
                 center = (float(word[1]) + float(word[3])) / 2
                 if visual_rows and abs(center - row_centers[-1]) <= max(
-                    3.0, min(height, row_heights[-1]) * 0.55
+                    3.0, min(height, row_heights[-1]) * row_center_factor
                 ):
                     row = visual_rows[-1]
                     count = row_counts[-1]

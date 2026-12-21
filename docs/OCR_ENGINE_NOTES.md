@@ -16,13 +16,13 @@
 - UrduLens: https://github.com/abdullahbinmasood702/urdulens — useful public Urdu OCR benchmark project. Its published comparison reports better character error rate for EasyOCR than Tesseract on its synthetic 350-line test set, while also documenting weak results for Nastaliq and degraded scans. These synthetic results are a warning, not proof of performance on AOF PDFs.
 - OCRmyPDF: https://github.com/ocrmypdf/OCRmyPDF — useful open-source OCR/PDF text-layer workflow, but it adds packaging components that are not needed for AOF Desk's interactive field-level extraction.
 
-## Why EasyOCR and RapidOCR are not in the core bundle
+## Coordinated default execution\n\nThe normal workflow enables thorough local Tesseract fallback passes and Indra second opinions automatically when confidence is weak or independent readings disagree. Every usable Urdu label crop is checked; readable native Urdu remains primary. LynxTSR is compared against every detected native table, but is accepted only when native text is preserved and pairing structure improves. The fast OCR path and model-disable environment variables are emergency troubleshooting overrides, not normal operator choices.\n\n## Why EasyOCR and RapidOCR are not in the core bundle
 
 EasyOCR has Urdu language support but adds PyTorch and model-weight overhead that conflicts with the lightweight portable requirement. RapidOCR is attractive for speed and CPU deployment, but Urdu recognition support is not established by its default model documentation. Neither should be bundled as a required engine until it passes a representative Urdu/English AOF benchmark and its full offline model/runtime size is measured.
 
 ## Current implementation direction
 
-Native PDF text -> page quality/garbling check -> Tesseract `eng+urd` OCR only where needed -> operator-selected crop OCR when automatic matching misses a field -> review and explicit approval. Keep OCR assets local; no external OCR endpoint, cloud processing, AI mode, or update checker.
+Native PDF text and coordinates -> PyMuPDF/LynxTSR table-structure comparison -> Urdu crop verification -> thorough Tesseract fallbacks -> automatic Indra second opinion on weak/disagreeing OCR -> schema-guided recovery -> conflict-aware human review and explicit approval. Keep OCR assets local; no external OCR endpoint, cloud processing, AI mode, or update checker.
 
 ## Required validation before release
 
