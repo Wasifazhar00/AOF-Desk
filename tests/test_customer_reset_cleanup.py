@@ -3,7 +3,7 @@ from openpyxl import Workbook, load_workbook
 import pytest
 
 from aofdesk.services.backup import backup_file, cleanup_working_copies, delete_working_copy
-from aofdesk.services.workbook import clear_customer_values_compat, save_cell_updates
+from aofdesk.services.workbook import (\n    clear_customer_values_compat, clear_customer_values_ooxml, save_cell_updates,\n)
 
 
 def test_customer_reset_clears_only_data_destination_cells(tmp_path):
@@ -113,3 +113,47 @@ def test_customer_save_backs_up_original_template_not_transient_working_copy(tmp
 
     assert backup.name.startswith("bank_template_")
     assert backup.parent == backup_dir
+
+
+def test_ooxml_customer_reset_preserves_form_sheet_package_part(tmp_path):
+    import zipfile
+
+    path = tmp_path / "working.xlsx"
+    wb = Workbook()
+    data = wb.active
+    data.title = "Data"
+    data["E6"] = "3520212345671"
+    data["E7"] = "03001234567"
+    form = wb.create_sheet("Form")
+    form["A1"] = "=Data!E6"
+    form["B1"] = "Keep this form text"
+    wb.save(path)
+    wb.close()
+
+    with zipfile.ZipFile(path) as archive:
+        original_form_xml = archive.read("xl/worksheets/sheet2.xml")
+        original_data_xml = archive.read("xl/worksheets/sheet1.xml")
+
+    clear_customer_values_ooxml(path, ["E6", "E7"])
+
+    with zipfile.ZipFile(path) as archive:
+        assert archive.read("xl/worksheets/sheet2.xml") == original_form_xml
+        assert archive.read("xl/worksheets/sheet1.xml") != original_data_xml
+    check = load_workbook(path, data_only=False)
+    assert check["Data"]["E6"].value is None
+    assert check["Data"]["E7"].value is None
+    assert check["Form"]["A1"].value == "=Data!E6"
+    assert check["Form"]["B1"].value == "Keep this form text"
+    check.close()
+
+
+def test_ooxml_customer_reset_refuses_formula_destinations(tmp_path):
+    path = tmp_path / "working.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb["Data"]["E6"] = "=1+1"
+    wb.save(path)
+    wb.close()
+
+    with pytest.raises(ValueError, match="contains a formula"):
+        clear_customer_values_ooxml(path, ["E6"])
