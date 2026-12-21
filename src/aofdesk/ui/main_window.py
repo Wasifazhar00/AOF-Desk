@@ -2406,7 +2406,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "Not found" if item.get("not_found") else
                     "Ambiguous label" if item.get("ambiguous") else
                     "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
-                    "Urdu OCR disagreement" if item.get("urdu_disagreement") else "Review"
+                    "Urdu OCR disagreement" if item.get("urdu_disagreement") else
+                    "Verify row pairing" if item.get("pairing_warning") else "Review"
                 )
                 if (
                     mapping == "Review"
@@ -2481,6 +2482,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                             f"Label source: {item.get('source_english', 'unknown')}; "
                             f"value source: {item.get('source_value', 'unknown')}; "
                             f"Urdu source: {item.get('source_urdu', 'none')}. "
+                            f"Pairing warning: {item.get('pairing_warning') or 'None'}. "
+                            f"Applicability evidence: {item.get('applicability_evidence') or 'None'}. "
                             f"OCR diagnostics: {item.get('urdu_ocr_diagnostics') or {}}"
                         )
                         table_item.setFlags(
