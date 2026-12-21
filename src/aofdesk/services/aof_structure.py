@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timezone
+import os
+import uuid
 from hashlib import sha256
 import json
 import re
@@ -265,49 +267,102 @@ def load_aof_structure_config() -> dict:
     return merged
 
 
+def _load_revision_registry(path: Path) -> tuple[dict[str, Any], bool]:
+    """Load the local revision registry, preserving malformed files for recovery."""
+    if not path.exists():
+        return {"revisions": []}, False
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(registry, dict)
+                or not isinstance(registry.get("revisions"), list)
+                or any(not isinstance(item, dict) for item in registry["revisions"])):
+            raise ValueError("Revision registry has an invalid structure.")
+        for item in registry["revisions"]:
+            fingerprint = str(item.get("fingerprint") or "")
+            if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+                raise ValueError("Revision registry contains an invalid fingerprint.")
+        return registry, False
+    except (OSError, json.JSONDecodeError, ValueError):
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        recovery = path.with_name(f"{path.stem}.corrupt-{stamp}{path.suffix}")
+        try:
+            os.replace(path, recovery)
+        except OSError as exc:
+            raise OSError(
+                "The AOF revision registry is damaged and could not be preserved. "
+                "No revision history was overwritten."
+            ) from exc
+        return {"revisions": []}, True
+
+
+def _save_revision_registry(path: Path, registry: dict[str, Any]) -> None:
+    """Write and validate a same-directory temporary file before atomic replacement."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with temporary.open("w", encoding="utf-8", newline="") as handle:
+            json.dump(registry, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        check = json.loads(temporary.read_text(encoding="utf-8"))
+        if (not isinstance(check, dict)
+                or not isinstance(check.get("revisions"), list)
+                or any(not isinstance(item, dict) for item in check["revisions"])):
+            raise OSError("The temporary AOF revision registry failed validation.")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def revision_status(fingerprint: str, page_count: int, *, labels: list[str] | None = None) -> dict:
     """Persist a pending fingerprint locally; unknown revisions enter learning mode."""
+    if not re.fullmatch(r"[0-9a-f]{64}", str(fingerprint or "")):
+        raise ValueError("A valid SHA-256 form fingerprint is required.")
     from aofdesk.services.portable_paths import portable_folder
     path = portable_folder("Learning") / "aof_revisions.json"
-    try:
-        registry = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"revisions": []}
-    except (OSError, json.JSONDecodeError):
-        registry = {"revisions": []}
-    revisions = registry.setdefault("revisions", [])
+    registry, recovered = _load_revision_registry(path)
+    revisions = registry["revisions"]
     known = next((item for item in revisions if item.get("fingerprint") == fingerprint), None)
     if known:
-        return {"status": known.get("status", "pending"), "known": True,
-                "revision_id": known.get("revision_id"), "first_seen": known.get("first_seen")}
+        return {"status": known.get("status", "pending_review"), "known": True,
+                "revision_id": known.get("revision_id"), "first_seen": known.get("first_seen"),
+                "recovered_corrupt_registry": recovered}
     entry = {
         "revision_id": f"AOF-{fingerprint[:12]}",
         "fingerprint": fingerprint,
-        "page_count": page_count,
-        "labels": sorted(set(labels or [])),
+        "page_count": int(page_count),
+        "labels": sorted(set(str(label) for label in (labels or []) if str(label).strip())),
         "status": "pending_review",
         "first_seen": datetime.now(timezone.utc).isoformat(),
     }
     revisions.append(entry)
-    path.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+    _save_revision_registry(path, registry)
     return {"status": "new_revision", "known": False,
-            "revision_id": entry["revision_id"], "first_seen": entry["first_seen"]}
+            "revision_id": entry["revision_id"], "first_seen": entry["first_seen"],
+            "recovered_corrupt_registry": recovered}
 
 
 def approve_aof_revision(fingerprint: str, approved_by: str = "operator") -> bool:
     """Approve a locally stored revision after the operator confirms its label map."""
+    if not re.fullmatch(r"[0-9a-f]{64}", str(fingerprint or "")):
+        return False
     from aofdesk.services.portable_paths import portable_folder
     path = portable_folder("Learning") / "aof_revisions.json"
     if not path.exists():
         return False
     try:
-        registry = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        registry, _recovered = _load_revision_registry(path)
+    except OSError:
         return False
-    for item in registry.get("revisions", []):
+    for item in registry["revisions"]:
         if item.get("fingerprint") == fingerprint:
             item["status"] = "approved"
-            item["approved_by"] = approved_by
+            item["approved_by"] = str(approved_by or "operator").strip()[:100]
             item["approved_at"] = datetime.now(timezone.utc).isoformat()
-            path.write_text(json.dumps(registry, ensure_ascii=False, indent=2), encoding="utf-8")
+            try:
+                _save_revision_registry(path, registry)
+            except OSError:
+                return False
             return True
     return False
 
