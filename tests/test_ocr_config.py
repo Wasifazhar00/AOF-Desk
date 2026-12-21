@@ -34,16 +34,16 @@ def test_tesseract_data_directory_missing_is_actionable(tmp_path):
         raise AssertionError("Missing tessdata directory must stop OCR clearly.")
 
 
-def test_indra_second_opinion_is_opt_in(monkeypatch):
+def test_indra_second_opinion_is_enabled_by_default(monkeypatch):
     monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
-    assert ocr._indra_second_opinion_enabled() is False
+    assert ocr._indra_second_opinion_enabled() is True
     monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "1")
     assert ocr._indra_second_opinion_enabled() is True
 
 
-def test_default_ocr_fallback_is_bounded_and_thorough_mode_is_explicit(monkeypatch):
+def test_default_ocr_fallback_uses_thorough_mode(monkeypatch):
     monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
-    assert ocr._thorough_ocr_enabled() is False
+    assert ocr._thorough_ocr_enabled() is True
     assert ocr._ocr_fallback_passes(thorough=False) == (("eng", 6), ("urd", 6))
 
     monkeypatch.setenv("AOF_OCR_THOROUGH", "1")
