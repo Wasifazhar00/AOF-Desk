@@ -32,3 +32,10 @@ def test_tesseract_data_directory_missing_is_actionable(tmp_path):
         assert "data directory is missing" in str(exc)
     else:
         raise AssertionError("Missing tessdata directory must stop OCR clearly.")
+
+
+def test_indra_second_opinion_is_opt_in(monkeypatch):
+    monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
+    assert ocr._indra_second_opinion_enabled() is False
+    monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "1")
+    assert ocr._indra_second_opinion_enabled() is True
