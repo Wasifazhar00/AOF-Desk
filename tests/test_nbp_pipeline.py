@@ -271,3 +271,35 @@ def test_address_city_suffix_requires_a_token_separator():
     ]
     _split_address_line_candidates(candidates)
     assert candidates[0]["value"] == "WARD 4"
+
+def test_image_only_nbp_pdf_uses_matching_data_schema(monkeypatch, tmp_path):
+    import aofdesk.services.nbp_pipeline as pipeline
+
+    path = tmp_path / "scanned-aof.pdf"
+    document = fitz.open()
+    for _ in range(4):
+        document.new_page()
+    document.save(path)
+    document.close()
+    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
+        {"field": "Account Number", "pdf_label": "Account Number"},
+        {"field": "CNIC", "pdf_label": "CNIC"},
+        {"field": "Branch Code", "pdf_label": "Branch"},
+    ])
+    assert pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")
+
+
+def test_image_only_unrelated_pdf_does_not_use_nbp_pipeline(monkeypatch, tmp_path):
+    import aofdesk.services.nbp_pipeline as pipeline
+
+    path = tmp_path / "scanned-other.pdf"
+    document = fitz.open()
+    for _ in range(4):
+        document.new_page()
+    document.save(path)
+    document.close()
+    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
+        {"field": "Customer Name", "pdf_label": "Name"},
+        {"field": "Address", "pdf_label": "Address"},
+    ])
+    assert not pipeline.is_nbp_aof_pdf(path, tmp_path / "other.xlsx")
