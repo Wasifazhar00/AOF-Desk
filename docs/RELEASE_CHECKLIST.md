@@ -78,7 +78,7 @@ installation test have passed.
 - A not-found field with page marker `—` can open manual region selection safely, starting at PDF page 1.
 - A target-specific learned alias must not be applied to a different Data destination even when the Data labels are identical.
 - Learning confirmation shows the PDF label, Data field, destination and temporary sample; confirm the sample is not written into the learning JSON.
-- Review the complete operator manual at `docs/USER_GUIDE.md`; confirm it states current limitations and does not claim the planned UI tour/modes already exist.
+- Review `docs/USER_GUIDE.md`; confirm it describes the implemented Beginner/Advanced modes, guided tour, Help Centre, synthetic practice, portable-storage fallback, and current Excel/PDF fidelity limitations accurately.
 - Confirm the built-in HTML preview and approximate PDF fallback are described as non-pixel-perfect; native Excel export is the preferred PDF route.
 
 
