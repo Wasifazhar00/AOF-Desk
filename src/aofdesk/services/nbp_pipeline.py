@@ -14,7 +14,6 @@ from aofdesk.services.nbp_table_extraction import (
 )
 from aofdesk.services.workbook_data import (
     read_data_extraction_schema, read_extraction_schema, read_label_catalog,
-    read_master_identity,
 )
 
 
@@ -327,7 +326,6 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
             "AOF Desk will not use PDF_Extractor as a substitute."
         )
     catalog = read_label_catalog(workbook_path)
-    master_identity = read_master_identity(workbook_path)
     stage_timings["workbook_schema_seconds"] = round(
         time.perf_counter() - schema_started, 4
     )
@@ -547,7 +545,6 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "fields": fields,
         "schema": schema,
         "candidates": candidates,
-        "master_identity": master_identity,
         "diagnostics": diagnostics,
     }
 

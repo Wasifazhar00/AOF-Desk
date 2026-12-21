@@ -54,10 +54,11 @@ def test_pipeline_maps_native_english_into_data_schema(tmp_path):
 
 
 
-def test_pipeline_returns_existing_data_identity_for_pre_save_reconciliation(tmp_path):
+def test_pipeline_does_not_read_or_return_stale_data_identity(tmp_path, monkeypatch):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
     from scripts.generate_nbp_fixtures import generate_fixtures
+    from aofdesk.services import workbook_data
     from aofdesk.services.nbp_pipeline import run_nbp_extraction
 
     fixture = generate_fixtures(tmp_path / "pdfs")[2]
@@ -75,14 +76,12 @@ def test_pipeline_returns_existing_data_identity_for_pre_save_reconciliation(tmp
     workbook.save(workbook_path)
     workbook.close()
 
-    result = run_nbp_extraction(fixture, workbook_path)
-    assert result["master_identity"] == {
-        "name": "Previous Customer",
-        "account_number": "OLD-ACCOUNT",
-        "cnic": "11111-1111111-1",
-        "cif": "OLD-CIF",
-    }
+    def fail_if_stale_identity_is_read(_path):
+        raise AssertionError("Reusable Data values must not be loaded as an identity baseline.")
 
+    monkeypatch.setattr(workbook_data, "read_master_identity", fail_if_stale_identity_is_read)
+    result = run_nbp_extraction(fixture, workbook_path)
+    assert "master_identity" not in result
 
 
 def test_branch_header_splits_code_and_name_without_ambiguity():
