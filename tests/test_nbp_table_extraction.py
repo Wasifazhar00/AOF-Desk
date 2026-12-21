@@ -317,6 +317,54 @@ def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer
     assert candidates[1]["value"] == ""
 
 
+def test_explicit_not_applicable_value_is_flagged_but_not_inferred():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{"field": "Spouse Name", "pdf_label": "Spouse Name", "target_cell": "E18"}]
+    fields = [{
+        "english_label": "Spouse Name", "value": "Not Applicable", "page": 1,
+        "pairing_confidence": 0.95, "source_value": "text",
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["not_applicable"] is True
+    assert candidate["value"] == ""
+    assert candidate["applicability_evidence"] == "Not Applicable"
+    assert candidate["needs_review"] is True
+
+
+def test_blank_field_is_not_inferred_to_be_not_applicable():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [{"field": "Spouse Name", "pdf_label": "Spouse Name", "target_cell": "E18"}]
+    fields = [{
+        "english_label": "Spouse Name", "value": "", "page": 1,
+        "pairing_confidence": 0.95, "source_value": "text",
+    }]
+    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    assert candidate["not_applicable"] is False
+    assert candidate["not_found"] is False
+    assert candidate["needs_review"] is True
+
+
+def test_vertical_pairing_warning_is_retained_for_review(monkeypatch):
+    import aofdesk.services.nbp_table_extraction as extraction
+    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+
+    monkeypatch.setattr(
+        extraction, "_cached_cell_parts",
+        lambda *_args, **_kwargs: CellParts(
+            english="Account Number", english_bbox=(0, 0, 40, 10),
+        ),
+    )
+    fields = pair_table_row(
+        None, 1,
+        [("Account Number", (0, 0, 40, 10)), ("1234567890", (45, 20, 100, 30))],
+        (0, 0, 100, 30),
+    )
+    assert fields[0]["pairing_warning"]
+    assert fields[0]["needs_review"] is True
+
+
 def test_urdu_ocr_disagreement_is_carried_to_the_review_candidate():
     from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
 

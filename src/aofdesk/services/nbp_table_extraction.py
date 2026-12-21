@@ -1576,7 +1576,13 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                 "suspicious_value": False,
             })
             continue
-        value = str(selected.get("value", "") or "")
+        raw_value = str(selected.get("value", "") or "").strip()
+        explicit_not_applicable = normalize_label(raw_value) in {
+            "n a", "not applicable", "not applicable for this customer",
+        }
+        # Only explicit printed N/A wording is treated as an applicability
+        # signal. Blank or absent fields are never inferred to be not applicable.
+        value = "" if explicit_not_applicable else raw_value
         validation_item = dict(item)
         if learned_types.get(target):
             validation_item["value_type"] = learned_types[target]
@@ -1647,12 +1653,15 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "source_label_bbox": selected.get("source_label_bbox") or selected.get("bbox"),
             "source_value_bbox": selected.get("source_value_bbox") or selected.get("bbox"),
             "urdu_ocr_diagnostics": selected.get("urdu_ocr_diagnostics") or {},
+            "pairing_warning": selected.get("pairing_warning", ""),
+            "applicability_evidence": raw_value if explicit_not_applicable else "",
             "source_occurrences": [
                 {"page": field.get("page"), "value": field.get("value", "")}
                 for field in matches
             ],
             "needs_review": True,
             "not_found": False,
+            "not_applicable": explicit_not_applicable,
             "ambiguous": ambiguous,
             "validation_error": validation_error,
             "value_type": validation_item.get("value_type", "Text"),
