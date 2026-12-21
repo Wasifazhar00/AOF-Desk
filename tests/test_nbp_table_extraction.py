@@ -1011,3 +1011,33 @@ def test_pair_table_row_keeps_unmatched_final_label_blank():
     assert [(item["english_label"], item["value"]) for item in fields] == [
         ("Name", "Alice"), ("Mobile", "03001234567"), ("City", "")
     ]
+
+
+
+def test_urdu_ocr_trigger_detects_mixed_corrupted_font_mapping():
+    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+
+    parts = CellParts(
+        urdu="نام Greek Ω",
+        urdu_bbox=(10, 10, 100, 24),
+    )
+    assert _needs_urdu_ocr(parts, lambda *_args: "")
+
+
+def test_urdu_ocr_trigger_keeps_clean_urdu_native_text():
+    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+
+    parts = CellParts(
+        urdu="نام والد",
+        urdu_bbox=(10, 10, 100, 24),
+    )
+    assert not _needs_urdu_ocr(parts, lambda *_args: "")
+
+
+def test_urdu_ocr_trigger_requires_a_crop_and_reader():
+    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+
+    assert not _needs_urdu_ocr(CellParts(urdu="نام"), lambda *_args: "")
+    assert not _needs_urdu_ocr(
+        CellParts(urdu="نام", urdu_bbox=(1, 1, 20, 10)), None
+    )
