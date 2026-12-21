@@ -211,6 +211,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
+    pipeline_started = time.perf_counter()
     stage_timings = {}
     pages = []
     stage_started = time.perf_counter()
@@ -233,12 +234,19 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     from aofdesk.services.aof_structure import (
         analyze_aof_structure, load_aof_structure_config, revision_status,
     )
+    if progress_cb:
+        progress_cb("document analysis", 0, 0, None,
+                    "Classifying document pages and identifying data-bearing sections…")
+    analysis_started = time.perf_counter()
     structure_config = load_aof_structure_config()
     page_texts = [page.text for page in pages]
     document_profile = classify_aof_document(page_texts)
     # Classify page roles before field extraction so non-data pages can be
     # routed safely. Declaration, blank and exact duplicate pages are skipped.
     preliminary_structure = analyze_aof_structure(pdf_path, page_texts, measure_regions=False)
+    stage_timings["document_analysis_seconds"] = round(
+        time.perf_counter() - analysis_started, 4
+    )
     diagnostics = {
         "stage_timings": stage_timings,
         "document_profile": document_profile,
@@ -247,6 +255,10 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
 
     # Load the workbook schema before pairing so a second, schema-guided pass can
     # recover values from native PDF words when visual cell grouping loses a label.
+    if progress_cb:
+        progress_cb("workbook schema", 0, 0, None,
+                    "Reading the Data destinations and label aliases from the selected workbook…")
+    schema_started = time.perf_counter()
     configured = read_extraction_schema(workbook_path)
     schema = read_data_extraction_schema(workbook_path, configured)
     if not schema:
@@ -256,6 +268,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         )
     catalog = read_label_catalog(workbook_path)
     master_identity = read_master_identity(workbook_path)
+    stage_timings["workbook_schema_seconds"] = round(
+        time.perf_counter() - schema_started, 4
+    )
     skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
     extract_roles = set(structure_config.get("extract_roles") or [
         "data", "specimen", "branch_verification", "annexure_kyc", "unknown",
@@ -265,6 +280,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         if item.get("blank") or item.get("duplicate_of")
         or item.get("role") in skipped_roles or item.get("role") not in extract_roles
     }
+    if progress_cb:
+        progress_cb("table layout", 0, 0, None,
+                    "Detecting table rows and pairing native PDF labels with nearby values…")
     stage_started = time.perf_counter()
     fields = extract_nbp_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
@@ -311,6 +329,9 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     # The workbook's Data schema remains the authority for what is extracted.
     fields = _exclude_unrequested_fields(fields)
 
+    if progress_cb:
+        progress_cb("schema recovery", 0, 0, None,
+                    "Running the independent schema-guided recovery pass for missed fields…")
     stage_started = time.perf_counter()
     recovery_schema = schema + [
         item for item in configured
@@ -351,18 +372,35 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     diagnostics["schema_guided_recovery_fields"] = len(recovered_fields)
     diagnostics["paired_field_count_after_recovery"] = len(fields)
     fields = _exclude_unrequested_fields(fields)
+    stage_timings["schema_guided_recovery_seconds"] = round(
+        time.perf_counter() - stage_started, 4
+    )
+    if progress_cb:
+        progress_cb("field matching", 0, 0, None,
+                    "Matching extracted evidence to each required Data-sheet destination…")
+    mapping_started = time.perf_counter()
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
     _split_address_line_candidates(candidates)
     review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
+    stage_timings["candidate_mapping_seconds"] = round(
+        time.perf_counter() - mapping_started, 4
+    )
+    if progress_cb:
+        progress_cb("structure analysis", 0, 0, None,
+                    "Checking page roles, repeated holders, signatures and source evidence…")
+    structure_started = time.perf_counter()
     structure = analyze_aof_structure(
         pdf_path, page_texts, fields, candidates,
         stitch_rules=structure_config.get("stitch_rules"),
         expected_specimen_echoes=structure_config.get("expected_specimen_echoes"),
         signature_ink_threshold=structure_config.get("signature_ink_threshold"),
         photo_ink_threshold=structure_config.get("photo_ink_threshold"),
+    )
+    stage_timings["structure_analysis_seconds"] = round(
+        time.perf_counter() - structure_started, 4
     )
     # Keep joint-holder values visible as read-only rows until the operator
     # maps them to explicit, separate Data destinations.
