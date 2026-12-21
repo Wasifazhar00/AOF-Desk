@@ -256,14 +256,31 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
     for word in sorted(words, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
         _x0, y0, _x1, y1, _text = word[:5]
         height = max(1.0, float(y1) - float(y0))
-        target = next((
-            row for row in visual_rows
-            if any(
-                max(0.0, min(float(y1), float(item[3])) - max(float(y0), float(item[1])))
-                >= min(height, max(1.0, float(item[3]) - float(item[1]))) * 0.4
-                for item in row
-            )
-        ), None)
+        # A tall glyph can overlap two neighboring baselines. Choose the
+        # row with the strongest normalized vertical overlap rather than the
+        # first row that happens to pass the threshold.
+        candidates = []
+        for row_index, row in enumerate(visual_rows):
+            best_overlap = 0.0
+            best_center_delta = float("inf")
+            for item in row:
+                item_height = max(1.0, float(item[3]) - float(item[1]))
+                overlap = max(
+                    0.0,
+                    min(float(y1), float(item[3])) - max(float(y0), float(item[1])),
+                )
+                ratio = overlap / min(height, item_height)
+                if ratio > best_overlap:
+                    best_overlap = ratio
+                    best_center_delta = abs(
+                        (float(y0) + float(y1)) / 2
+                        - (float(item[1]) + float(item[3])) / 2
+                    )
+            if best_overlap >= 0.4:
+                candidates.append((best_overlap, -best_center_delta, row_index))
+        target = (
+            visual_rows[max(candidates)[2]] if candidates else None
+        )
         if target is None:
             visual_rows.append([word])
         else:
