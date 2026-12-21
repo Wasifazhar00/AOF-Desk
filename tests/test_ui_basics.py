@@ -71,7 +71,7 @@ def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     assert window.candidate_table.columnCount() == 12
     assert window.candidate_table.horizontalHeaderItem(0).text() == "English field"
     assert window.candidate_table.horizontalHeaderItem(8).text() == "Source bbox"
-    assert any(button.text() == "OCR Urdu labels"
+    assert any(button.text() == "Retry with Urdu OCR (slower)"
                for button in window.findChildren(QPushButton))
     assert window.approval_table.columnCount() == 4
     assert window.approval_table.horizontalHeaderItem(0).text() == "Data field"
