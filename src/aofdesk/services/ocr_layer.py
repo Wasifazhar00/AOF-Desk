@@ -6,7 +6,6 @@ handled by the dedicated Urdu-region pipeline, which has the correct shaping/fon
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pymupdf
