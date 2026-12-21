@@ -123,7 +123,10 @@ def _table_rows(page: fitz.Page, found_tables=None):
     if found_tables is None:
         if not callable(finder):
             return []
-        found_tables = finder()
+        try:
+            found_tables = finder()
+        except Exception:
+            return []
     tables = getattr(found_tables, "tables", []) or []
     output = []
     for table in tables:
@@ -737,7 +740,16 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 "dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
             )
             table_finder = getattr(page, "find_tables", None)
-            found_tables = table_finder() if callable(table_finder) else None
+            try:
+                found_tables = table_finder() if callable(table_finder) else []
+                if found_tables is None:
+                    found_tables = []
+            except Exception as exc:
+                found_tables = []
+                if diagnostics is not None:
+                    diagnostics.setdefault("table_detection_warnings", []).append({
+                        "page": page_no, "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+                    })
             rows = _table_rows(page, found_tables=found_tables)
             if rows:
                 page_table_engine = "pymupdf_find_tables"
