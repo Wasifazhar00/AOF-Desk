@@ -18,8 +18,10 @@ on:
       - "docs/INDRA_MODEL_LICENSE.txt"
       - "docs/INDRA_PERSONAL_USE.md"
 
+# Serialize heavyweight Windows packaging runs. Rapid source commits should
+# not consume several Windows runners simultaneously or compete for downloads.
 concurrency:
-  group: aof-desk-windows-build-${{ github.run_id }}
+  group: aof-desk-windows-build
   cancel-in-progress: false
 
 jobs:
