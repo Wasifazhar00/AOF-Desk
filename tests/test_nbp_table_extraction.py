@@ -816,3 +816,55 @@ def test_city_label_never_fills_address_line_two_from_full_present_address():
     candidate = map_nbp_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == ""
     assert "separate address-line-2 field" in candidate["validation_error"]
+
+
+def test_schema_guided_recovery_splits_two_fields_on_same_visual_row(tmp_path):
+    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+
+    path = tmp_path / "two-column-form.pdf"
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((35, 120), "Place of Birth")
+    page.insert_text((145, 120), "CHOUBARA LAYYAH")
+    page.insert_text((330, 120), "Date of Birth")
+    page.insert_text((440, 120), "2006-04-07")
+    document.save(path)
+    document.close()
+
+    schema = [
+        {"field": "Place of Birth", "pdf_label": "Place of Birth",
+         "target_cell": "E8", "value_type": "Text"},
+        {"field": "Date of Birth", "pdf_label": "Date of Birth",
+         "target_cell": "H9", "value_type": "Date"},
+    ]
+    fields = extract_schema_guided_text_fields(str(path), schema)
+    assert [(item["english_label"], item["value"]) for item in fields] == [
+        ("Place of Birth", "CHOUBARA LAYYAH"),
+        ("Date of Birth", "2006-04-07"),
+    ]
+    assert all(item["source_english"] == "schema_guided_native_text" for item in fields)
+
+
+def test_schema_guided_recovery_keeps_repeated_occurrences_and_stops_at_next_label(tmp_path):
+    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+
+    path = tmp_path / "repeated-form.pdf"
+    document = fitz.open()
+    first = document.new_page(width=612, height=792)
+    first.insert_text((35, 120), "Account Number")
+    first.insert_text((155, 120), "1234567890")
+    second = document.new_page(width=612, height=792)
+    second.insert_text((35, 120), "Account Number")
+    second.insert_text((155, 120), "9876543210")
+    document.save(path)
+    document.close()
+
+    fields = extract_schema_guided_text_fields(
+        str(path),
+        [{"field": "Account Number", "pdf_label": "Account Number",
+          "target_cell": "E6", "value_type": "Number"}],
+    )
+    assert [(item["page"], item["value"]) for item in fields] == [
+        (1, "1234567890"), (2, "9876543210")
+    ]
+
