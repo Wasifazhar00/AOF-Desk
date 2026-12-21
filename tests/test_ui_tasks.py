@@ -191,7 +191,7 @@ def test_verified_correction_read_task_reads_only_explicit_column_j_values(tmp_p
 
     assert result == {
         "mode": "load_corrections",
-        "corrections": {"E1": "Verified English Name"},
+        "corrections": {"data!E1": "Verified English Name"},
     }
 
 

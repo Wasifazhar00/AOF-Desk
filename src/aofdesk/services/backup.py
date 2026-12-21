@@ -164,7 +164,7 @@ def restore_backup(
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
         backup_file(dst)
-    temporary = dst.with_name(f".{dst.name}.{uuid.uuid4().hex}.restore")
+    temporary = dst.with_name(f".{dst.stem}.{uuid.uuid4().hex}.restore{dst.suffix}")
     try:
         shutil.copy2(src, temporary)
         if _sha256(src) != _sha256(temporary):

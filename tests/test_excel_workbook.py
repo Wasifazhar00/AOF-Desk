@@ -71,8 +71,16 @@ def test_native_save_edits_a_copy_and_preserves_source(tmp_path, monkeypatch):
     class FakeWorkbook:
         ReadOnly = False
         Worksheets = sheets
+        path = None
 
         def Save(self):
+            from openpyxl import Workbook
+            saved = Workbook()
+            saved.active.title = "Data"
+            saved.active["E6"] = cells.get("E6", FakeCell("E6")).Value
+            saved.active["E7"] = cells.get("E7", FakeCell("E7")).Value
+            saved.save(self.path)
+            saved.close()
             self.saved = True
 
         def Close(self, SaveChanges=False):
@@ -81,7 +89,8 @@ def test_native_save_edits_a_copy_and_preserves_source(tmp_path, monkeypatch):
     workbook = FakeWorkbook()
 
     class FakeWorkbooks:
-        def Open(self, *args, **kwargs):
+        def Open(self, path, *args, **kwargs):
+            workbook.path = path
             return workbook
 
     class FakeExcel:
