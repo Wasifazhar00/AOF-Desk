@@ -81,6 +81,11 @@ def test_low_ocr_confidence_requires_review():
     assert not confidence_requires_review("Tesseract OCR", 88)
 
 
+def test_indra_and_other_recognition_sources_require_review_when_unscored():
+    assert confidence_requires_review("Indra second opinion", None)
+    assert confidence_requires_review("Paddle multilingual recognition", None)
+
+
 def test_non_finite_ocr_confidence_always_requires_review():
     for score in (float("nan"), float("inf"), float("-inf")):
         assert confidence_requires_review("Tesseract OCR", score)

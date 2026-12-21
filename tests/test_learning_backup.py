@@ -22,11 +22,22 @@ def test_label_learning_can_export_and_import(tmp_path):
 
 def test_backup_and_restore_preserves_previous_version(tmp_path):
     original = tmp_path / "master.xlsx"
-    original.write_bytes(b"original")
+    from openpyxl import Workbook, load_workbook
+    workbook = Workbook()
+    workbook.active["A1"] = "original"
+    workbook.save(original)
+    workbook.close()
     backup = backup_file(original, tmp_path / "backups")
-    original.write_bytes(b"changed")
+    workbook = Workbook()
+    workbook.active["A1"] = "changed"
+    workbook.save(original)
+    workbook.close()
     restore_backup(backup, original)
-    assert original.read_bytes() == b"original"
+    check = load_workbook(original, read_only=True, data_only=True)
+    try:
+        assert check.active["A1"].value == "original"
+    finally:
+        check.close()
     assert len(list_backups(tmp_path / "backups")) == 1
 
 
@@ -75,7 +86,11 @@ def test_restore_rejects_corrupted_backup_without_touching_destination(tmp_path)
     import pytest
 
     source = tmp_path / "master.xlsx"
-    source.write_bytes(b"original backup bytes")
+    from openpyxl import Workbook
+    workbook = Workbook()
+    workbook.active["A1"] = "original backup bytes"
+    workbook.save(source)
+    workbook.close()
     backup = backup_file(source, tmp_path / "backups")
     destination = tmp_path / "destination.xlsx"
     destination.write_bytes(b"keep this destination")
@@ -90,10 +105,21 @@ def test_backup_sidecar_contains_sha256_and_restore_is_verified(tmp_path):
     import hashlib
 
     source = tmp_path / "master.xlsx"
-    source.write_bytes(b"verified bytes")
+    from openpyxl import Workbook, load_workbook
+    workbook = Workbook()
+    workbook.active["A1"] = "verified bytes"
+    workbook.save(source)
+    workbook.close()
     backup = backup_file(source, tmp_path / "backups")
     expected = hashlib.sha256(source.read_bytes()).hexdigest()
     assert backup.with_name(backup.name + ".sha256").read_text().strip() == expected
-    source.write_bytes(b"changed")
+    workbook = Workbook()
+    workbook.active["A1"] = "changed"
+    workbook.save(source)
+    workbook.close()
     restore_backup(backup, source)
-    assert source.read_bytes() == b"verified bytes"
+    check = load_workbook(source, read_only=True, data_only=True)
+    try:
+        assert check.active["A1"].value == "verified bytes"
+    finally:
+        check.close()
