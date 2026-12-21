@@ -162,7 +162,7 @@ def _table_structure_metrics(rows: list[list[tuple]]) -> dict:
     tokens = []
     for row in populated:
         for text, _bbox in row:
-            tokens.extend(re.findall(r"[\\w]+", str(text or "").casefold(), re.UNICODE))
+            tokens.extend(re.findall(r"[\w]+", str(text or "").casefold(), re.UNICODE))
     return {
         "rows": len(populated),
         "cells": len(cells),
@@ -187,10 +187,10 @@ def _token_coverage(reference: list[str], candidate: list[str]) -> float:
 def _lynxtsr_table_rows(
     page: fitz.Page, diagnostics: dict | None = None, found_tables=None
 ):
-    """Optional structure-only refinement for weak native table grids.
+    """Structure-only second opinion for every native table.
 
-    The main pipeline calls this only when PyMuPDF's native table rows are
-    clearly under-segmented. Set AOF_LYNXTSR_ENABLED=0 to disable refinement;
+    The main pipeline compares its layout with PyMuPDF and accepts it only when
+    it preserves native words and improves pairable row structure. Set AOF_LYNXTSR_ENABLED=0 to disable refinement;
     AOF_LYNXTSR_WEIGHTS can override the bundled model directory. Any issue
     returns the already extracted native rows or established geometry fallback.
     """
@@ -688,7 +688,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             native_valid = any(is_urdu_char(char) for char in str(urdu or ""))
             if ocr_text and native_valid:
                 normalize = lambda value: re.sub(
-                    r"\\s+", "", unicodedata.normalize("NFKC", str(value or ""))
+                    r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))
                 )
                 if normalize(ocr_text) != normalize(urdu):
                     urdu_disagreement = True
@@ -747,9 +747,8 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         urdu_alternates = []
         urdu_diagnostics = {}
         source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
-        # Run the slower Urdu pass only when the native Urdu run is absent
-        # or likely corrupted. Clean native Urdu stays untouched and avoids
-        # unnecessary Tesseract passes.
+        # Verify every Urdu label crop. Native text remains primary when valid;
+        # OCR fills missing glyphs and exposes disagreement as review evidence.
         if _needs_urdu_ocr(parts, ocr_reader):
             ocr_text, ocr_conf, ocr_disagreement, ocr_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox, parts.urdu
@@ -757,7 +756,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             native_valid = any(is_urdu_char(char) for char in str(urdu or ""))
             if ocr_text and native_valid:
                 normalize = lambda value: re.sub(
-                    r"\\s+", "", unicodedata.normalize("NFKC", str(value or ""))
+                    r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))
                 )
                 if normalize(ocr_text) != normalize(urdu):
                     urdu_disagreement = True

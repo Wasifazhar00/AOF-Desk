@@ -1227,7 +1227,33 @@ def test_urdu_only_label_is_preserved_for_schema_mapping(monkeypatch):
     assert result[0]["value"] == "1234567890"
 
 
-def test_default_nbp_extraction_enables_selective_urdu_retry():
+
+def test_lynxtsr_metrics_compare_word_preservation_and_pairable_rows():
+    from aofdesk.services.nbp_table_extraction import (
+        _table_structure_metrics, _token_coverage,
+    )
+
+    native = [
+        [("Account Number", None), ("123456", None)],
+        [("CIF Number", None)],
+    ]
+    model = [
+        [("Account Number", None), ("123456", None)],
+        [("CIF Number", None)],
+    ]
+    native_metrics = _table_structure_metrics(native)
+    model_metrics = _table_structure_metrics(model)
+    assert native_metrics["paired_row_ratio"] == 0.5
+    assert model_metrics["paired_row_ratio"] == 0.5
+    assert _token_coverage(native_metrics["tokens"], model_metrics["tokens"]) == 1.0
+
+    incomplete = _table_structure_metrics([
+        [("Account Number", None), ("123456", None)],
+    ])
+    assert _token_coverage(native_metrics["tokens"], incomplete["tokens"]) < 1.0
+
+
+def test_default_nbp_extraction_enables_automatic_urdu_verification():
     import inspect
     from aofdesk.services.nbp_pipeline import run_nbp_extraction
 
