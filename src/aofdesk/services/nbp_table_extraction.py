@@ -1723,6 +1723,12 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         semantic_error = _semantic_label_error(validation_item, selected)
         value_error = _semantic_value_error(validation_item, value) if value else ""
         validation_error = semantic_error or value_error
+        recovery_conflict = bool(selected.get("recovery_conflict"))
+        if recovery_conflict:
+            validation_error = (
+                f"{validation_error} Extraction methods disagree; inspect the source and recovery alternatives."
+            ).strip()
+            value = ""
         if ambiguous:
             collision_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
             validation_error = f"{validation_error} {collision_error}".strip()
@@ -1769,6 +1775,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "urdu_calibration_status": urdu_diagnostics.get("calibration_status"),
             "urdu_disagreement": bool(selected.get("urdu_disagreement", False)),
             "urdu_alternates": selected.get("urdu_alternates") or [],
+            "recovery_conflict": recovery_conflict,
+            "recovery_alternates": selected.get("recovery_alternates") or [],
             "source_english": selected.get("source_english", "text"),
             "source_urdu": selected.get("source_urdu", "none"),
             "source_value": selected.get("source_value", "text"),

@@ -63,6 +63,34 @@ def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
     assert all(item["needs_review"] for item in candidates.values())
 
 
+
+def test_schema_recovery_conflict_is_retained_and_not_prefilled():
+    from aofdesk.services.nbp_pipeline import _merge_recovered_fields
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    fields = [{
+        "english_label": "Account Number", "urdu_label": "اکاؤنٹ نمبر",
+        "value": "1234567890", "page": 1, "row_bbox": (10, 10, 200, 30),
+        "pairing_confidence": 0.98, "value_confidence": 0.98,
+        "source_value": "native_text",
+    }]
+    recovered = [{
+        "english_label": "Account Number", "urdu_label": "",
+        "value": "1234567899", "page": 1, "row_bbox": (10, 11, 200, 31),
+        "pairing_confidence": 0.94, "value_confidence": 0.94,
+        "source_value": "schema_guided_native_text",
+    }]
+    _merge_recovered_fields(fields, recovered)
+    candidate = map_nbp_fields_to_schema(fields, [{
+        "field": "Account Number", "pdf_label": "Account Number", "target_cell": "E5",
+    }])[0]
+    assert fields[0]["recovery_conflict"] is True
+    assert candidate["value"] == ""
+    assert candidate["recovery_conflict"] is True
+    assert candidate["recovery_alternates"][0]["value"] == "1234567899"
+    assert "Extraction methods disagree" in candidate["validation_error"]
+
+
 def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill

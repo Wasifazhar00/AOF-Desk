@@ -2408,6 +2408,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "Ambiguous label" if item.get("ambiguous") else
                     "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
                     "Urdu OCR disagreement" if item.get("urdu_disagreement") else
+                    "Evidence conflict" if item.get("recovery_conflict") else
                     "Verify row pairing" if item.get("pairing_warning") else "Review"
                 )
                 if (
@@ -2485,6 +2486,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                             f"Urdu source: {item.get('source_urdu', 'none')}. "
                             f"Pairing warning: {item.get('pairing_warning') or 'None'}. "
                             f"Applicability evidence: {item.get('applicability_evidence') or 'None'}. "
+                            f"Recovery alternatives: {item.get('recovery_alternates') or []}. "
                             f"OCR diagnostics: {item.get('urdu_ocr_diagnostics') or {}}"
                         )
                         table_item.setFlags(

@@ -263,6 +263,66 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         })
     return output
 
+
+def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) -> list[dict]:
+    """Merge independent schema recovery without hiding conflicting evidence."""
+    from aofdesk.services.learning import normalize_label
+
+    def value_key(value):
+        return re.sub(r"\\s+", " ", str(value or "")).strip().casefold()
+
+    for recovered in recovered_fields:
+        recovered_key = normalize_label(recovered.get("english_label", ""))
+        recovered_box = recovered.get("row_bbox") or ()
+        recovered_y = (
+            (float(recovered_box[1]) + float(recovered_box[3])) / 2
+            if recovered_box else None
+        )
+        replacement_index = None
+        for index, existing in enumerate(fields):
+            if (
+                int(existing.get("page") or 0) != int(recovered.get("page") or 0)
+                or normalize_label(existing.get("english_label", "")) != recovered_key
+            ):
+                continue
+            existing_box = existing.get("row_bbox") or ()
+            if not existing_box or recovered_y is None:
+                continue
+            existing_y = (float(existing_box[1]) + float(existing_box[3])) / 2
+            if abs(existing_y - recovered_y) <= 12:
+                replacement_index = index
+                break
+        if replacement_index is None:
+            fields.append(recovered)
+            continue
+
+        existing = fields[replacement_index]
+        existing_value = str(existing.get("value") or "").strip()
+        recovered_value = str(recovered.get("value") or "").strip()
+        if existing_value and recovered_value and value_key(existing_value) != value_key(recovered_value):
+            alternates = list(existing.get("recovery_alternates") or [])
+            evidence = {
+                "value": recovered_value,
+                "source": recovered.get("source_value", "schema_guided_native_text"),
+                "page": recovered.get("page"),
+                "row_bbox": recovered.get("row_bbox"),
+            }
+            if not any(value_key(item.get("value")) == value_key(recovered_value) for item in alternates):
+                alternates.append(evidence)
+            existing["recovery_alternates"] = alternates
+            existing["recovery_conflict"] = True
+            existing["needs_review"] = True
+            continue
+
+        if recovered_value and (
+            not existing_value
+            or float(recovered.get("value_confidence", 0) or 0)
+            > float(existing.get("value_confidence", 0) or 0)
+        ):
+            fields[replacement_index] = recovered
+    return fields
+
+
 def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
@@ -399,34 +459,8 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         str(pdf_path), recovery_schema, catalog, learning_store, form_scope,
         skip_pages=skipped_pages,
     )
-    # Prefer the direct label-to-value geometry when it resolves a row that the
-    # table grouper merged or left blank. Preserve separate repeated occurrences.
-    from aofdesk.services.learning import normalize_label
-    for recovered in recovered_fields:
-        recovered_key = normalize_label(recovered.get("english_label", ""))
-        recovered_box = recovered.get("row_bbox") or ()
-        recovered_y = (float(recovered_box[1]) + float(recovered_box[3])) / 2 if recovered_box else None
-        replacement_index = None
-        for index, existing in enumerate(fields):
-            if (int(existing.get("page") or 0) != int(recovered.get("page") or 0)
-                    or normalize_label(existing.get("english_label", "")) != recovered_key):
-                continue
-            existing_box = existing.get("row_bbox") or ()
-            if not existing_box or recovered_y is None:
-                continue
-            existing_y = (float(existing_box[1]) + float(existing_box[3])) / 2
-            if abs(existing_y - recovered_y) <= 12:
-                replacement_index = index
-                break
-        if replacement_index is None:
-            fields.append(recovered)
-        else:
-            existing = fields[replacement_index]
-            if recovered.get("value") and (
-                not str(existing.get("value") or "").strip()
-                or recovered.get("value_confidence", 0) > existing.get("value_confidence", 0)
-            ):
-                fields[replacement_index] = recovered
+    # Preserve disagreements between table pairing and independent schema recovery.
+    fields = _merge_recovered_fields(fields, recovered_fields)
     diagnostics["schema_guided_recovery_fields"] = len(recovered_fields)
     diagnostics["paired_field_count_after_recovery"] = len(fields)
     fields = _exclude_unrequested_fields(fields)
