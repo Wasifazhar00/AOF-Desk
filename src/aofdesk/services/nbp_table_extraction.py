@@ -446,6 +446,14 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
     return parts
 
 
+def _needs_urdu_ocr(parts: CellParts, ocr_reader: Callable | None) -> bool:
+    """OCR only when native extraction did not yield readable Urdu script."""
+    return bool(
+        ocr_reader and parts.urdu_bbox
+        and not any(is_urdu_char(char) for char in (parts.urdu or ""))
+    )
+
+
 
 def _is_section_header_row(cells: list[tuple[str, tuple | None]]) -> bool:
     """Recognize full-width D/D' section headings without treating them as fields."""
@@ -572,7 +580,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         urdu_alternates = []
         urdu_diagnostics = dict(ocr_diagnostics or {})
         source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
-        if parts.urdu_bbox and ocr_reader:
+        if _needs_urdu_ocr(parts, ocr_reader):
             ocr_text, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox, parts.urdu
             )
@@ -686,14 +694,15 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 break
             page_no = page_index + 1
             page_started = time.perf_counter()
-            # Structured native text is the source of truth; no full-page OCR.
-            page_dict = page.get_text("dict")
             page_field_start = len(results)
             if page_no in skip_pages:
+                # Do not parse or render excluded pages merely to populate
+                # diagnostic block counts; page-role routing already decided
+                # they contain no fields for this extraction pass.
                 if diagnostics is not None:
                     diagnostics.setdefault("pages", []).append({
                         "page": page_no, "provenance": "text_layer",
-                        "native_text_blocks": len(page_dict.get("blocks", [])),
+                        "native_text_blocks": 0,
                         "fields": 0, "urdu_ocr_fields": 0,
                         "excluded": "AOF page-role routing",
                     })
@@ -701,6 +710,11 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     progress_cb("text layer", page_no, total_pages, None,
                                 f"Skipped page {page_no} by AOF page-role routing")
                 continue
+            # Avoid embedding image bytes in the detailed text dictionary.
+            # Text blocks and their coordinates are sufficient for pairing.
+            page_dict = page.get_text(
+                "dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+            )
             rows = _lynxtsr_table_rows(page, diagnostics)
             if rows:
                 page_table_engine = "lynxtsr_structure_native_text"
@@ -742,7 +756,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                     r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
                                     label_text, re.I):
                             continue
-                        if _cached_cell_parts(page, label_bbox, parts_cache).urdu_bbox:
+                        if _needs_urdu_ocr(_cached_cell_parts(page, label_bbox, parts_cache), ocr_reader):
                             ocr_total += 1
             ocr_done = 0
             ocr_disabled = False
