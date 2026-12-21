@@ -337,19 +337,19 @@ class MainWindowPages:
         self.extract_button = QPushButton("Extract data")
         self.extract_button.setObjectName("primaryButton")
         self.extract_button.clicked.connect(self.run_extraction)
-        urdu_ocr = QPushButton("OCR Urdu labels")
+        urdu_ocr = QPushButton("Retry with Urdu OCR (slower)")
         urdu_ocr.setToolTip(
-            "Re-run NBP label extraction with Urdu bounding-box OCR enabled. "
-            "Only label crops are processed; cached results are reused."
+            "Use this only when the fast extraction misses labels. It runs offline Urdu OCR "
+            "on label crops and can take longer; cached results are reused."
         )
-        urdu_ocr.clicked.connect(self.run_extraction)
+        urdu_ocr.clicked.connect(lambda: self.run_extraction(ocr_urdu_labels=True))
         region = QPushButton("Read selected PDF area")
         region.clicked.connect(lambda: select_pdf_region(self))
         corrections = QPushButton("Load verified corrections")
         corrections.clicked.connect(lambda: load_sheet_corrections(self))
         for button in (self.extract_button, urdu_ocr, region, corrections):
             recovery_row.addWidget(button)
-        self.advanced_extraction_widgets.extend([urdu_ocr, region, corrections])
+        self.advanced_extraction_widgets.extend([region, corrections])
         recovery_row.addStretch()
         box.addLayout(recovery_row)
 
