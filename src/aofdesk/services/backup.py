@@ -94,7 +94,7 @@ def _write_checksum(path: Path, digest: str) -> None:
     sidecar = path.with_name(path.name + ".sha256")
     temporary = sidecar.with_name(f".{sidecar.name}.{uuid.uuid4().hex}.tmp")
     try:
-        temporary.write_text(digest + "\\n", encoding="ascii")
+        temporary.write_text(digest + "\n", encoding="ascii")
         os.replace(temporary, sidecar)
     finally:
         temporary.unlink(missing_ok=True)
