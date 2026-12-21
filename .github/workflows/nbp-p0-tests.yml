@@ -10,6 +10,8 @@ on:
       - "src/aofdesk/services/pdf_reader.py"
       - "src/aofdesk/services/field_extract.py"
       - "src/aofdesk/services/nbp_pipeline.py"
+      - "src/aofdesk/services/applicants.py"
+      - "tests/test_applicants.py"
       - "src/aofdesk/services/workbook.py"
       - "src/aofdesk/services/ui_tasks.py"
       - "src/aofdesk/services/excel_workbook.py"
