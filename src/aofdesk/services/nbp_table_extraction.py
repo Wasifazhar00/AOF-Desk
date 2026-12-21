@@ -1050,12 +1050,13 @@ def extract_schema_guided_text_fields(
         "Referral Type", "Account Operation Mode", "Mode of Transactions",
         "Zakat Exempted", "Zakat Exemption Type", "Purpose of Account",
         "Estimated Annual Income", "Beneficial Ownership",
-        "Expected Monthly Credit Amount", "Expected No Of Debit Transactions",
+        "Expected Monthly Credit Amount", "Expected Monthly Credit",
+        "Expected No Of Debit Transactions",
         "Expected No of Credit Transactions", "Next of Kin Name", "Next of Kin CNIC",
         "Next of Kin Contact No", "Next of Kin Relationship", "Consumer Segment",
         "City", "Tehsil", "Permanent Address", "Present Address",
         "Paste passport size picture in", "case Account of Personal Withdrawal",
-        "Branch", "Date",
+        "case of Personal Withdrawal", "CNIC", "Branch", "Date",
     )
     for label in boundary_labels:
         parts = tuple(tokens(label))
