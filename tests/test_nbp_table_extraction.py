@@ -825,21 +825,23 @@ def test_schema_guided_recovery_splits_two_fields_on_same_visual_row(tmp_path):
     document = fitz.open()
     page = document.new_page(width=612, height=792)
     page.insert_text((35, 120), "Place of Birth")
-    page.insert_text((145, 120), "CHOUBARA LAYYAH")
-    page.insert_text((330, 120), "Date of Birth")
-    page.insert_text((440, 120), "2006-04-07")
+    page.insert_text((145, 120), "PAKISTAN")
+    page.insert_text((250, 120), "Nationality")
+    page.insert_text((320, 120), "PAKISTAN")
+    page.insert_text((410, 120), "Date of Birth")
+    page.insert_text((510, 120), "2006-04-07")
     document.save(path)
     document.close()
 
     schema = [
-        {"field": "Place of Birth", "pdf_label": "Place of Birth",
+        {"field": "Country of Birth", "pdf_label": "Country of Birth",
          "target_cell": "E8", "value_type": "Text"},
         {"field": "Date of Birth", "pdf_label": "Date of Birth",
          "target_cell": "H9", "value_type": "Date"},
     ]
     fields = extract_schema_guided_text_fields(str(path), schema)
     assert [(item["english_label"], item["value"]) for item in fields] == [
-        ("Place of Birth", "CHOUBARA LAYYAH"),
+        ("Country of Birth", "PAKISTAN"),
         ("Date of Birth", "2006-04-07"),
     ]
     assert all(item["source_english"] == "schema_guided_native_text" for item in fields)
