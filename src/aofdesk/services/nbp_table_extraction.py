@@ -281,15 +281,9 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
                 groups.append([word])
             else:
                 groups[-1].append(word)
-        # The NBP row model supports at most two adjacent label/value pairs.
-        # Merge the closest neighboring groups rather than dropping words.
-        while len(groups) > 4:
-            gaps = [
-                float(groups[index + 1][0][0]) - float(groups[index][-1][2])
-                for index in range(len(groups) - 1)
-            ]
-            merge_at = min(range(len(gaps)), key=gaps.__getitem__)
-            groups[merge_at].extend(groups.pop(merge_at + 1))
+        # Preserve every spatial group. Pairing decides which groups form
+        # label/value candidates; merging extra groups here can concatenate a
+        # third field into the second value and silently lose its label.
         cells = []
         for group in groups:
             group.sort(key=lambda item: item[0])
@@ -648,15 +642,13 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             english_confidence=source_confidence,
             value_confidence=source_confidence,
         ).to_dict()]
-    if len(cells) == 2:
-        pairs = [(0, 1)]
-    elif len(cells) == 3:
-        # A final label with no rendered value cell is still a real field.
-        pairs = [(0, 1), (2, None)]
-    elif len(cells) >= 4:
-        pairs = [(0, 1), (2, 3)]
-    else:
-        pairs = []
+    # NBP pages can place several label/value pairs on one visual row.
+    # Keep the left-to-right pairing model but do not discard groups after
+    # the second pair. An unmatched final label remains a blank candidate.
+    pairs = [
+        (index, index + 1 if index + 1 < len(cells) else None)
+        for index in range(0, len(cells), 2)
+    ]
     output = []
     for label_index, value_index in pairs:
         label_text, label_bbox = cells[label_index]
