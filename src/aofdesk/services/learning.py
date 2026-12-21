@@ -57,6 +57,7 @@ class LabelLearningStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.rules: list[dict[str, Any]] = []
         self.audit: list[dict[str, Any]] = []
+        self._usage_dirty = False
         if self.path.exists():
             try:
                 payload = json.loads(self.path.read_text(encoding="utf-8"))
@@ -147,8 +148,17 @@ class LabelLearningStore:
         selected = matches[0]
         selected["hit_count"] = int(selected.get("hit_count", 0)) + 1
         selected["last_used_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
-        self.save(backup=False)
+        # Matching can happen many times during one extraction. Persist the
+        # complete JSON file once after the batch, not once per matching field.
+        self._usage_dirty = True
         return dict(selected)
+
+    def flush_usage_stats(self) -> bool:
+        """Persist accumulated rule-hit metadata once after a matching batch."""
+        if not self._usage_dirty:
+            return False
+        self.save(backup=False)
+        return True
 
 
 
@@ -238,6 +248,7 @@ class LabelLearningStore:
                 stale.unlink(missing_ok=True)
         self.path.write_text(json.dumps({"version": 1, "rules": self.rules, "audit": self.audit[-500:]},
                                         ensure_ascii=False, indent=2), encoding="utf-8")
+        self._usage_dirty = False
 
     
     def matching_region_anchor(self, label: str, *, form: str,
