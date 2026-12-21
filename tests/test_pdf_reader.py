@@ -47,6 +47,7 @@ def test_full_page_ocr_is_cached_for_unchanged_pdf_and_invalidated_on_change(tmp
 
     pdf = tmp_path / "sample.pdf"
     pdf.write_bytes(b"first")
+    monkeypatch.setenv("AOF_OCR_THOROUGH", "0")
     calls = []
 
     def fake_ocr(path, page_index, languages="eng+urd", thorough=False):

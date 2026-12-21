@@ -1504,9 +1504,18 @@ def extract_schema_guided_text_fields(
                         if float(word[0]) >= float(row[label_last][2]) - 1.0
                         and re.search(r"[A-Za-z0-9]", str(word[4]))
                     ]
-                    if not value_words:
+                    cleaned_value_words = []
+                    for word in value_words:
+                        cleaned = re.sub(
+                            r"[\\u0600-\\u06ff\\u0750-\\u077f\\ufb50-\\ufdff\\ufe70-\\ufeff]",
+                            "", str(word[4]),
+                        ).strip(" ()")
+                        if re.search(r"[A-Za-z0-9]", cleaned):
+                            cleaned_value_words.append((word, cleaned))
+                    if not cleaned_value_words:
                         continue
-                    value = " ".join(str(word[4]) for word in value_words).strip(" :.-")
+                    value_words = [word for word, _cleaned in cleaned_value_words]
+                    value = " ".join(cleaned for _word, cleaned in cleaned_value_words).strip(" :.-")
                     if not value:
                         continue
                     label_words = row[label_first:label_last + 1]
