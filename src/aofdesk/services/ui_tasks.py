@@ -33,7 +33,7 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
 
     def task(progress, cancel_token):
         from .backup import backup_file, cleanup_working_copies
-        from .workbook import inspect_workbook, prepare_working_copy
+        from .workbook import inspect_workbook
         from .template_store import install_template, template_directory
         from .portable_paths import portable_folder
 
