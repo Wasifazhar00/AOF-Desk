@@ -1507,7 +1507,7 @@ def extract_schema_guided_text_fields(
                     cleaned_value_words = []
                     for word in value_words:
                         cleaned = re.sub(
-                            r"[\\u0600-\\u06ff\\u0750-\\u077f\\ufb50-\\ufdff\\ufe70-\\ufeff]",
+                            r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]",
                             "", str(word[4]),
                         ).strip(" ()")
                         if re.search(r"[A-Za-z0-9]", cleaned):
