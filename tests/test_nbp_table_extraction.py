@@ -824,7 +824,7 @@ def test_schema_guided_recovery_splits_two_fields_on_same_visual_row(tmp_path):
     path = tmp_path / "two-column-form.pdf"
     document = fitz.open()
     page = document.new_page(width=612, height=792)
-    page.insert_text((35, 120), "Place of Birth")
+    page.insert_text((35, 120), "Country of Birth")
     page.insert_text((145, 120), "PAKISTAN")
     page.insert_text((250, 120), "Nationality")
     page.insert_text((320, 120), "PAKISTAN")
