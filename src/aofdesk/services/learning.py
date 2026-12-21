@@ -43,9 +43,66 @@ def _writable_directory(path: Path) -> bool:
 
 
 def default_rules_path() -> Path:
-    """Keep learned label mappings inside the portable application folder."""
-    from .portable_paths import portable_folder
-    return portable_folder("Learning") / "label_rules.json"
+    """Return the current rule path and safely migrate rules from older releases."""
+    from .portable_paths import portable_folder, portable_root
+
+    root = portable_root()
+    target = portable_folder("Learning") / "label_rules.json"
+    if target.exists():
+        return target
+
+    # Earlier versions stored label_rules.json directly in AOF-Desk-Data.
+    # A read-only Program Files install now falls back to LOCALAPPDATA, so
+    # check both the selected data root and the old executable-adjacent root.
+    legacy_paths = [root / "label_rules.json"]
+    if getattr(__import__("sys"), "frozen", False):
+        executable_root = Path(__import__("sys").executable).resolve().parent / "AOF-Desk-Data"
+        if executable_root not in {root, root.resolve()}:
+            legacy_paths.append(executable_root / "label_rules.json")
+
+    for legacy in legacy_paths:
+        if not legacy.is_file():
+            continue
+        try:
+            payload = json.loads(legacy.read_text(encoding="utf-8"))
+            if (not isinstance(payload, dict)
+                    or not isinstance(payload.get("rules"), list)
+                    or not isinstance(payload.get("audit", []), list)):
+                continue
+            temporary = target.with_name(target.name + ".migration.tmp")
+            temporary.unlink(missing_ok=True)
+            shutil.copy2(legacy, temporary)
+            copied = json.loads(temporary.read_text(encoding="utf-8"))
+            if not isinstance(copied, dict) or not isinstance(copied.get("rules"), list):
+                temporary.unlink(missing_ok=True)
+                continue
+            temporary.replace(target)
+
+            # Preserve the most recent local snapshots too; never overwrite a
+            # newer backup already present in the destination.
+            old_backups = legacy.parent / "rule_backups"
+            new_backups = target.parent / "rule_backups"
+            if old_backups.is_dir():
+                new_backups.mkdir(parents=True, exist_ok=True)
+                snapshots = sorted(
+                    old_backups.glob("label_rules_*.json"),
+                    key=lambda item: item.stat().st_mtime,
+                    reverse=True,
+                )
+                for snapshot in snapshots[:20]:
+                    destination = new_backups / snapshot.name
+                    if not destination.exists():
+                        try:
+                            shutil.copy2(snapshot, destination)
+                        except OSError:
+                            continue
+            break
+        except (OSError, json.JSONDecodeError, ValueError):
+            try:
+                temporary.unlink(missing_ok=True)
+            except (OSError, UnboundLocalError):
+                pass
+    return target
 
 
 

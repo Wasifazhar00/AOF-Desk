@@ -268,3 +268,67 @@ def test_rule_usage_is_persisted_once_after_batch(tmp_path, monkeypatch):
     assert store.flush_usage_stats() is False
     restored = LabelLearningStore(tmp_path / "rules.json")
     assert restored.rules[0]["hit_count"] == 50
+
+
+
+def test_legacy_learning_rules_migrate_into_learning_folder(tmp_path, monkeypatch):
+    import json
+    from aofdesk.services.learning import default_rules_path
+
+    root = tmp_path / "portable-data"
+    root.mkdir()
+    legacy = root / "label_rules.json"
+    legacy.write_text(json.dumps({
+        "version": 1,
+        "rules": [{"alias": "Old CNIC label", "field": "CNIC", "form": "NBP"}],
+        "audit": [],
+    }), encoding="utf-8")
+    backup_dir = root / "rule_backups"
+    backup_dir.mkdir()
+    (backup_dir / "label_rules_20260101-010101-000001.json").write_text(
+        json.dumps({"rules": [{"alias": "older snapshot"}], "audit": []}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(root))
+
+    target = default_rules_path()
+    assert target == root / "Learning" / "label_rules.json"
+    assert json.loads(target.read_text(encoding="utf-8"))["rules"][0]["alias"] == "Old CNIC label"
+    assert legacy.exists()
+    assert len(list((target.parent / "rule_backups").glob("label_rules_*.json"))) == 1
+
+
+def test_read_only_install_migrates_legacy_rules_to_localappdata(tmp_path, monkeypatch):
+    import json
+    import sys
+    from pathlib import Path
+    from aofdesk.services.learning import default_rules_path
+
+    app_folder = tmp_path / "Program Files" / "AOF Desk"
+    legacy_root = app_folder / "AOF-Desk-Data"
+    legacy_root.mkdir(parents=True)
+    legacy = legacy_root / "label_rules.json"
+    legacy.write_text(json.dumps({
+        "version": 1,
+        "rules": [{"alias": "Legacy phone", "field": "Phone", "form": "NBP"}],
+        "audit": [],
+    }), encoding="utf-8")
+    local_data = tmp_path / "LocalAppData"
+    monkeypatch.delenv("AOF_DESK_PORTABLE_DIR", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(local_data))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(app_folder / "AOF-Desk.exe"))
+    original_write_text = Path.write_text
+
+    def deny_install_data_writes(path, *args, **kwargs):
+        if path.parent == legacy_root:
+            raise PermissionError("simulated Program Files access denied")
+        return original_write_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", deny_install_data_writes)
+
+    target = default_rules_path()
+    assert target == local_data / "AOF Desk" / "Learning" / "label_rules.json"
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    assert payload["rules"][0]["alias"] == "Legacy phone"
+    assert legacy.exists()
