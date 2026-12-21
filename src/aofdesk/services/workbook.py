@@ -7,6 +7,26 @@ from openpyxl.comments import Comment
 from .backup import backup_file
 
 
+def prepare_working_copy_snapshot(source: str | Path, working_dir: str | Path | None = None) -> Path:
+    """Create an exact byte-for-byte working copy without starting Excel.
+
+    Import is a copy-only operation: preserve VBA, drawings, controls, print
+    settings and every other workbook part exactly. Excel is started only for
+    later operations that actually need to edit the workbook.
+    """
+    source_path = Path(source).expanduser().resolve()
+    if not source_path.is_file():
+        raise FileNotFoundError(source_path)
+    if source_path.suffix.casefold() not in {".xlsx", ".xlsm"}:
+        raise ValueError("Choose an Excel .xlsx or .xlsm workbook.")
+    folder = Path(working_dir).expanduser().resolve() if working_dir else source_path.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    destination = folder / f"{source_path.stem}_AOF-Desk_Working_{stamp}{source_path.suffix}"
+    shutil.copy2(source_path, destination)
+    return destination
+
+
 def inspect_workbook(path: str | Path) -> dict:
     wb = load_workbook(path, data_only=False, read_only=False)
     try:
