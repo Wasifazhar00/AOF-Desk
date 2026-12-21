@@ -334,6 +334,18 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
             deviations = sorted(abs(gap - typical_gap) for gap in positive_gaps)
             mad = deviations[len(deviations) // 2]
             adaptive_limit = max(8.0, typical_gap * 3.0, typical_gap + 3.0 * mad)
+            # Compact AOF rows often have two clear gap populations: small
+            # intra-label word spaces and larger label/value boundaries. A
+            # median-only threshold merges both when the boundary gaps are
+            # the majority. Split at the largest statistically meaningful gap.
+            splits = [
+                (positive_gaps[index], positive_gaps[index + 1])
+                for index in range(len(positive_gaps) - 1)
+            ]
+            if splits:
+                lower, upper = max(splits, key=lambda pair: pair[1] - pair[0])
+                if upper - lower >= max(2.0, lower * 0.75) and upper >= lower * 2.0:
+                    adaptive_limit = min(adaptive_limit, (lower + upper) / 2)
             gap_limit = min(gap_limit, adaptive_limit)
         groups: list[list[tuple]] = []
         for word in row:
@@ -1692,6 +1704,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                 "pairing_confidence": None,
                 "needs_review": True,
                 "not_found": True,
+                "not_applicable": False,
                 "ambiguous": ambiguous,
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": False,

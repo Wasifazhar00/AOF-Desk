@@ -7,6 +7,7 @@ def test_four_synthetic_layout_pdfs_are_generated(tmp_path):
     assert [path.name for path in paths] == [
         "nbp_pattern_A.pdf", "nbp_pattern_B.pdf",
         "nbp_pattern_C.pdf", "nbp_pattern_D.pdf",
+        "nbp_pattern_E_four_column_real_layout.pdf",
     ]
     assert all(path.is_file() and path.stat().st_size > 0 for path in paths)
 
