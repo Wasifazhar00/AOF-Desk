@@ -30,7 +30,7 @@ def _page_sources(page: ExtractedPage):
     """Keep readable native English lines; use OCR to supplement broken glyphs."""
     if page.text:
         if not looks_garbled(page.text):
-            yield page.text, "Native PDF text", None
+            yield page.text, page.native_source, None
         else:
             # Some bank PDFs have a valid English text layer beside broken
             # embedded Urdu glyphs. Rejecting the whole page discards the
@@ -40,7 +40,7 @@ def _page_sources(page: ExtractedPage):
                 if line.strip() and not looks_garbled(line)
             ]
             if readable_lines:
-                yield "\n".join(readable_lines), "Native PDF text", None
+                yield "\n".join(readable_lines), page.native_source, None
     if page.ocr_text:
         yield page.ocr_text, "Tesseract OCR", page.ocr_confidence
 
@@ -374,7 +374,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             for text, source, confidence in _page_sources(page):
                 # Native text wins for this field/page; OCR is used only if it
                 # did not produce a candidate on that same page.
-                if source != "Native PDF text" and any(
+                if source == "Tesseract OCR" and any(
                     found.get("page") == page.page_number for found in native_occurrences
                 ):
                     continue
@@ -390,7 +390,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                           if candidate and not _looks_like_label(
                                               candidate, [re.escape(x) for x in all_labels])), "")
                         key = (page.page_number, value.casefold())
-                        if source == "Native PDF text":
+                        if source != "Tesseract OCR":
                             # Preserve two occurrences of the same label/value
                             # on one page; only collapse OCR duplicates later.
                             native_key = (page.page_number, index, value.casefold())
@@ -421,7 +421,7 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         # English labels always outrank Urdu fallback labels, regardless of page order.
         occurrences.sort(key=lambda found: (
             contains_urdu(found.get("source_label", "")),
-            found.get("source") != "Native PDF text",
+            found.get("source") == "Tesseract OCR",
         ))
         occurrence = max(1, int(item.get("occurrence", 1))) - 1
         if occurrence < len(occurrences):
