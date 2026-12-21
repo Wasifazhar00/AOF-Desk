@@ -247,9 +247,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         help_button = QPushButton("Help centre")
         help_button.clicked.connect(self.show_user_guide)
         header.addWidget(help_button)
-        diagnostics_button = QPushButton("Diagnostics")
-        diagnostics_button.clicked.connect(self.export_redacted_diagnostics)
-        header.addWidget(diagnostics_button)
+        self.diagnostics_button = QPushButton("Diagnostics")
+        self.diagnostics_button.clicked.connect(self.export_redacted_diagnostics)
+        header.addWidget(self.diagnostics_button)
         self.status = QLabel("Ready · Windows 11")
         self.status.setObjectName("muted")
         header.addWidget(self.status)
@@ -478,8 +478,11 @@ class MainWindow(MainWindowPages, QMainWindow):
     def set_ui_mode(self, mode):
         """Beginner mode keeps the core workflow visible; advanced tools remain available."""
         advanced = str(mode).casefold() == "advanced"
-        self.nav.setRowHidden(5, False)
+        # Keep the everyday workflow focused. Learning, diagnostics and recovery
+        # tools remain available in Advanced mode instead of crowding the main UI.
+        self.nav.setRowHidden(5, not advanced)
         self.nav.setRowHidden(6, not advanced)
+        self.diagnostics_button.setVisible(advanced)
         if not advanced and self.nav.currentRow() == 6:
             self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
