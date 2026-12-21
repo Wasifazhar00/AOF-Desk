@@ -1468,19 +1468,53 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _on_background_progress(self, event):
         self.progress_stage.setText(event.stage)
+        phase = str(event.stage).casefold()
+        # Progress events from individual stages have local totals. Mapping each
+        # stage into an operation-wide range prevents the bar from jumping
+        # backwards or reaching 100% after the first page of a multi-stage job.
+        stage_ranges = {
+            "document text extraction": (5, 20),
+            "text layer": (5, 12),
+            "document analysis": (12, 18),
+            "workbook schema": (18, 25),
+            "table layout": (25, 55),
+            "pairing": (25, 55),
+            "offline page ocr": (45, 65),
+            "urdu ocr": (55, 70),
+            "schema recovery": (70, 82),
+            "workbook schema matching": (62, 72),
+            "field matching": (82, 88),
+            "structure analysis": (88, 96),
+            "review preparation": (92, 97),
+            "review workbook sync": (96, 99),
+            "validation": (98, 100),
+        }
+        if phase in stage_ranges:
+            start, end = stage_ranges[phase]
+            fraction = (event.percent / 100) if event.percent is not None else 0.0
+            estimate = start + round((end - start) * fraction)
+            current = max(self.progress_bar.value(), estimate)
+            self.progress_bar.setRange(0, 100)
+            self.progress_bar.setValue(current)
+            self.progress_eta.setText(
+                f"~{round(event.eta_seconds)}s remaining"
+                if event.eta_seconds is not None and event.total > event.current else
+                f"Stage estimate · {current}%"
+            )
+            self.workflow_panel.update_progress(
+                event.stage, event.message or "Working…", current,
+            )
+            return
         if event.percent is None:
-            # Legacy phases without totals get a visible stage estimate instead
-            # of an infinite animation. Measured percentages always take priority.
-            phase = str(event.stage).casefold()
             phase_progress = {
                 "checking": 4, "startup": 4, "backup": 12, "workbook setup": 18,
                 "workbook inspection": 28, "pdf reading": 34, "pdf text": 40,
-                "ocr": 58, "table layout": 48, "schema recovery": 68,
-                "field matching": 78, "mapping": 78, "structure analysis": 86,
-                "document analysis": 32, "workbook schema": 36,
-                "review": 86, "writing": 92, "export": 96,
+                "ocr": 58, "mapping": 78, "review": 86, "writing": 92,
+                "export": 96,
             }
-            estimate = next((value for key, value in phase_progress.items() if key in phase), 10)
+            estimate = next(
+                (value for key, value in phase_progress.items() if key in phase), 10
+            )
             current = max(self.progress_bar.value(), estimate)
             self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(current)
@@ -1489,13 +1523,14 @@ class MainWindow(MainWindowPages, QMainWindow):
                 event.stage, (event.message or "Working…") + " · stage estimate", current,
             )
             return
+        current = max(self.progress_bar.value(), event.percent)
         self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(event.percent)
+        self.progress_bar.setValue(current)
         self.progress_eta.setText(
             f"~{round(event.eta_seconds)}s remaining"
             if event.eta_seconds is not None and event.total > event.current else ""
         )
-        self._workflow_progress(event.stage, event.message, event.percent)
+        self._workflow_progress(event.stage, event.message, current)
 
     def _on_background_finished(self, payload):
         if payload.get("mode") == "startup_assets":
