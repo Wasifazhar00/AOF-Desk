@@ -1127,7 +1127,7 @@ def extract_schema_guided_text_fields(
                 if not flat_tokens:
                     continue
 
-                matches: list[tuple[int, int, str, list[str]]] = []
+                matches: list[tuple[int, int, str, list[str], bool]] = []
                 for alias_tokens, alias_text, is_target in aliases:
                     width = len(alias_tokens)
                     for start in range(0, len(flat_tokens) - width + 1):
@@ -1137,7 +1137,7 @@ def extract_schema_guided_text_fields(
                             if any(
                                 other_start <= start and other_end >= end
                                 and (other_start < start or other_end > end)
-                                for other_start, other_end, _name, _parts in matches
+                                for other_start, other_end, _name, _parts, _target in matches
                             ):
                                 continue
                             matches.append((start, end, alias_text, alias_tokens, is_target))
