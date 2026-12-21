@@ -100,3 +100,23 @@ def test_lynxtsr_can_be_explicitly_disabled(monkeypatch):
     diagnostics = {}
     assert _lynxtsr_table_rows(FakePage(), diagnostics) is None
     assert diagnostics["lynxtsr_status"] == "disabled"
+
+
+def test_lynxtsr_refinement_is_reserved_for_weak_native_table_grids():
+    from aofdesk.services.nbp_table_extraction import _needs_lynxtsr_refinement
+
+    strong_rows = [
+        [("Customer Name", (1, 1, 20, 10)), ("Example", (21, 1, 40, 10))],
+        [("CNIC", (1, 12, 20, 21)), ("12345", (21, 12, 40, 21))],
+        [("City", (1, 23, 20, 32)), ("Layyah", (21, 23, 40, 32))],
+        [("Branch", (1, 34, 20, 43)), ("Main", (21, 34, 40, 43))],
+    ]
+    weak_rows = [
+        [("Customer Name Example", (1, 1, 40, 10))],
+        [("CNIC 12345", (1, 12, 40, 21))],
+        [("City Layyah", (1, 23, 40, 32))],
+        [("Branch Main", (1, 34, 40, 43))],
+    ]
+
+    assert _needs_lynxtsr_refinement(strong_rows) is False
+    assert _needs_lynxtsr_refinement(weak_rows) is True
