@@ -118,12 +118,13 @@ def _cell_text(page: fitz.Page, cell) -> str:
     return re.sub(r"\s+", " ", page.get_text("text", clip=fitz.Rect(cell), sort=True)).strip()
 
 
-def _table_rows(page: fitz.Page):
+def _table_rows(page: fitz.Page, found_tables=None):
     finder = getattr(page, "find_tables", None)
-    if not callable(finder):
-        return []
-    found = finder()
-    tables = getattr(found, "tables", []) or []
+    if found_tables is None:
+        if not callable(finder):
+            return []
+        found_tables = finder()
+    tables = getattr(found_tables, "tables", []) or []
     output = []
     for table in tables:
         matrix = table.extract() or []
@@ -147,8 +148,18 @@ def _table_rows(page: fitz.Page):
     return output
 
 
+def _needs_lynxtsr_refinement(rows: list[list[tuple]]) -> bool:
+    """Use the ML structure model only when native table segmentation is weak."""
+    populated = [row for row in rows if row]
+    if not populated:
+        return False
+    multi_cell_rows = sum(1 for row in populated if len(row) >= 2)
+    return multi_cell_rows == 0 or multi_cell_rows / len(populated) < 0.25
 
-def _lynxtsr_table_rows(page: fitz.Page, diagnostics: dict | None = None):
+
+def _lynxtsr_table_rows(
+    page: fitz.Page, diagnostics: dict | None = None, found_tables=None
+):
     """Optional structure-only table extraction; None means use legacy fallbacks.
 
     Uses the bundled local model automatically. Set AOF_LYNXTSR_ENABLED=0 to
@@ -167,11 +178,18 @@ def _lynxtsr_table_rows(page: fitz.Page, diagnostics: dict | None = None):
             diagnostics["lynxtsr_reason"] = "rotated pages use the established extractor"
         return None
     finder = getattr(page, "find_tables", None)
-    if not callable(finder):
-        return None
+    if found_tables is None:
+        if not callable(finder):
+            return None
+        try:
+            found_tables = finder()
+        except Exception as exc:
+            if diagnostics is not None:
+                diagnostics["lynxtsr_status"] = "fallback"
+                diagnostics["lynxtsr_reason"] = f"{type(exc).__name__}: {str(exc)[:240]}"
+            return None
     try:
-        found = finder()
-        tables = getattr(found, "tables", []) or []
+        tables = getattr(found_tables, "tables", []) or []
         if not tables:
             return None
         from PIL import Image
@@ -718,16 +736,27 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             page_dict = page.get_text(
                 "dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
             )
-            rows = _lynxtsr_table_rows(page, diagnostics)
+            table_finder = getattr(page, "find_tables", None)
+            found_tables = table_finder() if callable(table_finder) else None
+            rows = _table_rows(page, found_tables=found_tables)
             if rows:
-                page_table_engine = "lynxtsr_structure_native_text"
+                page_table_engine = "pymupdf_find_tables"
+                if _needs_lynxtsr_refinement(rows):
+                    model_rows = _lynxtsr_table_rows(
+                        page, diagnostics, found_tables=found_tables
+                    )
+                    if model_rows:
+                        rows = model_rows
+                        page_table_engine = "lynxtsr_structure_native_text"
+                    elif diagnostics is not None and "lynxtsr_status" not in diagnostics:
+                        diagnostics["lynxtsr_status"] = "not_needed_or_unavailable"
+                elif diagnostics is not None:
+                    diagnostics["lynxtsr_status"] = "skipped_native_table_sufficient"
             else:
-                rows = _table_rows(page)
-                if rows:
-                    page_table_engine = "pymupdf_find_tables"
-                else:
-                    rows = _geometry_table_rows(page)
-                    page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"
+                rows = _geometry_table_rows(page)
+                page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"
+                if diagnostics is not None:
+                    diagnostics.setdefault("lynxtsr_status", "not_applicable_no_native_table")
                 if diagnostics is not None:
                     diagnostics.setdefault("geometry_fallback_pages", []).append({
                         "page": page_no, "rows": len(rows),
