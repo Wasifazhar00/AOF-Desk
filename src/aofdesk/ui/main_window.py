@@ -483,7 +483,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.nav.setRowHidden(5, not advanced)
         self.nav.setRowHidden(6, not advanced)
         self.diagnostics_button.setVisible(advanced)
-        if not advanced and self.nav.currentRow() == 6:
+        if not advanced and self.nav.currentRow() in (5, 6):
             self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
         for widget in getattr(self, "advanced_extraction_widgets", []):
