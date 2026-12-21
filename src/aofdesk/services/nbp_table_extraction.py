@@ -994,6 +994,188 @@ def _semantic_value_error(item: dict, value: str) -> str:
     return ""
 
 
+
+
+def extract_schema_guided_text_fields(
+    pdf_path: str,
+    schema: list[dict],
+    label_catalog: dict | None = None,
+    learning_store=None,
+    form: str = "*",
+    skip_pages: set[int] | None = None,
+) -> list[dict]:
+    """Recover labelled values directly from positioned PDF words.
+
+    This is an independent recovery pass for forms where visual table grouping
+    merges a value with the next label. It uses only local PDF text and geometry;
+    no customer data leaves the machine and no whole-page OCR is required.
+    """
+    from difflib import SequenceMatcher
+
+    def tokens(value: str) -> list[str]:
+        return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", str(value or "")).casefold())
+
+    catalog = label_catalog or {}
+    aliases: list[tuple[list[str], str]] = []
+    for item in schema:
+        target = str(item.get("target_cell", "")).strip().upper()
+        field_name = str(item.get("field", "")).strip()
+        pdf_label = str(item.get("pdf_label", "")).strip()
+        # Branch headers have a dedicated parser that safely splits code/name.
+        if pdf_label.casefold() == "branch":
+            continue
+        choices = [pdf_label, field_name]
+        for label in tuple(choices):
+            choices.extend(catalog.get(label, []))
+        if learning_store:
+            for rule in learning_store.rules:
+                if (rule.get("enabled", True)
+                        and str(rule.get("target_cell", "")).strip().upper() == target
+                        and rule.get("form", "*") in ("*", form)):
+                    choices.extend([
+                        str(rule.get("alias") or ""),
+                        str(rule.get("urdu_alias") or ""),
+                    ])
+        for alias in choices:
+            parts = tokens(alias)
+            if len(parts) >= 2 and parts not in [entry[0] for entry in aliases]:
+                aliases.append((parts, alias))
+    if not aliases:
+        return []
+
+    # Longest phrases win when labels share a prefix (e.g. CNIC / CNIC Issue Date).
+    aliases.sort(key=lambda entry: (-len(entry[0]), -sum(map(len, entry[0]))))
+    skipped = {int(value) for value in (skip_pages or set())}
+    recovered: list[dict] = []
+
+    with fitz.open(pdf_path) as document:
+        for page_index, page in enumerate(document):
+            page_number = page_index + 1
+            if page_number in skipped:
+                continue
+            words = [
+                tuple(word[:5]) for word in (page.get_text("words", sort=True) or [])
+                if len(word) >= 5 and str(word[4]).strip()
+            ]
+            if not words:
+                continue
+
+            # Cluster by vertical overlap, choosing the closest baseline rather
+            # than the first overlapping row (important for dense form layouts).
+            visual_rows: list[list[tuple]] = []
+            for word in sorted(words, key=lambda value: ((value[1] + value[3]) / 2, value[0])):
+                height = max(1.0, float(word[3]) - float(word[1]))
+                center = (float(word[1]) + float(word[3])) / 2
+                matches = []
+                for row_index, row in enumerate(visual_rows):
+                    row_center = sum((float(item[1]) + float(item[3])) / 2 for item in row) / len(row)
+                    row_height = max(1.0, sorted(
+                        float(item[3]) - float(item[1]) for item in row
+                    )[len(row) // 2])
+                    if abs(center - row_center) <= max(3.0, min(height, row_height) * 0.55):
+                        matches.append((abs(center - row_center), row_index))
+                if matches:
+                    visual_rows[min(matches)[1]].append(word)
+                else:
+                    visual_rows.append([word])
+
+            for row in visual_rows:
+                row.sort(key=lambda value: value[0])
+                flat_tokens: list[str] = []
+                token_word_indexes: list[int] = []
+                for word_index, word in enumerate(row):
+                    parts = tokens(str(word[4]))
+                    for part in parts:
+                        flat_tokens.append(part)
+                        token_word_indexes.append(word_index)
+                if not flat_tokens:
+                    continue
+
+                matches: list[tuple[int, int, str, list[str]]] = []
+                for alias_tokens, alias_text in aliases:
+                    width = len(alias_tokens)
+                    for start in range(0, len(flat_tokens) - width + 1):
+                        if flat_tokens[start:start + width] == alias_tokens:
+                            end = start + width
+                            # Ignore an alias embedded inside a longer matched label.
+                            if any(
+                                other_start <= start and other_end >= end
+                                and (other_start < start or other_end > end)
+                                for other_start, other_end, _name, _parts in matches
+                            ):
+                                continue
+                            matches.append((start, end, alias_text, alias_tokens))
+                if not matches:
+                    continue
+                matches.sort(key=lambda value: (value[0], -(value[1] - value[0])))
+
+                # Collapse same-start prefix collisions to the longest label.
+                selected_matches = []
+                for match in matches:
+                    if selected_matches and selected_matches[-1][0] == match[0]:
+                        if match[1] > selected_matches[-1][1]:
+                            selected_matches[-1] = match
+                    else:
+                        selected_matches.append(match)
+
+                for match_index, (start, end, alias_text, alias_tokens) in enumerate(selected_matches):
+                    label_first = token_word_indexes[start]
+                    label_last = token_word_indexes[end - 1]
+                    next_label_word = (
+                        token_word_indexes[selected_matches[match_index + 1][0]]
+                        if match_index + 1 < len(selected_matches) else len(row)
+                    )
+                    value_words = row[label_last + 1:next_label_word]
+                    # A same-line value must be to the right of the label. Avoid
+                    # treating trailing punctuation or Urdu fragments as a value.
+                    value_words = [
+                        word for word in value_words
+                        if float(word[0]) >= float(row[label_last][2]) - 1.0
+                        and re.search(r"[A-Za-z0-9]", str(word[4]))
+                    ]
+                    if not value_words:
+                        continue
+                    value = " ".join(str(word[4]) for word in value_words).strip(" :.-")
+                    if not value:
+                        continue
+                    label_words = row[label_first:label_last + 1]
+                    label_bbox = (
+                        min(float(word[0]) for word in label_words),
+                        min(float(word[1]) for word in label_words),
+                        max(float(word[2]) for word in label_words),
+                        max(float(word[3]) for word in label_words),
+                    )
+                    value_bbox = (
+                        min(float(word[0]) for word in value_words),
+                        min(float(word[1]) for word in value_words),
+                        max(float(word[2]) for word in value_words),
+                        max(float(word[3]) for word in value_words),
+                    )
+                    row_bbox = (
+                        min(label_bbox[0], value_bbox[0]),
+                        min(label_bbox[1], value_bbox[1]),
+                        max(label_bbox[2], value_bbox[2]),
+                        max(label_bbox[3], value_bbox[3]),
+                    )
+                    recovered.append({
+                        "english_label": alias_text,
+                        "urdu_label": "",
+                        "value": value,
+                        "source_english": "schema_guided_native_text",
+                        "source_urdu": "not_used",
+                        "source_value": "native_text_geometry",
+                        "page": page_number,
+                        "row_bbox": row_bbox,
+                        "pairing_confidence": 0.94,
+                        "english_confidence": 0.99,
+                        "value_confidence": 0.94,
+                        "urdu_confidence": None,
+                        "source_label_bbox": label_bbox,
+                        "source_value_bbox": value_bbox,
+                    })
+    return recovered
+
+
 def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                              label_catalog: dict | None = None,
                              learning_store=None, form: str = "*") -> list[dict]:
