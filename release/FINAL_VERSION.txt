@@ -311,3 +311,5 @@ Beginner-mode usability follow-up — 21 December 2026
 - Hide batch/folder processing in Beginner mode; keep it available in Advanced mode.
 - Latest main-branch tests: focused NBP suite passed, full regression suite passed, Ruff passed.
 - Build the installer and portable package from the exact current main-branch head.
+
+Performance update (2026-12-21): workbook import now uses an exact-copy fast path without launching Excel; workbook metadata inspection is optimized; extraction review worksheet creation is deferred until first use; learning tables refresh in batches to reduce GUI stalls.
