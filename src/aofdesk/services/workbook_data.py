@@ -57,13 +57,28 @@ def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, st
             # template lacks the expected style cues, the alternating-pair
             # fallback may misread the workbook. Keep the fallback for legacy
             # files, but make the ambiguity visible in application diagnostics.
-            plausible_aof_shape = any(
-                ws.cell(row, col + 1).value not in (None, "")
-                and ws.cell(row, col + 2).value not in (None, "")
-                for col in aof_label_columns
-                for row in range(1, ws.max_row + 1)
+            label_terms = (
+                "account", "customer", "branch", "cnic", "name", "address",
+                "date", "number", "contact", "email", "profession", "occupation",
+                "remitter", "fund", "source", "relation", "type", "code",
+                "city", "state", "title",
             )
-            if plausible_aof_shape:
+            plausible_blocks = 0
+            for col in aof_label_columns:
+                label_count = sum(
+                    1 for row in range(1, ws.max_row + 1)
+                    if (
+                        ws.cell(row, col + 1).value not in (None, "")
+                        and ws.cell(row, col + 2).value not in (None, "")
+                        and any(
+                            term in str(ws.cell(row, col + 1).value).casefold()
+                            for term in label_terms
+                        )
+                    )
+                )
+                if label_count >= 2:
+                    plausible_blocks += 1
+            if plausible_blocks >= 2:
                 logging.getLogger(__name__).warning(
                     "Data sheet may use the D/E, G/H, J/K AOF layout, but its "
                     "style cues did not pass detection; alternating-pair fallback "
