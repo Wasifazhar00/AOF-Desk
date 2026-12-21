@@ -85,7 +85,7 @@ def make_new_customer_task(source, previous_copy=None, *, native=True, working_d
     def task(progress, cancel_token):
         from .backup import cleanup_working_copies, delete_working_copy
         from .workbook import (
-            prepare_working_copy, clear_customer_values_compat,
+            prepare_working_copy_snapshot, clear_customer_values_ooxml,
         )
         from .workbook_data import read_data_extraction_schema, read_extraction_schema
 
@@ -103,32 +103,17 @@ def make_new_customer_task(source, previous_copy=None, *, native=True, working_d
                 "No Data destination cells were found. The current customer session was not changed."
             )
         cancel_token.raise_if_cancelled()
-        if native:
-            working = None
-            com = None
-            try:
-                com = _com_initialize()
-                from .excel_workbook import (
-                    prepare_working_copy_with_excel, clear_customer_values_with_excel,
-                )
-                working = prepare_working_copy_with_excel(source_path, working_dir=folder)
-                clear_customer_values_with_excel(working, cells)
-            except Exception as exc:
-                if working:
-                    delete_working_copy(working, folder)
-                return {"mode": "new_customer", "native_error": str(exc),
-                        "source": str(source_path), "previous_copy": str(previous or ""),
-                        "schema": schema, "cells": cells}
-            finally:
-                if com is not None:
-                    com.CoUninitialize()
-        else:
-            working = prepare_working_copy(source_path, working_dir=folder)
-            try:
-                clear_customer_values_compat(working, cells)
-            except Exception:
+        working = None
+        try:
+            # Reset only the Data worksheet cells in the isolated copy. This
+            # preserves every form sheet and avoids launching Excel just to
+            # create a clean customer session.
+            working = prepare_working_copy_snapshot(source_path, working_dir=folder)
+            clear_customer_values_ooxml(working, cells)
+        except Exception:
+            if working:
                 delete_working_copy(working, folder)
-                raise
+            raise
         try:
             cancel_token.raise_if_cancelled()
         except Exception:
