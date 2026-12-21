@@ -304,6 +304,7 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
         for row_index, row in enumerate(visual_rows):
             best_overlap = 0.0
             best_center_delta = float("inf")
+            best_center_tolerance = 0.0
             for item in row:
                 item_height = max(1.0, float(item[3]) - float(item[1]))
                 overlap = max(
@@ -311,14 +312,18 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
                     min(float(y1), float(item[3])) - max(float(y0), float(item[1])),
                 )
                 ratio = overlap / min(height, item_height)
+                center_delta = abs(
+                    (float(y0) + float(y1)) / 2
+                    - (float(item[1]) + float(item[3])) / 2
+                )
                 if ratio > best_overlap:
                     best_overlap = ratio
-                    best_center_delta = abs(
-                        (float(y0) + float(y1)) / 2
-                        - (float(item[1]) + float(item[3])) / 2
-                    )
+                    best_center_delta = center_delta
+                    # A tall glyph may legitimately span a neighboring
+                    # baseline; use the larger glyph height for its tolerance.
+                    best_center_tolerance = max(height, item_height) * center_tolerance_factor
             if best_overlap >= overlap_threshold and best_center_delta <= max(
-                3.0, min(height, item_height) * center_tolerance_factor
+                3.0, best_center_tolerance
             ):
                 candidates.append((best_overlap, -best_center_delta, row_index))
         target = (

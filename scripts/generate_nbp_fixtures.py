@@ -50,8 +50,8 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     # Pattern C and D are wide single-cell rows; table finders may not return
     # a one-cell table, so the extractor also recognizes native text lines.
     for pattern, text in (
-        ("C", "Account Type: Current(Urdu label placeholder)"),
-        ("D", "SPECIMEN SIGNATURE CARD(Urdu section placeholder)"),
+        ("C", "Account Type: Current(اکاؤنٹ کی قسم)"),
+        ("D", "SPECIMEN SIGNATURE CARD(دستخط کا نمونہ)"),
     ):
         doc = fitz.open()
         page = doc.new_page(width=595, height=842)
