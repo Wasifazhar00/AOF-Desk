@@ -63,6 +63,16 @@ installation test have passed.
 - Verify no AI mode, cloud OCR, telemetry, or automatic update checker is present.
 - Record actual portable and installer sizes; confirm the build no longer collects every PySide6, fitz, and openpyxl submodule indiscriminately.
 
+## Phase 2 hardening checks
+
+- Import a truncated or corrupt XLSX/XLSM template and confirm it is rejected before the active managed template is backed up or replaced.
+- Simulate corruption during the template copy and confirm the temporary copy is rejected, the previous managed template remains byte-for-byte unchanged, and no partial file becomes active.
+- Corrupt the local learning-rules JSON deliberately; confirm AOF Desk preserves the original bytes in a timestamped `.corrupt-*.json` recovery file rather than silently treating the store as empty.
+- Save learned mappings repeatedly and confirm JSON is written to a same-folder temporary file, parsed and schema-checked, then atomically replaced.
+- Interrupt a learning-rules save and confirm the last valid rules file remains intact and temporary files are cleaned up.
+- Confirm learning-rule snapshots are SHA-256 verified before they are retained as backups.
+- Repeat template import and learning recovery tests on Windows 11 x64, including a read-only install location with LOCALAPPDATA fallback.
+
 ## Reliability and packaging checks added in the current implementation batch
 
 - Re-running OCR on an unchanged PDF reuses cached full-page results; changing the PDF invalidates the cache.

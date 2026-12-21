@@ -332,3 +332,38 @@ def test_read_only_install_migrates_legacy_rules_to_localappdata(tmp_path, monke
     payload = json.loads(target.read_text(encoding="utf-8"))
     assert payload["rules"][0]["alias"] == "Legacy phone"
     assert legacy.exists()
+
+
+
+def test_corrupt_learning_store_is_preserved_for_recovery(tmp_path):
+    path = tmp_path / "label_rules.json"
+    original = b'{"rules":[broken json'
+    path.write_bytes(original)
+
+    store = LabelLearningStore(path)
+
+    assert store.rules == []
+    assert store.audit == []
+    assert store.recovered_corrupt_file is not None
+    assert store.recovered_corrupt_file.read_bytes() == original
+    assert not path.exists()
+
+    store.teach("Client Name", "Account Holder Name", form="AOF")
+    restored = LabelLearningStore(path)
+    assert restored.resolve("Client Name", form="AOF")["field"] == "Account Holder Name"
+
+
+def test_learning_save_uses_atomic_replace_and_leaves_no_temp_files(tmp_path):
+    import json
+
+    path = tmp_path / "label_rules.json"
+    store = LabelLearningStore(path)
+    store.teach("Old label", "Old field", form="NBP")
+    before = path.read_bytes()
+
+    store.teach("New label", "New field", form="NBP")
+
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert len(payload["rules"]) == 2
+    assert path.read_bytes() != before
+    assert not list(tmp_path.glob(".label_rules.json.*.tmp"))

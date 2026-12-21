@@ -92,3 +92,50 @@ def test_failed_extension_switch_keeps_previous_template(tmp_path, monkeypatch):
     assert old_target.is_file()
     assert old_target.read_bytes() == old_bytes
     assert not (managed / "AOF_Master_Template.xlsm").exists()
+
+
+
+def test_corrupt_template_is_rejected_without_replacing_installed_template(tmp_path):
+    import pytest
+
+    managed = tmp_path / "managed"
+    good = tmp_path / "good.xlsx"
+    bad = tmp_path / "broken.xlsx"
+    _make_workbook(good, "known-good")
+    target = install_template(good, managed)
+    original = target.read_bytes()
+    bad.write_bytes(b"not an Excel package")
+
+    with pytest.raises(OSError, match="damaged or cannot be opened"):
+        install_template(bad, managed)
+
+    assert target.read_bytes() == original
+    workbook = load_workbook(target, read_only=True)
+    try:
+        assert workbook["Data"]["A1"].value == "known-good"
+    finally:
+        workbook.close()
+
+
+def test_corrupt_template_copy_is_not_committed(tmp_path, monkeypatch):
+    import pytest
+    from aofdesk.services import template_store
+
+    source = tmp_path / "source.xlsx"
+    managed = tmp_path / "managed"
+    _make_workbook(source, "source")
+    target = install_template(source, managed)
+    original = target.read_bytes()
+
+    real_copy = template_store.shutil.copy2
+
+    def corrupt_copy(src, dst, *args, **kwargs):
+        result = real_copy(src, dst, *args, **kwargs)
+        Path(dst).write_bytes(b"corrupted during copy")
+        return result
+
+    monkeypatch.setattr(template_store.shutil, "copy2", corrupt_copy)
+    with pytest.raises(OSError, match="damaged or cannot be opened"):
+        install_template(source, managed)
+
+    assert target.read_bytes() == original

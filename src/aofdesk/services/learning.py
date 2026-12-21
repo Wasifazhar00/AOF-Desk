@@ -9,6 +9,8 @@ import json
 import re
 import shutil
 import hashlib
+import os
+import uuid
 from datetime import datetime
 from pathlib import Path
 import sys
@@ -116,14 +118,35 @@ class LabelLearningStore:
         self.rules: list[dict[str, Any]] = []
         self.audit: list[dict[str, Any]] = []
         self._usage_dirty = False
+        self.recovered_corrupt_file: Path | None = None
         if self.path.exists():
             try:
                 payload = json.loads(self.path.read_text(encoding="utf-8"))
-                self.rules = payload.get("rules", [])
+                if (not isinstance(payload, dict)
+                        or not isinstance(payload.get("rules"), list)
+                        or not isinstance(payload.get("audit", []), list)
+                        or any(not isinstance(rule, dict) for rule in payload["rules"])
+                        or any(not isinstance(entry, dict) for entry in payload.get("audit", []))):
+                    raise ValueError("Learning rules file has an invalid structure.")
+                self.rules = payload["rules"]
                 self.audit = payload.get("audit", [])
-                self.audit = payload.get("audit", []) if isinstance(payload.get("audit", []), list) else []
-            except (OSError, json.JSONDecodeError, AttributeError):
+            except (OSError, json.JSONDecodeError, ValueError):
+                # Preserve damaged rules instead of silently replacing them with
+                # an empty store. The recovery copy remains available to the user.
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                recovery = self.path.with_name(
+                    f"{self.path.stem}.corrupt-{stamp}{self.path.suffix}"
+                )
+                try:
+                    os.replace(self.path, recovery)
+                except OSError as move_error:
+                    raise OSError(
+                        "The local learning rules file is damaged and could not be "
+                        "preserved for recovery. No learning data was overwritten."
+                    ) from move_error
+                self.recovered_corrupt_file = recovery
                 self.rules = []
+                self.audit = []
 
     def teach(self, alias: str, field: str, *, form: str = "*",
               target_sheet: str = "", target_cell: str = "",
@@ -295,17 +318,44 @@ class LabelLearningStore:
         self.save()
 
     def save(self, *, backup: bool = True) -> None:
+        """Persist rules atomically; keep a verified snapshot before replacement."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         if backup and self.path.exists():
             backup_folder = self.path.parent / "rule_backups"
             backup_folder.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            shutil.copy2(self.path, backup_folder / f"label_rules_{stamp}.json")
+            snapshot = backup_folder / f"label_rules_{stamp}.json"
+            snapshot_temp = snapshot.with_name(f".{snapshot.name}.{uuid.uuid4().hex}.tmp")
+            try:
+                shutil.copy2(self.path, snapshot_temp)
+                source_hash = hashlib.sha256(self.path.read_bytes()).digest()
+                copied_hash = hashlib.sha256(snapshot_temp.read_bytes()).digest()
+                if source_hash != copied_hash:
+                    raise OSError("Learning rules backup failed SHA-256 verification.")
+                os.replace(snapshot_temp, snapshot)
+            finally:
+                snapshot_temp.unlink(missing_ok=True)
             backups = sorted(backup_folder.glob("label_rules_*.json"),
                              key=lambda item: item.stat().st_mtime, reverse=True)
             for stale in backups[20:]:
                 stale.unlink(missing_ok=True)
-        self.path.write_text(json.dumps({"version": 1, "rules": self.rules, "audit": self.audit[-500:]},
-                                        ensure_ascii=False, indent=2), encoding="utf-8")
+
+        payload = {"version": 1, "rules": self.rules, "audit": self.audit[-500:]}
+        temporary = self.path.with_name(f".{self.path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            with temporary.open("w", encoding="utf-8", newline="") as stream:
+                json.dump(payload, stream, ensure_ascii=False, indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            check = json.loads(temporary.read_text(encoding="utf-8"))
+            if (not isinstance(check, dict) or not isinstance(check.get("rules"), list)
+                    or not isinstance(check.get("audit"), list)
+                    or any(not isinstance(rule, dict) for rule in check["rules"])
+                    or any(not isinstance(entry, dict) for entry in check["audit"])):
+                raise OSError("The temporary learning rules file failed validation.")
+            os.replace(temporary, self.path)
+        finally:
+            temporary.unlink(missing_ok=True)
         self._usage_dirty = False
 
     
