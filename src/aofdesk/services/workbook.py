@@ -469,6 +469,119 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         wb.close()
 
 
+def clear_customer_values_ooxml(path: str | Path, cells: list[str]) -> Path:
+    """Clear only Data value cells in-place without loading or saving Excel.
+
+    Formula cells are rejected. The Data worksheet package part is edited
+    directly; every other workbook part remains byte-for-byte unchanged.
+    """
+    import os
+    import posixpath
+    import re
+    import tempfile
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    target = Path(path).expanduser().resolve()
+    unique_cells = list(dict.fromkeys(
+        str(cell).strip().upper() for cell in cells if str(cell).strip()
+    ))
+    if any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell) for cell in unique_cells):
+        raise ValueError("A customer reset contains an invalid Data destination cell.")
+    if not unique_cells:
+        return target
+
+    main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    office_rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    package_rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    with zipfile.ZipFile(target, "r") as source_zip:
+        workbook_root = ET.fromstring(source_zip.read("xl/workbook.xml"))
+        rels_root = ET.fromstring(source_zip.read("xl/_rels/workbook.xml.rels"))
+        relationships = {
+            item.attrib.get("Id", ""): item.attrib.get("Target", "")
+            for item in rels_root.findall(package_rel_ns + "Relationship")
+        }
+        data_sheet = next(
+            (item for item in workbook_root.findall(f".//{main_ns}sheet")
+             if item.attrib.get("name") == "Data"),
+            None,
+        )
+        if data_sheet is None:
+            raise ValueError("The Data master sheet is missing; customer reset was not performed.")
+        rel_id = data_sheet.attrib.get(office_rel_ns + "id", "")
+        sheet_target = relationships.get(rel_id, "")
+        if not sheet_target:
+            raise ValueError("The Data worksheet relationship is missing.")
+        if sheet_target.startswith("/"):
+            sheet_path = sheet_target.lstrip("/")
+        elif sheet_target.startswith("xl/"):
+            sheet_path = posixpath.normpath(sheet_target)
+        else:
+            sheet_path = posixpath.normpath(posixpath.join("xl", sheet_target))
+        if sheet_path not in source_zip.namelist():
+            raise ValueError("The Data worksheet XML is missing.")
+        sheet_xml = source_zip.read(sheet_path)
+
+    cleared = 0
+    for address in unique_cells:
+        reference = address.encode("ascii")
+        pattern = re.compile(
+            rb'<c\\b(?=[^>]*\\br="' + reference + rb'")[^>]*(?:/>|>.*?</c>)',
+            re.DOTALL,
+        )
+        formula_found = False
+
+        def clear_cell(match):
+            nonlocal formula_found, cleared
+            raw = match.group(0)
+            if raw.rstrip().endswith(b"/>"):
+                return raw
+            opening_end = raw.find(b">")
+            if opening_end < 0:
+                return raw
+            opening = raw[:opening_end + 1]
+            inner = raw[opening_end + 1:raw.rfind(b"</c>")]
+            if re.search(rb"<f\\b", inner):
+                formula_found = True
+                return raw
+            had_value = bool(
+                re.search(rb"<v\\b", inner) or re.search(rb"<is\\b", inner)
+            )
+            if not had_value:
+                return raw
+            inner = re.sub(rb"<v\\b[^>]*>.*?</v>", b"", inner, flags=re.DOTALL)
+            inner = re.sub(rb"<is\\b[^>]*>.*?</is>", b"", inner, flags=re.DOTALL)
+            opening = re.sub(rb'\\s+t="[^"]+"', b"", opening)
+            cleared += 1
+            if not inner.strip():
+                return opening[:-1] + b"/>"
+            return opening + inner + b"</c>"
+
+        sheet_xml, _ = pattern.subn(clear_cell, sheet_xml, count=1)
+        if formula_found:
+            raise ValueError(
+                f"Data destination {address} contains a formula and cannot be reset as a customer value."
+            )
+
+    if not cleared:
+        return target
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=target.stem + "_reset_", suffix=target.suffix, dir=target.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(target, "r") as source_zip:
+            with zipfile.ZipFile(temporary, "w") as destination_zip:
+                for info in source_zip.infolist():
+                    data = sheet_xml if info.filename == sheet_path else source_zip.read(info.filename)
+                    destination_zip.writestr(info, data)
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return target
+
+
 def clear_customer_values_compat(path: str | Path, cells: list[str]) -> Path:
     """Clear only the supplied Data value cells in an app-owned compatibility copy."""
     import re
