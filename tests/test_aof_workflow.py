@@ -149,8 +149,12 @@ def test_append_register_preserves_data_and_existing_records(tmp_path):
     wb["Data"]["A1"] = "untouched"
     wb.save(path)
     wb.close()
-    append_batch_register(path, [{"field": "Customer Name", "value": "First"}], "one.pdf")
-    append_batch_register(path, [{"field": "Customer Name", "value": "Second"}], "two.pdf")
+    append_batch_register(path, [{
+        "field": "Customer Name", "value": "First", "target_cell": "E7", "_operator_approved": True,
+    }], "one.pdf")
+    append_batch_register(path, [{
+        "field": "Customer Name", "value": "Second", "target_cell": "E7", "_operator_approved": True,
+    }], "two.pdf")
     wb = load_workbook(path, data_only=True)
     try:
         assert wb["Data"]["A1"].value == "untouched"
@@ -160,6 +164,36 @@ def test_append_register_preserves_data_and_existing_records(tmp_path):
         assert ws["B3"].value == "two.pdf"
         assert ws["C2"].value == "First"
         assert ws["C3"].value == "Second"
+    finally:
+        wb.close()
+
+
+def test_batch_register_rejects_unapproved_candidates(tmp_path):
+    import pytest
+    target = tmp_path / "register.xlsx"
+    with pytest.raises(ValueError, match="without explicit operator approval"):
+        append_batch_register(target, [
+            {"field": "Customer Name", "value": "Unapproved", "target_cell": "E7"}
+        ], "aof.pdf")
+    assert not target.exists()
+
+
+def test_batch_register_preserves_duplicate_applicant_fields(tmp_path):
+    target = tmp_path / "joint-register.xlsx"
+    append_batch_register(target, [
+        {"field": "Customer Name", "value": "Primary", "target_cell": "E7",
+         "applicant_role": "Primary Applicant", "holder_index": 1, "_operator_approved": True},
+        {"field": "Customer Name", "value": "Joint", "target_cell": "E30",
+         "applicant_role": "Joint Applicant 2", "holder_index": 2, "_operator_approved": True},
+    ], "joint.pdf")
+    wb = load_workbook(target, data_only=True)
+    try:
+        ws = wb["AOF_Batch_Register"]
+        headers = [ws.cell(1, col).value for col in range(1, ws.max_column + 1)]
+        primary = next(i + 1 for i, value in enumerate(headers) if value and "Primary Applicant" in value)
+        joint = next(i + 1 for i, value in enumerate(headers) if value and "Joint Applicant 2" in value)
+        assert ws.cell(2, primary).value == "Primary"
+        assert ws.cell(2, joint).value == "Joint"
     finally:
         wb.close()
 
@@ -177,7 +211,9 @@ def test_audit_export_excludes_extracted_customer_values(tmp_path):
 
 def test_append_register_can_create_a_new_standalone_workbook(tmp_path):
     target = tmp_path / "register.xlsx"
-    append_batch_register(target, [{"field": "Account Number", "value": "123"}], "aof.pdf")
+    append_batch_register(target, [{
+        "field": "Account Number", "value": "123", "target_cell": "E6", "_operator_approved": True,
+    }], "aof.pdf")
     wb = load_workbook(target, data_only=True)
     try:
         assert "AOF_Batch_Register" in wb.sheetnames

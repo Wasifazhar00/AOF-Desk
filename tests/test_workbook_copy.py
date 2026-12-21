@@ -82,7 +82,27 @@ def test_verified_extraction_sheet_corrections_are_read_by_target_cell(tmp_path)
     wb.save(source)
     wb.close()
 
-    assert read_extraction_corrections(source) == {"E7": "Correct English Name"}
+    assert read_extraction_corrections(source) == {"data!E7": "Correct English Name"}
+
+
+def test_verified_corrections_are_scoped_by_destination_sheet(tmp_path):
+    source = tmp_path / "scoped-corrections.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    review = wb.create_sheet("AOF_Extraction")
+    review.append([
+        "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+        "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
+        "Verified Correction", "Source bbox", "Extraction method", "Section",
+        "Holder index", "Occurrence role", "Primary page",
+    ])
+    review.append(["Primary name", "Data", "E7", "Name", "OCR", 1, "OCR", 80, "Needs review", "Primary verified"])
+    review.append(["Joint name", "Other", "E7", "Name", "OCR", 1, "OCR", 80, "Needs review", "Joint verified"])
+    wb.save(source)
+    wb.close()
+    assert read_extraction_corrections(source) == {
+        "data!E7": "Primary verified", "other!E7": "Joint verified",
+    }
 
 
 def test_missing_data_sheet_is_created_only_in_working_copy(tmp_path):

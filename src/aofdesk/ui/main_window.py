@@ -2207,15 +2207,43 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.critical(self, "Report failed", explain_error(exc, "creating reconciliation report"))
 
     def _approved_batch_candidates(self):
+        """Return only candidates explicitly marked Update and passing save-time checks."""
         approved = []
         for row, candidate in enumerate(self.candidates):
-            if row >= self.candidate_table.rowCount():
+            if row >= self.candidate_table.rowCount() or self._row_decision(row).casefold() != "update":
                 continue
-            if (self._row_decision(row).casefold() == "update"
-                    and not candidate.get("review_only")
-                    and not candidate.get("validation_error") and not candidate.get("ambiguous")
-                    and not candidate.get("not_found") and not candidate.get("suspicious_value")):
-                approved.append(candidate)
+            if (candidate.get("review_only") or candidate.get("not_applicable")
+                    or candidate.get("ambiguous") or candidate.get("recovery_conflict")
+                    or candidate.get("applicability_hint")):
+                continue
+            manual_verified = bool(candidate.get("manual_verified"))
+            if ((candidate.get("validation_error") or candidate.get("not_found")
+                    or candidate.get("urdu_disagreement") or candidate.get("pairing_warning"))
+                    and not manual_verified):
+                continue
+            value_item = self.candidate_table.item(row, 1)
+            value = value_item.text().strip() if value_item else str(candidate.get("value") or "").strip()
+            if not value or (candidate.get("suspicious_value") and is_suspicious_value(value)):
+                continue
+            if confidence_requires_review(candidate.get("source"), candidate.get("confidence"),
+                    candidate.get("low_confidence_words", 0)) and not manual_verified:
+                continue
+            threshold = candidate.get("confidence_threshold")
+            if threshold is not None:
+                try:
+                    if float(candidate.get("confidence")) < float(threshold) and not manual_verified:
+                        continue
+                except (TypeError, ValueError):
+                    if not manual_verified:
+                        continue
+            validation = validate_candidate_value(candidate.get("field", ""), value, candidate.get("value_type"))
+            if not validation["valid"] or contains_urdu(value):
+                continue
+            approved.append({
+                **candidate,
+                "value": normalize_candidate_value(validation["normalized"], candidate.get("value_type", "Text")),
+                "_operator_approved": True,
+            })
         return approved
 
     def append_batch_record(self):
@@ -2560,6 +2588,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             return
         updates = []
         approved_values = {}
+        approved_batch_candidates = []
         for row, candidate in enumerate(self.candidates):
             decision = self._row_decision(row).casefold()
             if decision == "keep":
@@ -2569,6 +2598,18 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self, "Field not applicable",
                     f"{candidate['field']} is conditional and does not apply to the detected customer type. "
                     "Keep it unchanged; do not copy employer details into business-only fields."
+                )
+                return
+            if decision == "update" and candidate.get("recovery_conflict") and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Conflicting extraction evidence",
+                    f"{candidate['field']} has conflicting extraction readings. Compare the alternatives with the PDF and manually verify the value before Update."
+                )
+                return
+            if decision == "update" and candidate.get("pairing_warning") and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Field pairing needs verification",
+                    f"{candidate['field']} has uncertain label/value pairing. Verify the PDF region and manually correct the candidate before Update."
                 )
                 return
             if decision == "update" and candidate.get("ambiguous"):
@@ -2660,6 +2701,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                 corrected_value, candidate.get("value_type", "Text"))
             if decision == "update":
                 approved_values[candidate.get("field", "")] = corrected_value
+                approved_batch_candidates.append({
+                    **candidate, "value": corrected_value, "_operator_approved": True,
+                })
             updates.append({
                 "sheet": candidate.get("target_sheet") or "Data",
                 "cell": target_cell, "decision": decision, "value": corrected_value,
@@ -2716,6 +2760,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             "source": str(source),
             "output": str(selected_output),
             "updates": updates,
+            "batch_candidates": approved_batch_candidates,
             "backup_dir": str(self.workbook_path.parent / "AOF-Desk Backups"),
             "backup_reference": str(self.workbook_path),
             "working_copy": str(source),
@@ -2753,7 +2798,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.output_workbook_path = output
         if self.batch_consolidated_path and self.pdf_path and self.candidates:
             try:
-                approved = self._approved_batch_candidates()
+                approved = pending.get("batch_candidates") or []
                 if approved:
                     append_batch_register(self.batch_consolidated_path, approved, self.pdf_path)
             except Exception as exc:

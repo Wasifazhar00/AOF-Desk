@@ -31,23 +31,29 @@ def test_candidates_map_to_identity_fields():
 
 
 
-def test_candidates_use_data_target_cells_even_when_labels_are_custom():
+def test_identity_mapping_uses_semantic_labels_not_fixed_cells():
     result = candidates_to_identity([
-        {"field": "Account Number", "value": "12345", "target_sheet": "Data",
-         "target_cell": "E6"},
-        {"field": "CIF Number", "value": "67890", "target_sheet": "Data",
-         "target_cell": "H8"},
-        {"field": "CNIC", "value": "12345-1234567-1", "target_sheet": "Data",
-         "target_cell": "E13"},
-        {"field": "Account holder name", "value": "A Person", "target_sheet": "Data",
-         "target_cell": "E7"},
+        {"field": "Account No.", "value": "12345", "target_sheet": "Data", "target_cell": "X22"},
+        {"field": "Customer ID", "value": "67890", "target_sheet": "Data", "target_cell": "G15"},
+        {"field": "National Identity Number", "value": "12345-1234567-1", "target_sheet": "Data", "target_cell": "B40"},
+        {"field": "Name as per CNIC", "value": "A Person", "target_sheet": "Data", "target_cell": "J7"},
     ])
-    assert result == {
-        "account_number": "12345",
-        "cif": "67890",
-        "cnic": "12345-1234567-1",
-        "name": "A Person",
-    }
+    assert result == {"account_number": "12345", "cif": "67890",
+                      "cnic": "12345-1234567-1", "name": "A Person"}
+
+
+def test_identity_mapping_does_not_trust_legacy_cell_for_unrelated_label():
+    assert candidates_to_identity([
+        {"field": "Branch Code", "value": "12345", "target_sheet": "Data", "target_cell": "E6"},
+        {"field": "Office Name", "value": "Main Branch", "target_sheet": "Data", "target_cell": "E7"},
+    ]) == {}
+
+
+def test_identity_mapping_ignores_review_only_and_non_data_candidates():
+    assert candidates_to_identity([
+        {"field": "CNIC", "value": "12345-1234567-1", "review_only": True},
+        {"field": "Account Number", "value": "1234567890", "target_sheet": "Other", "target_cell": "A1"},
+    ]) == {}
 
 
 
