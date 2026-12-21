@@ -910,3 +910,28 @@ def test_urdu_bbox_ocr_is_skipped_when_native_urdu_is_readable():
     assert _needs_urdu_ocr(garbled, reader) is True
     assert _needs_urdu_ocr(missing, reader) is True
     assert _needs_urdu_ocr(garbled, None) is False
+
+
+def test_text_dictionary_keeps_image_rectangles_without_image_payloads():
+    from io import BytesIO
+    from PIL import Image
+    from aofdesk.services.nbp_table_extraction import _page_text_dict_without_image_payload
+
+    document = fitz.open()
+    try:
+        page = document.new_page(width=200, height=200)
+        page.insert_text((10, 20), "Account Name")
+        image_buffer = BytesIO()
+        Image.new("RGB", (12, 12), "white").save(image_buffer, format="PNG")
+        page.insert_image(
+            fitz.Rect(50, 50, 150, 150), stream=image_buffer.getvalue()
+        )
+        page_dict = _page_text_dict_without_image_payload(page)
+        image_blocks = [
+            block for block in page_dict["blocks"] if block.get("type") == 1
+        ]
+        assert image_blocks
+        assert image_blocks[0]["bbox"] == (50.0, 50.0, 150.0, 150.0)
+        assert all("image" not in block for block in image_blocks)
+    finally:
+        document.close()
