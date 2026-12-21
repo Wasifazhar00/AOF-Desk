@@ -1,117 +1,95 @@
 """Create an invisible OCR text layer on image-only PDF pages.
 
-The source PDF is never modified. OCR coordinates are converted from 300-DPI
-pixels to PDF points and inserted as invisible text in a temporary copy.
+The source PDF is never modified. OCR uses the application's bundled mixed-language
+engine; Latin tokens are embedded as invisible searchable text. Urdu label OCR remains
+handled by the dedicated Urdu-region pipeline, which has the correct shaping/font path.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
-import subprocess
 
 import pymupdf
 
 
 def _is_scan(page: pymupdf.Page) -> bool:
-    """Treat a page dominated by a raster image and lacking usable text as a scan."""
-    page_area = abs(page.rect)
-    if page_area <= 0:
+    """Detect image-dominated pages, including scans assembled from image tiles."""
+    area = abs(page.rect)
+    if area <= 0:
         return False
-    image_dominates_page = any(
-        abs(pymupdf.Rect(item["bbox"]) & page.rect) / page_area > 0.80
-        for item in page.get_image_info()
-    )
-    return image_dominates_page and len(page.get_text("words")) < 30
+    rects = []
+    for item in page.get_image_info():
+        clipped = pymupdf.Rect(item["bbox"]) & page.rect
+        if not clipped.is_empty and clipped.get_area() > 0:
+            rects.append(clipped)
+    if not rects:
+        return False
+    # Sample the page on a coarse grid to estimate the union, avoiding double
+    # counting overlapping images and detecting multi-tile scans.
+    columns = rows = 40
+    covered = 0
+    for row in range(rows):
+        y = page.rect.y0 + (row + 0.5) * page.rect.height / rows
+        for column in range(columns):
+            x = page.rect.x0 + (column + 0.5) * page.rect.width / columns
+            if any(rect.contains(pymupdf.Point(x, y)) for rect in rects):
+                covered += 1
+    coverage = covered / (columns * rows)
+    return coverage > 0.80 and len(page.get_text("words")) < 30
 
 
 def _ocr_one(job):
-    """Return (page_index, [(x0, y0, x1, y1, word)]) in PDF points."""
-    path, index, tesseract = job
-    with pymupdf.open(path) as document:
-        pixmap = document[index].get_pixmap(
-            dpi=300, colorspace=pymupdf.csGRAY, alpha=False
-        )
-        png = pixmap.tobytes("png")
+    """Return OCR word boxes in PDF points using the bundled application OCR."""
+    path, index, _tesseract = job
+    from aofdesk.services.ocr import ocr_pdf_page_data
 
-    env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
-    tessdata = Path(tesseract).parent / "tessdata"
-    if tessdata.is_dir():
-        env["TESSDATA_PREFIX"] = str(tessdata)
-
-    result = subprocess.run(
-        [
-            str(tesseract), "stdin", "stdout", "-l", "eng",
-            "--psm", "4", "--dpi", "300", "tsv",
-        ],
-        input=png,
-        capture_output=True,
-        check=True,
-        env=env,
-        timeout=120,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    )
+    data = ocr_pdf_page_data(path, index, languages="eng+urd")
     words = []
-    for line in result.stdout.decode("utf-8", errors="replace").splitlines()[1:]:
-        fields = line.split("\t")
-        if len(fields) != 12 or not fields[11].strip():
+    for box in data.get("word_boxes", []):
+        x0, y0, x1, y1, word, confidence = box
+        # PyMuPDF's built-in fonts cannot safely encode Urdu shaping. Keep
+        # Latin/number tokens in the invisible layer; Urdu labels are separately
+        # recognized by the app's Urdu OCR pipeline.
+        if not word or not all(ord(char) < 256 for char in word):
             continue
-        try:
-            confidence = float(fields[10])
-            x, y, width, height = (
-                int(value) * 72 / 300 for value in fields[6:10]
-            )
-        except (TypeError, ValueError):
+        if float(confidence or 0) < 25:
             continue
-        if confidence < 0 or width <= 0 or height <= 0:
-            continue
-        words.append((x, y, x + width, y + height, fields[11]))
+        words.append((float(x0), float(y0), float(x1), float(y1), word))
     return index, words
 
 
-def make_searchable(src: str, dst: str, tesseract: str = "tesseract") -> list[int]:
-    """Write a searchable copy with invisible OCR text on scanned pages.
-
-    Returns zero-based page indexes that received OCR. If no pages need OCR,
-    no destination file is written and an empty list is returned.
-    """
+def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
+                   progress_cb=None, cancel_token=None) -> list[int]:
+    """Write a searchable copy and report OCR progress; never modify the source."""
     source = Path(src).expanduser().resolve()
     destination = Path(dst).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(source)
-    binary = Path(tesseract).expanduser()
-    if not binary.is_file() and os.path.sep in str(tesseract):
-        raise FileNotFoundError(f"Tesseract executable not found: {tesseract}")
 
     with pymupdf.open(source) as document:
-        scans = [index for index, page in enumerate(document) if _is_scan(page)]
+        scans = [i for i, page in enumerate(document) if _is_scan(page)]
         if not scans:
             return []
-
-        jobs = [(str(source), index, str(binary if binary.is_file() else tesseract))
-                for index in scans]
-        # Bound concurrency: Tesseract is the CPU-heavy subprocess.
-        workers = min(len(jobs), max(1, min(2, os.cpu_count() or 1)))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            for index, words in pool.map(_ocr_one, jobs):
-                page = document[index]
-                for x0, y0, x1, y1, word in words:
-                    natural_width = pymupdf.get_text_length(word, fontsize=1) or 1
-                    font_size = min(
-                        (x1 - x0) / natural_width,
-                        (y1 - y0) * 1.4,
-                    )
-                    if font_size <= 0:
-                        continue
-                    baseline = pymupdf.Point(x0, y1) * page.derotation_matrix
-                    page.insert_text(
-                        baseline,
-                        word,
-                        fontsize=font_size,
-                        rotate=page.rotation,
-                        render_mode=3,
-                    )
-
+        for completed, index in enumerate(scans, 1):
+            if cancel_token and cancel_token.is_cancelled():
+                return []
+            if progress_cb:
+                progress_cb("full-page OCR", completed - 1, len(scans), None,
+                            f"Recognizing scanned page {index + 1} ({completed} of {len(scans)})…")
+            _, words = _ocr_one((str(source), index, tesseract))
+            page = document[index]
+            for x0, y0, x1, y1, word in words:
+                natural_width = pymupdf.get_text_length(word, fontsize=1) or 1
+                font_size = min((x1 - x0) / natural_width, (y1 - y0) * 1.4)
+                if font_size <= 0:
+                    continue
+                page.insert_text(
+                    pymupdf.Point(x0, y1), word, fontsize=font_size,
+                    render_mode=3,
+                )
+            if progress_cb:
+                progress_cb("full-page OCR", completed, len(scans), None,
+                            f"Scanned page {index + 1} recognized")
         destination.parent.mkdir(parents=True, exist_ok=True)
         document.save(destination, garbage=3, deflate=True)
     return scans
