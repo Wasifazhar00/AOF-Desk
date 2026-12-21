@@ -402,7 +402,9 @@ def _image_region_ocr_rows(pdf_path: str, page_index: int, page: fitz.Page,
             rect.x1 / page.rect.width, rect.y1 / page.rect.height,
         )
         try:
-            result = ocr_pdf_region_data(pdf_path, page_index, normalized)
+            result = ocr_pdf_region_data(
+                pdf_path, page_index, normalized, fast=True
+            )
         except Exception as exc:
             if diagnostics is not None:
                 diagnostics.setdefault("region_ocr_warnings", []).append({
