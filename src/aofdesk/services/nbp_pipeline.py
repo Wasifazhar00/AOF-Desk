@@ -103,6 +103,39 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         _semantic_label_error, _semantic_value_error,
     )
 
+    def source_key(source_field):
+        return (
+            int(source_field.get("page", 0)),
+            normalize_label(source_field.get("english_label", "")),
+            tuple(source_field.get("row_bbox") or ()),
+        )
+
+    # Normalize and sort source fields once. The previous implementation
+    # repeatedly normalized and sorted the complete field list inside every
+    # verify-only field and every Data destination (O(R*D*F log F)).
+    indexed_fields = [
+        (field, normalize_label(field.get("english_label", "")), source_key(field))
+        for field in fields
+    ]
+    indexed_fields.sort(key=lambda entry: entry[2])
+
+    def matches_for(item):
+        labels = [str(item.get("field", "")).strip(),
+                  str(item.get("pdf_label", "")).strip()]
+        for label in tuple(labels):
+            labels.extend(catalog.get(label, []))
+        aliases = {normalize_label(label) for label in labels if normalize_label(label)}
+        return [entry for entry in indexed_fields if entry[1] in aliases]
+
+    # Compute the writable source occurrences once. A verify-only candidate is
+    # suppressed only when the exact same source occurrence is already mapped.
+    writable_source_keys = set()
+    for data_item in data_schema or []:
+        matches = matches_for(data_item)
+        occurrence = max(1, int(data_item.get("occurrence") or 1))
+        if occurrence <= len(matches):
+            writable_source_keys.add(matches[occurrence - 1][2])
+
     review_schema = [
         item for item in configured
         if "verify only" in str(item.get("target_cell", "")).casefold()
@@ -115,60 +148,12 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         if not field_key or field_key in seen_fields:
             continue
         seen_fields.add(field_key)
-        labels = [str(item.get("field", "")).strip(),
-                  str(item.get("pdf_label", "")).strip()]
-        for label in tuple(labels):
-            labels.extend(catalog.get(label, []))
-        aliases = {normalize_label(label) for label in labels if normalize_label(label)}
-        matches = [
-            field for field in fields
-            if normalize_label(field.get("english_label", "")) in aliases
-        ]
-        matches.sort(key=lambda found: (
-            int(found.get("page", 0)),
-            tuple(found.get("row_bbox") or ()),
-        ))
+        matches = matches_for(item)
         occurrence = max(1, int(item.get("occurrence") or 1))
         if occurrence > len(matches):
             continue
-        found = matches[occurrence - 1]
-
-        def source_key(source_field):
-            return (
-                int(source_field.get("page", 0)),
-                normalize_label(source_field.get("english_label", "")),
-                tuple(source_field.get("row_bbox") or ()),
-            )
-
-        # A verify-only rule must not duplicate a field already assigned to a
-        # writable Data destination. A different occurrence (e.g. page-four
-        # copy of Account Number) remains visible as a separate read-only row.
-        already_mapped = False
-        for data_item in data_schema or []:
-            data_labels = [
-                str(data_item.get("field", "")).strip(),
-                str(data_item.get("pdf_label", "")).strip(),
-            ]
-            for label in tuple(data_labels):
-                data_labels.extend(catalog.get(label, []))
-            data_aliases = {
-                normalize_label(label) for label in data_labels
-                if normalize_label(label)
-            }
-            data_matches = [
-                source_field for source_field in fields
-                if normalize_label(source_field.get("english_label", "")) in data_aliases
-            ]
-            data_matches.sort(key=lambda source_field: (
-                int(source_field.get("page", 0)),
-                tuple(source_field.get("row_bbox") or ()),
-            ))
-            data_occurrence = max(1, int(data_item.get("occurrence") or 1))
-            if (data_occurrence <= len(data_matches)
-                    and source_key(data_matches[data_occurrence - 1]) == source_key(found)):
-                already_mapped = True
-                break
-        if already_mapped:
+        found, _normalized_label, found_key = matches[occurrence - 1]
+        if found_key in writable_source_keys:
             continue
 
         label_error = _semantic_label_error(item, found)
@@ -203,7 +188,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             "source_value": found.get("source_value", "text"),
             "source_bbox": found.get("row_bbox"),
             "source_occurrences": [
-                {"page": match.get("page"), "value": match.get("value", "")}
+                {"page": match[0].get("page"), "value": match[0].get("value", "")}
                 for match in matches
             ],
             "needs_review": True,
@@ -216,7 +201,6 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             "suspicious_value": False,
         })
     return output
-
 
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
