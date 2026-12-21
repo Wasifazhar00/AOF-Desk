@@ -32,7 +32,7 @@ def identity_key_for_label(label: str) -> str | None:
     compact = re.sub(r"[^a-z0-9]+", "", str(label or "").casefold())
     if any(token in compact for token in (
         "cnic", "nationalidentitynumber", "identitynumber", "identityno",
-        "identitycardnumber", "nationalidnumber",
+        "identitycardnumber", "identitycardno", "nationalid", "nationalidnumber",
     )):
         return "cnic"
     if any(token in compact for token in ("cif", "customerid", "customeridentificationnumber")):
@@ -43,7 +43,7 @@ def identity_key_for_label(label: str) -> str | None:
         return "account_number"
     if any(token in compact for token in (
         "accountholdername", "accounttitle", "titleofaccount",
-        "customername", "nameaspercnic", "nameofaccountholder",
+        "customername", "nameofcustomer", "nameaspercnic", "nameofaccountholder",
         "applicantname", "nameofapplicant",
     )):
         return "name"

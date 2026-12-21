@@ -178,6 +178,15 @@ def test_batch_register_rejects_unapproved_candidates(tmp_path):
     assert not target.exists()
 
 
+def test_batch_register_rejects_unverified_pairing_threshold(tmp_path):
+    import pytest
+    with pytest.raises(ValueError, match="pairing threshold"):
+        append_batch_register(tmp_path / "register.xlsx", [{
+            "field": "Customer Name", "value": "Person", "target_cell": "E7",
+            "confidence": 70, "confidence_threshold": 90, "_operator_approved": True,
+        }], "aof.pdf")
+
+
 def test_batch_register_preserves_duplicate_applicant_fields(tmp_path):
     target = tmp_path / "joint-register.xlsx"
     append_batch_register(target, [

@@ -113,6 +113,23 @@ def test_ooxml_review_writer_preserves_corrections_for_each_sheet(tmp_path):
         check.close()
 
 
+def test_conflicting_verified_corrections_for_same_destination_are_rejected(tmp_path):
+    source = tmp_path / "conflicting-corrections.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    review = wb.create_sheet("AOF_Extraction")
+    review.append([
+        "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+        "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction",
+    ])
+    review.append(["Name", "Data", "E7", "Name", "OCR", 1, "OCR", 80, "Needs review", "First"])
+    review.append(["Name duplicate", "Data", "E7", "Name", "OCR", 1, "OCR", 80, "Needs review", "Second"])
+    wb.save(source)
+    wb.close()
+    with pytest.raises(ValueError, match="Conflicting verified corrections"):
+        read_extraction_corrections(source)
+
+
 def test_verified_corrections_are_scoped_by_destination_sheet(tmp_path):
     source = tmp_path / "scoped-corrections.xlsx"
     wb = Workbook()

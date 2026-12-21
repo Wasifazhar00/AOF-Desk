@@ -277,6 +277,15 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
         if confidence_requires_review(item.get("source"), item.get("confidence"),
                 item.get("low_confidence_words", 0)) and not manual_verified:
             raise ValueError("Batch register rejected an unverified OCR candidate.")
+        threshold = item.get("confidence_threshold")
+        if threshold is not None and not manual_verified:
+            try:
+                if float(item.get("confidence")) < float(threshold):
+                    raise ValueError("Batch register rejected a candidate below its pairing threshold.")
+            except (TypeError, ValueError) as exc:
+                if isinstance(exc, ValueError) and "pairing threshold" in str(exc):
+                    raise
+                raise ValueError("Batch register rejected an unscored candidate below its pairing threshold.") from exc
         if not str(item.get("field") or "").strip() or not str(item.get("target_cell") or "").strip():
             raise ValueError("Batch register candidate is missing its Data field or destination.")
         validation = validate_candidate_value(
