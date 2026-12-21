@@ -242,6 +242,7 @@ class MainWindowPages:
 
 
     def _extract_page(self):
+        self.advanced_extraction_widgets = []
         page = QWidget()
         box = QVBoxLayout(page)
         box.setContentsMargins(18, 16, 18, 18)
@@ -287,6 +288,9 @@ class MainWindowPages:
         scope_note.setObjectName("muted")
         scope_note.setWordWrap(True)
         box.addWidget(scope_note)
+        self.advanced_extraction_widgets.extend([
+            scope_label, self.form_scope_combo, self.section_filter, scope_note,
+        ])
 
         self.candidate_table = QTableWidget(0, 12)
         self.candidate_table.setHorizontalHeaderLabels(
@@ -341,6 +345,7 @@ class MainWindowPages:
         corrections.clicked.connect(lambda: load_sheet_corrections(self))
         for button in (rerun, urdu_ocr, region, corrections):
             recovery_row.addWidget(button)
+        self.advanced_extraction_widgets.extend([urdu_ocr, region, corrections])
         recovery_row.addStretch()
         box.addLayout(recovery_row)
 
@@ -357,6 +362,7 @@ class MainWindowPages:
             button = QPushButton(label)
             button.clicked.connect(callback)
             export_row.addWidget(button)
+            self.advanced_extraction_widgets.append(button)
         box.addLayout(export_row)
 
         decision_row = QHBoxLayout()
@@ -375,6 +381,7 @@ class MainWindowPages:
         approval.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
         for button in (learning, keep, update, clear, forms):
             decision_row.addWidget(button)
+            self.advanced_extraction_widgets.append(button)
         decision_row.addStretch()
         decision_row.addWidget(approval)
         box.addLayout(decision_row)
