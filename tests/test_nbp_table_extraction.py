@@ -899,7 +899,9 @@ def test_schema_guided_recovery_recognizes_single_word_labels_and_neighbour_boun
 def test_urdu_bbox_ocr_is_skipped_when_native_urdu_is_readable():
     from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
 
-    reader = lambda *_args: {"text": "unused"}
+    def reader(*_args):
+        return {"text": "unused"}
+
     readable = CellParts(urdu="شناختی کارڈ", urdu_bbox=(1, 2, 30, 12))
     garbled = CellParts(urdu="αβγ", urdu_bbox=(1, 2, 30, 12))
     missing = CellParts(urdu="", urdu_bbox=(1, 2, 30, 12))
