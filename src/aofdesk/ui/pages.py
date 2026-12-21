@@ -71,6 +71,7 @@ class FormButtonSelector(QFrame):
 class MainWindowPages:
     def _import_page(self):
         """Beginner-friendly dashboard and safe file intake entry point."""
+        self.advanced_import_widgets = []
         page = QWidget()
         box = QVBoxLayout(page)
         box.setContentsMargins(18, 18, 18, 22)
@@ -155,12 +156,12 @@ class MainWindowPages:
         self.xlsx_label = QLabel("No saved template yet · import once to begin")
         self.xlsx_label.setObjectName("muted")
         self.xlsx_label.setWordWrap(True)
-        xbtn = QPushButton("Import / Update Excel Template")
-        xbtn.setObjectName("primaryButton")
-        xbtn.clicked.connect(self.choose_workbook)
+        self.workbook_button = QPushButton("Import / Update Excel Template")
+        self.workbook_button.setObjectName("primaryButton")
+        self.workbook_button.clicked.connect(self.choose_workbook)
         workbook_layout.addWidget(workbook_heading)
         workbook_layout.addWidget(self.xlsx_label)
-        workbook_layout.addWidget(xbtn)
+        workbook_layout.addWidget(self.workbook_button)
         workbook_layout.addStretch()
 
         pdf_card = QFrame()
@@ -186,7 +187,7 @@ class MainWindowPages:
         box.addLayout(files_row)
 
         reset_row = QHBoxLayout()
-        self.new_customer_button = QPushButton("New customer · clear previous customer data")
+        self.new_customer_button = QPushButton("Start new customer")
         self.new_customer_button.setObjectName("quietButton")
         self.new_customer_button.clicked.connect(self.new_customer)
         reset_note = QLabel("Start a separate customer session from the original template.")
@@ -212,6 +213,9 @@ class MainWindowPages:
         batch_row.addWidget(folder_button)
         batch_row.addWidget(self.batch_continue_button)
         box.addLayout(batch_row)
+        self.advanced_import_widgets.extend([
+            self.batch_status, batch_button, folder_button, self.batch_continue_button,
+        ])
 
         practice_row = QHBoxLayout()
         practice_note = QLabel("No sample files yet? Practice safely with fictional data.")
@@ -330,9 +334,9 @@ class MainWindowPages:
         box.addWidget(self.candidate_table, 1)
 
         recovery_row = QHBoxLayout()
-        rerun = QPushButton("Re-run extraction")
-        rerun.setObjectName("primaryButton")
-        rerun.clicked.connect(self.run_extraction)
+        self.extract_button = QPushButton("Extract data")
+        self.extract_button.setObjectName("primaryButton")
+        self.extract_button.clicked.connect(self.run_extraction)
         urdu_ocr = QPushButton("OCR Urdu labels")
         urdu_ocr.setToolTip(
             "Re-run NBP label extraction with Urdu bounding-box OCR enabled. "
@@ -343,7 +347,7 @@ class MainWindowPages:
         region.clicked.connect(lambda: select_pdf_region(self))
         corrections = QPushButton("Load verified corrections")
         corrections.clicked.connect(lambda: load_sheet_corrections(self))
-        for button in (rerun, urdu_ocr, region, corrections):
+        for button in (self.extract_button, urdu_ocr, region, corrections):
             recovery_row.addWidget(button)
         self.advanced_extraction_widgets.extend([urdu_ocr, region, corrections])
         recovery_row.addStretch()
