@@ -1038,7 +1038,13 @@ def extract_schema_guided_text_fields(
                     ])
         for alias in choices:
             parts = tuple(tokens(alias))
-            if len(parts) >= 2:
+            if len(parts) >= 2 or (
+                len(parts) == 1 and parts[0] in {
+                    "city", "iban", "cnic", "gender", "email", "mobile",
+                    "currency", "nationality", "religion", "occupation",
+                    "department", "designation", "country", "relationship",
+                }
+            ):
                 alias_map[parts] = (alias, True)
 
     # These labels are useful row boundaries even when the workbook does not
@@ -1057,6 +1063,8 @@ def extract_schema_guided_text_fields(
         "City", "Tehsil", "Permanent Address", "Present Address",
         "Paste passport size picture in", "case Account of Personal Withdrawal",
         "case of Personal Withdrawal", "CNIC", "Branch", "Date",
+        "Monthly Income", "Employer Group", "Employer Sub-Group",
+        "Employer Country", "Relationship", "Name on Debit Card",
     )
     for label in boundary_labels:
         parts = tuple(tokens(label))
