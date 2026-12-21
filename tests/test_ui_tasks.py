@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from openpyxl import Workbook, load_workbook
 
 from aofdesk.services.ui_tasks import (
@@ -268,3 +270,39 @@ def test_startup_asset_integrity_and_ocr_checks_run_in_background_task(monkeypat
         "ocr_warnings": ["Urdu model missing"],
     }
     assert len(progress) == 3
+
+
+def test_new_customer_task_uses_ooxml_reset_without_starting_excel(tmp_path, monkeypatch):
+    from aofdesk.services import ui_tasks, workbook_data
+
+    source = tmp_path / "master.xlsx"
+    workbook = Workbook()
+    data = workbook.active
+    data.title = "Data"
+    data["E1"] = "Previous Customer"
+    form = workbook.create_sheet("Form")
+    form["A1"] = "=Data!E1"
+    workbook.save(source)
+    workbook.close()
+
+    monkeypatch.setattr(workbook_data, "read_extraction_schema", lambda _path: [])
+    monkeypatch.setattr(
+        workbook_data, "read_data_extraction_schema",
+        lambda _path, _configured: [{"target_cell": "E1"}],
+    )
+    monkeypatch.setattr(
+        ui_tasks, "_com_initialize",
+        lambda: pytest.fail("New customer reset must not start Excel"),
+    )
+
+    task = make_new_customer_task(source, native=True, working_dir=tmp_path)
+    result = task(lambda *_args, **_kwargs: None, _Token())
+    working = Path(result["working_copy"])
+
+    source_check = load_workbook(source, data_only=False)
+    assert source_check["Data"]["E1"].value == "Previous Customer"
+    source_check.close()
+    working_check = load_workbook(working, data_only=False)
+    assert working_check["Data"]["E1"].value is None
+    assert working_check["Form"]["A1"].value == "=Data!E1"
+    working_check.close()
