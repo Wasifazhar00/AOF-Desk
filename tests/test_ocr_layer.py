@@ -67,8 +67,12 @@ def test_scan_detection_handles_multiple_image_tiles(tmp_path):
     document = fitz.open()
     page = document.new_page(width=612, height=792)
     # Two adjacent image rectangles cover the whole page; neither is >80%.
-    page.insert_image(fitz.Rect(0, 0, 306, 792), filename=str(image_path))
-    page.insert_image(fitz.Rect(306, 0, 612, 792), filename=str(image_path))
+    page.insert_image(
+        fitz.Rect(0, 0, 306, 792), filename=str(image_path), keep_proportion=False
+    )
+    page.insert_image(
+        fitz.Rect(306, 0, 612, 792), filename=str(image_path), keep_proportion=False
+    )
     path = tmp_path / "tiled.pdf"
     document.save(path)
     document.close()
