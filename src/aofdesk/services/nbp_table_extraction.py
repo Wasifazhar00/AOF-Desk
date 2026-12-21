@@ -1504,7 +1504,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         normalized = {normalize_label(alias) for alias in aliases if normalize_label(alias)}
         for alias in normalized:
             alias_owners.setdefault(alias, set()).add(target)
-        prepared.append((item, aliases, normalized, False))
+        prepared.append((item, aliases, normalized, False, ""))
 
     results = []
     for item, aliases, normalized, not_applicable, applicability_hint in prepared:
