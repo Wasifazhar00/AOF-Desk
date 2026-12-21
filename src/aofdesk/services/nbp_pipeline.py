@@ -9,7 +9,8 @@ import fitz
 
 from aofdesk.services.pdf_reader import ExtractedPage
 from aofdesk.services.nbp_table_extraction import (
-    extract_acroform_fields, extract_nbp_table_fields, map_nbp_fields_to_schema,
+    extract_acroform_fields, extract_nbp_table_fields, extract_schema_guided_text_fields,
+    map_nbp_fields_to_schema,
 )
 from aofdesk.services.workbook_data import (
     read_data_extraction_schema, read_extraction_schema, read_label_catalog,
@@ -257,6 +258,18 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         "document_profile": document_profile,
         "aof_structure": preliminary_structure,
     }
+
+    # Load the workbook schema before pairing so a second, schema-guided pass can
+    # recover values from native PDF words when visual cell grouping loses a label.
+    configured = read_extraction_schema(workbook_path)
+    schema = read_data_extraction_schema(workbook_path, configured)
+    if not schema:
+        raise ValueError(
+            "The Data sheet contains no recognized field labels and destination cells. "
+            "AOF Desk will not use PDF_Extractor as a substitute."
+        )
+    catalog = read_label_catalog(workbook_path)
+    master_identity = read_master_identity(workbook_path)
     skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
     extract_roles = set(structure_config.get("extract_roles") or [
         "data", "specimen", "branch_verification", "annexure_kyc", "unknown",
@@ -313,15 +326,44 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     fields = _exclude_unrequested_fields(fields)
 
     stage_started = time.perf_counter()
-    configured = read_extraction_schema(workbook_path)
-    schema = read_data_extraction_schema(workbook_path, configured)
-    if not schema:
-        raise ValueError(
-            "The Data sheet contains no recognized field labels and destination cells. "
-            "AOF Desk will not use PDF_Extractor as a substitute."
-        )
-    catalog = read_label_catalog(workbook_path)
-    master_identity = read_master_identity(workbook_path)
+    recovery_schema = schema + [
+        item for item in configured
+        if "verify only" in str(item.get("target_cell", "")).casefold()
+    ]
+    recovered_fields = extract_schema_guided_text_fields(
+        str(pdf_path), recovery_schema, catalog, learning_store, form_scope,
+        skip_pages=skipped_pages,
+    )
+    # Prefer the direct label-to-value geometry when it resolves a row that the
+    # table grouper merged or left blank. Preserve separate repeated occurrences.
+    from aofdesk.services.learning import normalize_label
+    for recovered in recovered_fields:
+        recovered_key = normalize_label(recovered.get("english_label", ""))
+        recovered_box = recovered.get("row_bbox") or ()
+        recovered_y = (float(recovered_box[1]) + float(recovered_box[3])) / 2 if recovered_box else None
+        replacement_index = None
+        for index, existing in enumerate(fields):
+            if (int(existing.get("page") or 0) != int(recovered.get("page") or 0)
+                    or normalize_label(existing.get("english_label", "")) != recovered_key):
+                continue
+            existing_box = existing.get("row_bbox") or ()
+            if not existing_box or recovered_y is None:
+                continue
+            existing_y = (float(existing_box[1]) + float(existing_box[3])) / 2
+            if abs(existing_y - recovered_y) <= 12:
+                replacement_index = index
+                break
+        if replacement_index is None:
+            fields.append(recovered)
+        else:
+            existing = fields[replacement_index]
+            if recovered.get("value") and (
+                not str(existing.get("value") or "").strip()
+                or recovered.get("value_confidence", 0) > existing.get("value_confidence", 0)
+            ):
+                fields[replacement_index] = recovered
+    diagnostics["schema_guided_recovery_fields"] = len(recovered_fields)
+    diagnostics["paired_field_count_after_recovery"] = len(fields)
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
