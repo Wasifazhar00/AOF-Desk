@@ -128,6 +128,31 @@ if ($LASTEXITCODE -ne 0) { throw "Bundled Tesseract failed its real PDF OCR smok
 python scripts/write_asset_manifest.py --bundle-root "dist\AOF-Desk\_internal"
 if ($LASTEXITCODE -ne 0) { throw "Offline asset hash manifest generation failed." }
 
+# Launch the frozen application itself after all bundled assets are present.
+# A process that exits during startup indicates a missing import, Qt plugin,
+# or bundled runtime dependency that source-level smoke tests cannot catch.
+$AppExe = (Resolve-Path "dist\AOF-Desk\AOF-Desk.exe").Path
+$StartupStdout = Join-Path $env:TEMP "aofdesk-startup-smoke-out.txt"
+$StartupStderr = Join-Path $env:TEMP "aofdesk-startup-smoke-err.txt"
+$AppProcess = Start-Process -FilePath $AppExe -WorkingDirectory (Split-Path $AppExe) `
+    -PassThru -WindowStyle Hidden -RedirectStandardOutput $StartupStdout `
+    -RedirectStandardError $StartupStderr
+try {
+    Start-Sleep -Seconds 12
+    $AppProcess.Refresh()
+    if ($AppProcess.HasExited) {
+        $StartupError = if (Test-Path $StartupStderr) { Get-Content $StartupStderr -Raw } else { "" }
+        throw "Packaged AOF Desk exited during startup (exit code $($AppProcess.ExitCode)). $StartupError"
+    }
+    Write-Host "Packaged AOF Desk remained running for the 12-second startup smoke test."
+}
+finally {
+    if ($AppProcess -and !$AppProcess.HasExited) {
+        Stop-Process -Id $AppProcess.Id -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Item $StartupStdout, $StartupStderr -Force -ErrorAction SilentlyContinue
+}
+
 choco install innosetup --yes --no-progress
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
 $Iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
