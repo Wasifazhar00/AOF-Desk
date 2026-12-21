@@ -1016,7 +1016,7 @@ def extract_schema_guided_text_fields(
         return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", str(value or "")).casefold())
 
     catalog = label_catalog or {}
-    aliases: list[tuple[list[str], str]] = []
+    alias_map: dict[tuple[str, ...], tuple[str, bool]] = {}
     for item in schema:
         target = str(item.get("target_cell", "")).strip().upper()
         field_name = str(item.get("field", "")).strip()
@@ -1037,9 +1037,36 @@ def extract_schema_guided_text_fields(
                         str(rule.get("urdu_alias") or ""),
                     ])
         for alias in choices:
-            parts = tokens(alias)
-            if len(parts) >= 2 and parts not in [entry[0] for entry in aliases]:
-                aliases.append((parts, alias))
+            parts = tuple(tokens(alias))
+            if len(parts) >= 2:
+                alias_map[parts] = (alias, True)
+
+    # These labels are useful row boundaries even when the workbook does not
+    # send them to Data. Without them, neighbouring columns get glued together.
+    boundary_labels = (
+        "Place of Birth", "Nationality", "Marital Status", "Residence Status",
+        "Religion", "Gender", "Primary ID Document Type", "Country of Issue",
+        "Designation", "No. of years in Employment", "IBAN", "Currency",
+        "Referral Type", "Account Operation Mode", "Mode of Transactions",
+        "Zakat Exempted", "Zakat Exemption Type", "Purpose of Account",
+        "Estimated Annual Income", "Beneficial Ownership",
+        "Expected Monthly Credit Amount", "Expected No Of Debit Transactions",
+        "Expected No of Credit Transactions", "Next of Kin Name", "Next of Kin CNIC",
+        "Next of Kin Contact No", "Next of Kin Relationship", "Consumer Segment",
+        "City", "Tehsil", "Permanent Address", "Present Address",
+        "Paste passport size picture in", "case Account of Personal Withdrawal",
+        "Branch", "Date",
+    )
+    for label in boundary_labels:
+        parts = tuple(tokens(label))
+        if len(parts) >= 1 and parts not in alias_map:
+            alias_map[parts] = (label, False)
+
+    aliases = [
+        (list(parts), label, is_target)
+        for parts, (label, is_target) in alias_map.items()
+    ]
+    aliases.sort(key=lambda entry: (-len(entry[0]), -sum(map(len, entry[0]))))
     if not aliases:
         return []
 
@@ -1092,7 +1119,7 @@ def extract_schema_guided_text_fields(
                     continue
 
                 matches: list[tuple[int, int, str, list[str]]] = []
-                for alias_tokens, alias_text in aliases:
+                for alias_tokens, alias_text, is_target in aliases:
                     width = len(alias_tokens)
                     for start in range(0, len(flat_tokens) - width + 1):
                         if flat_tokens[start:start + width] == alias_tokens:
@@ -1104,7 +1131,7 @@ def extract_schema_guided_text_fields(
                                 for other_start, other_end, _name, _parts in matches
                             ):
                                 continue
-                            matches.append((start, end, alias_text, alias_tokens))
+                            matches.append((start, end, alias_text, alias_tokens, is_target))
                 if not matches:
                     continue
                 matches.sort(key=lambda value: (value[0], -(value[1] - value[0])))
@@ -1115,10 +1142,14 @@ def extract_schema_guided_text_fields(
                     if selected_matches and selected_matches[-1][0] == match[0]:
                         if match[1] > selected_matches[-1][1]:
                             selected_matches[-1] = match
+                        elif match[1] == selected_matches[-1][1] and match[4]:
+                            selected_matches[-1] = match
                     else:
                         selected_matches.append(match)
 
-                for match_index, (start, end, alias_text, alias_tokens) in enumerate(selected_matches):
+                for match_index, (start, end, alias_text, alias_tokens, is_target) in enumerate(selected_matches):
+                    if not is_target:
+                        continue
                     label_first = token_word_indexes[start]
                     label_last = token_word_indexes[end - 1]
                     next_label_word = (
