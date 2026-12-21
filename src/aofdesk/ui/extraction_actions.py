@@ -74,6 +74,14 @@ def select_pdf_region(window):
 
 def apply_saved_region_anchor(window):
     """OCR a selected review field using an exact-fingerprint saved region."""
+    if not window.pdf_path or Path(window.pdf_path).suffix.casefold() not in {
+        ".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp",
+    }:
+        QMessageBox.information(
+            window, "Area OCR unavailable",
+            "Saved page regions apply only to PDFs and images. Word documents use text-based matching.",
+        )
+        return
     table = getattr(window, "learning_region_preview_table", None)
     if table is None or table.currentRow() < 0:
         QMessageBox.information(window, "Select a saved region",
