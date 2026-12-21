@@ -2403,6 +2403,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     and self.identity_reconciliation.get("blocked") else
                     "Review only · no Data destination" if item.get("review_only") else
                     "Not applicable" if item.get("not_applicable") else
+                    "Possible N/A · verify" if item.get("applicability_hint") else
                     "Not found" if item.get("not_found") else
                     "Ambiguous label" if item.get("ambiguous") else
                     "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
