@@ -82,9 +82,10 @@ def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
                 font_size = min((x1 - x0) / natural_width, (y1 - y0) * 1.4)
                 if font_size <= 0:
                     continue
+                baseline = pymupdf.Point(x0, y1) * page.derotation_matrix
                 page.insert_text(
-                    pymupdf.Point(x0, y1), word, fontsize=font_size,
-                    render_mode=3,
+                    baseline, word, fontsize=font_size,
+                    rotate=page.rotation, render_mode=3,
                 )
             if progress_cb:
                 progress_cb("full-page OCR", completed, len(scans), None,
