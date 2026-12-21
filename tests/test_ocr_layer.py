@@ -58,3 +58,47 @@ def test_text_pdf_does_not_create_ocr_copy(tmp_path):
 
     assert ocr_layer.make_searchable(str(source), str(destination)) == []
     assert not destination.exists()
+
+
+
+def test_scan_detection_handles_multiple_image_tiles(tmp_path):
+    image_path = tmp_path / "tiles.png"
+    Image.new("RGB", (1200, 1600), "white").save(image_path)
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    # Two adjacent image rectangles cover the whole page; neither is >80%.
+    page.insert_image(fitz.Rect(0, 0, 306, 792), filename=str(image_path))
+    page.insert_image(fitz.Rect(306, 0, 612, 792), filename=str(image_path))
+    path = tmp_path / "tiled.pdf"
+    document.save(path)
+    document.close()
+    with fitz.open(path) as opened:
+        assert ocr_layer._is_scan(opened[0])
+
+
+def test_make_searchable_reports_progress_and_honors_cancel(tmp_path, monkeypatch):
+    source = tmp_path / "scan.pdf"
+    destination = tmp_path / "searchable.pdf"
+    _image_pdf(source)
+    monkeypatch.setattr(
+        ocr_layer, "_ocr_one",
+        lambda job: (job[1], [(50.0, 50.0, 110.0, 68.0, "Customer")]),
+    )
+    updates = []
+    pages = ocr_layer.make_searchable(
+        str(source), str(destination), progress_cb=lambda *args: updates.append(args),
+    )
+    assert pages == [0]
+    assert len(updates) == 2
+    assert updates[-1][1:3] == (1, 1)
+
+    class Cancelled:
+        @staticmethod
+        def is_cancelled():
+            return True
+
+    cancelled_destination = tmp_path / "cancelled.pdf"
+    assert ocr_layer.make_searchable(
+        str(source), str(cancelled_destination), cancel_token=Cancelled(),
+    ) == []
+    assert not cancelled_destination.exists()
