@@ -64,6 +64,10 @@ def test_full_page_ocr_is_cached_for_unchanged_pdf_and_invalidated_on_change(tmp
     pdf.touch()
     ocr.ocr_pdf_page_data(pdf, 0)
     assert len(calls) == 2
+    monkeypatch.setenv("AOF_OCR_THOROUGH", "1")
+    ocr.ocr_pdf_page_data(pdf, 0)
+    assert len(calls) == 3
+    assert calls[-1][-1] is True
 
 
 def test_region_ocr_cache_uses_selection_and_pdf_version(tmp_path, monkeypatch):
@@ -85,6 +89,9 @@ def test_region_ocr_cache_uses_selection_and_pdf_version(tmp_path, monkeypatch):
     assert len(calls) == 1
     ocr.ocr_pdf_region_data(pdf, 0, (0.1, 0.2, 0.7, 0.3))
     assert len(calls) == 2
+    ocr.ocr_pdf_region_data(pdf, 0, rect, fast=True)
+    assert len(calls) == 3
+    assert calls[-1][-1] is True
 
 
 def test_startup_ocr_asset_check_reports_missing_language_files(tmp_path, monkeypatch):
