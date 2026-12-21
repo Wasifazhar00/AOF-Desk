@@ -69,3 +69,31 @@ def test_import_rejects_invalid_region_anchor_without_partial_changes(tmp_path):
     with pytest.raises(ValueError, match="no valid label mappings"):
         store.import_rules(source)
     assert store.rules == before
+
+
+def test_restore_rejects_corrupted_backup_without_touching_destination(tmp_path):
+    import pytest
+
+    source = tmp_path / "master.xlsx"
+    source.write_bytes(b"original backup bytes")
+    backup = backup_file(source, tmp_path / "backups")
+    destination = tmp_path / "destination.xlsx"
+    destination.write_bytes(b"keep this destination")
+    backup.write_bytes(b"corrupted backup bytes")
+
+    with pytest.raises(OSError, match="integrity check failed"):
+        restore_backup(backup, destination)
+    assert destination.read_bytes() == b"keep this destination"
+
+
+def test_backup_sidecar_contains_sha256_and_restore_is_verified(tmp_path):
+    import hashlib
+
+    source = tmp_path / "master.xlsx"
+    source.write_bytes(b"verified bytes")
+    backup = backup_file(source, tmp_path / "backups")
+    expected = hashlib.sha256(source.read_bytes()).hexdigest()
+    assert backup.with_name(backup.name + ".sha256").read_text().strip() == expected
+    source.write_bytes(b"changed")
+    restore_backup(backup, source)
+    assert source.read_bytes() == b"verified bytes"

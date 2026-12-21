@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+import hashlib
+import os
 import shutil
+import uuid
 
 
 def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90,
@@ -28,6 +31,7 @@ def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90,
         if expired or over_limit:
             try:
                 item.unlink()
+                item.with_name(item.name + ".sha256").unlink(missing_ok=True)
                 removed.append(item)
             except OSError:
                 continue
@@ -78,6 +82,24 @@ def cleanup_working_copies(directory: str | Path, older_than_days: int = 30,
     return removed
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_checksum(path: Path, digest: str) -> None:
+    sidecar = path.with_name(path.name + ".sha256")
+    temporary = sidecar.with_name(f".{sidecar.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(digest + "\\n", encoding="ascii")
+        os.replace(temporary, sidecar)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Path:
     src = Path(source).expanduser().resolve()
     if not src.is_file():
@@ -90,10 +112,19 @@ def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Pat
     while destination.exists():
         destination = folder / f"{src.stem}_{stamp}-{collision}{src.suffix}"
         collision += 1
-    shutil.copy2(src, destination)
-    if destination.stat().st_size != src.stat().st_size:
+    temporary = destination.with_name(f".{destination.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        shutil.copy2(src, temporary)
+        source_hash = _sha256(src)
+        if _sha256(temporary) != source_hash:
+            raise OSError("The workbook backup failed SHA-256 verification.")
+        os.replace(temporary, destination)
+        _write_checksum(destination, source_hash)
+    except Exception:
+        temporary.unlink(missing_ok=True)
         destination.unlink(missing_ok=True)
-        raise OSError("The workbook backup failed its size verification.")
+        destination.with_name(destination.name + ".sha256").unlink(missing_ok=True)
+        raise
     prune_backups(folder, prefix=f"{src.stem}_")
     return destination
 
@@ -104,12 +135,23 @@ def restore_backup(backup: str | Path, destination: str | Path) -> Path:
         raise FileNotFoundError(src)
     if src == dst:
         raise ValueError("Restore destination must be different from the backup.")
+    sidecar = src.with_name(src.name + ".sha256")
+    if sidecar.is_file():
+        expected = sidecar.read_text(encoding="ascii").strip().split()[0]
+        if not expected or _sha256(src) != expected:
+            raise OSError("Backup integrity check failed; restore was not performed.")
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
         backup_file(dst)
-    shutil.copy2(src, dst)
+    temporary = dst.with_name(f".{dst.name}.{uuid.uuid4().hex}.restore")
+    try:
+        shutil.copy2(src, temporary)
+        if _sha256(src) != _sha256(temporary):
+            raise OSError("Restored workbook failed SHA-256 verification.")
+        os.replace(temporary, dst)
+    finally:
+        temporary.unlink(missing_ok=True)
     return dst
-
 
 def list_backups(directory: str | Path) -> list[Path]:
     folder = Path(directory)
