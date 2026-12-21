@@ -164,6 +164,11 @@ def test_verified_correction_read_task_reads_only_explicit_column_j_values(tmp_p
         source, native=False, working_dir=tmp_path / "working"
     )(lambda *args: None, _Token())
     working = Path(setup["working_copy"])
+    # The review sheet is created lazily on the first candidate sync, not
+    # during workbook selection/import.
+    make_candidate_write_task(working, [], native=False)(
+        lambda *args: None, _Token()
+    )
     workbook = load_workbook(working)
     workbook["AOF_Extraction"]["C2"] = "E1"
     workbook["AOF_Extraction"]["J2"] = "Verified English Name"
