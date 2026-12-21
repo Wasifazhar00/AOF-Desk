@@ -18,11 +18,11 @@ on:
       - "docs/INDRA_MODEL_LICENSE.txt"
       - "docs/INDRA_PERSONAL_USE.md"
 
-# Serialize heavyweight Windows packaging runs. Rapid source commits should
-# not consume several Windows runners simultaneously or compete for downloads.
+# Keep only the newest main revision in the Windows packaging queue.
+# A stale build must not block the final package for the current source.
 concurrency:
   group: aof-desk-windows-build
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
