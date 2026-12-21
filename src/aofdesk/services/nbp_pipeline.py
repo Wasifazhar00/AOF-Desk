@@ -513,7 +513,12 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
 
     with tempfile.TemporaryDirectory(prefix="aofdesk-ocr-") as temporary:
         searchable_copy = Path(temporary) / "searchable-copy.pdf"
-        scanned_indexes = make_searchable(str(source), str(searchable_copy), tesseract)
+        scanned_indexes = make_searchable(
+            str(source), str(searchable_copy), tesseract,
+            progress_cb=progress_cb, cancel_token=cancel_token,
+        )
+        if cancel_token and cancel_token.is_cancelled():
+            return {"cancelled": True}
         extraction_source = searchable_copy if scanned_indexes else source
         result = _run_nbp_extraction_searchable(
             extraction_source,
