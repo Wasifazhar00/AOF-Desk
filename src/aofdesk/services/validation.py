@@ -1,6 +1,7 @@
 """Banking-field validation helpers used before customer data is approved."""
 from __future__ import annotations
 
+import math
 import re
 from datetime import date, datetime
 
@@ -191,4 +192,4 @@ def confidence_requires_review(source: str, confidence, low_confidence_words: in
         score = float(confidence)
     except (TypeError, ValueError):
         return True
-    return score < LOW_CONFIDENCE_THRESHOLD
+    return not math.isfinite(score) or score < LOW_CONFIDENCE_THRESHOLD

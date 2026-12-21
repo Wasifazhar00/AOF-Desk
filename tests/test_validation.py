@@ -79,3 +79,13 @@ def test_low_ocr_confidence_requires_review():
     assert confidence_requires_review("Tesseract OCR", 90, low_confidence_words=2)
     assert not confidence_requires_review("Native PDF text", None)
     assert not confidence_requires_review("Tesseract OCR", 88)
+
+
+def test_non_finite_ocr_confidence_always_requires_review():
+    for score in (float("nan"), float("inf"), float("-inf")):
+        assert confidence_requires_review("Tesseract OCR", score)
+
+
+def test_invalid_ocr_confidence_always_requires_review():
+    for score in ("not-a-score", object()):
+        assert confidence_requires_review("Tesseract OCR", score)

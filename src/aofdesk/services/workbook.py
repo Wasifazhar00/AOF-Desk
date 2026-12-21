@@ -93,6 +93,10 @@ def inspect_workbook(path: str | Path) -> dict:
 def save_cell_updates(source: str | Path, destination: str | Path,
                       updates: list[dict], backup_dir: str | Path | None = None,
                       backup_reference: str | Path | None = None) -> Path:
+    """Write reviewed updates to a validated temporary workbook, then atomically replace output."""
+    import os
+    import uuid
+
     source, destination = Path(source), Path(destination)
     if source.resolve() == destination.resolve():
         raise ValueError("Output must be a new file; source workbook is read-only.")
@@ -103,6 +107,10 @@ def save_cell_updates(source: str | Path, destination: str | Path,
     backup = backup_file(backup_reference or source, backup_dir)
     if destination.exists():
         backup_file(destination, backup_dir)
+
+    temp_destination = destination.with_name(
+        f".{destination.stem}.{uuid.uuid4().hex}.tmp{destination.suffix}"
+    )
     wb = load_workbook(source, keep_vba=source.suffix.lower() == ".xlsm")
     try:
         for item in updates:
@@ -135,19 +143,27 @@ def save_cell_updates(source: str | Path, destination: str | Path,
                     f"Holder: {provenance.get('holder_index', 1)}",
                     f"Occurrence: {provenance.get('occurrence_role', 'primary')}",
                 ]
-                target.comment = Comment("\n".join(details), "AOF Desk")
-        # openpyxl preserves formulas but does not calculate them. Mark the
-        # workbook for a full Excel recalculation so linked form sheets refresh
-        # from the updated Data master sheet when the output is opened.
+                target.comment = Comment("\\n".join(details), "AOF Desk")
         if getattr(wb, "calculation", None) is not None:
             wb.calculation.calcMode = "auto"
             wb.calculation.fullCalcOnLoad = True
             wb.calculation.forceFullCalc = True
-        wb.save(destination)
+        wb.save(temp_destination)
     finally:
         wb.close()
-    return backup
 
+    try:
+        # Re-open the generated package before replacing a prior output.
+        check = load_workbook(
+            temp_destination, read_only=True,
+            keep_vba=temp_destination.suffix.lower() == ".xlsm",
+            data_only=False,
+        )
+        check.close()
+        os.replace(temp_destination, destination)
+    finally:
+        temp_destination.unlink(missing_ok=True)
+    return backup
 
 def prepare_working_copy(source: str | Path, working_dir: str | Path | None = None) -> Path:
     """Compatibility fallback: create a copy and add the private review sheet.

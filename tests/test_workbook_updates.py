@@ -35,3 +35,21 @@ def test_data_update_marks_linked_formulas_for_excel_recalculation(tmp_path):
         assert result.calculation.forceFullCalc is True
     finally:
         result.close()
+
+
+def test_failed_save_keeps_existing_destination_unchanged(tmp_path):
+    source = tmp_path / "source.xlsx"
+    destination = tmp_path / "reviewed.xlsx"
+    wb = Workbook()
+    wb.active["A1"] = "source"
+    wb.save(source)
+    wb.close()
+    destination.write_bytes(b"existing-output")
+
+    import pytest
+    with pytest.raises(ValueError, match="Unknown decision"):
+        save_cell_updates(source, destination, [
+            {"sheet": "Sheet", "cell": "A1", "decision": "invalid"}
+        ])
+    assert destination.read_bytes() == b"existing-output"
+    assert not list(tmp_path.glob(".reviewed.*.tmp.xlsx"))
