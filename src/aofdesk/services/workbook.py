@@ -526,7 +526,7 @@ def clear_customer_values_ooxml(path: str | Path, cells: list[str]) -> Path:
     for address in unique_cells:
         reference = address.encode("ascii")
         pattern = re.compile(
-            rb'<c\\b(?=[^>]*\\br="' + reference + rb'")[^>]*(?:/>|>.*?</c>)',
+            rb'<c\b(?=[^>]*\br="' + reference + rb'")[^>]*(?:/>|>.*?</c>)',
             re.DOTALL,
         )
         formula_found = False
@@ -541,17 +541,17 @@ def clear_customer_values_ooxml(path: str | Path, cells: list[str]) -> Path:
                 return raw
             opening = raw[:opening_end + 1]
             inner = raw[opening_end + 1:raw.rfind(b"</c>")]
-            if re.search(rb"<f\\b", inner):
+            if re.search(rb"<f\b", inner):
                 formula_found = True
                 return raw
             had_value = bool(
-                re.search(rb"<v\\b", inner) or re.search(rb"<is\\b", inner)
+                re.search(rb"<v\b", inner) or re.search(rb"<is\b", inner)
             )
             if not had_value:
                 return raw
-            inner = re.sub(rb"<v\\b[^>]*>.*?</v>", b"", inner, flags=re.DOTALL)
-            inner = re.sub(rb"<is\\b[^>]*>.*?</is>", b"", inner, flags=re.DOTALL)
-            opening = re.sub(rb'\\s+t="[^"]+"', b"", opening)
+            inner = re.sub(rb"<v\b[^>]*>.*?</v>", b"", inner, flags=re.DOTALL)
+            inner = re.sub(rb"<is\b[^>]*>.*?</is>", b"", inner, flags=re.DOTALL)
+            opening = re.sub(rb'\s+t="[^"]+"', b"", opening)
             cleared += 1
             if not inner.strip():
                 return opening[:-1] + b"/>"
