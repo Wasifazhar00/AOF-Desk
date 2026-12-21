@@ -370,7 +370,7 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
         raw = str(value if value is not None else "")
         safe = "".join(
             char for char in raw
-            if char in "\\t\\n\\r" or ord(char) >= 0x20
+            if char in "\t\n\r" or ord(char) >= 0x20
         )
         return escape(safe)
 
