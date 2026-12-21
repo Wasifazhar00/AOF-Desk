@@ -152,8 +152,12 @@ def _table_rows(page: fitz.Page, found_tables=None):
 
 
 def _needs_lynxtsr_refinement(rows: list[list[tuple]]) -> bool:
-    """Always obtain a local ML structure second opinion when a table exists."""
-    return any(row for row in rows)
+    """Identify weak native grids; the model second opinion runs for all tables."""
+    populated = [row for row in rows if row]
+    if not populated:
+        return False
+    multi_cell_rows = sum(1 for row in populated if len(row) >= 2)
+    return multi_cell_rows == 0 or multi_cell_rows / len(populated) < 0.25
 
 
 def _table_structure_metrics(rows: list[list[tuple]]) -> dict:
@@ -926,8 +930,8 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             rows = _table_rows(page, found_tables=found_tables)
             if rows:
                 page_table_engine = "pymupdf_find_tables"
-                if _needs_lynxtsr_refinement(rows):
-                    native_metrics = _table_structure_metrics(rows)
+                native_metrics = _table_structure_metrics(rows)
+                if _needs_lynxtsr_refinement(rows) or rows:
                     model_rows = _lynxtsr_table_rows(
                         page, diagnostics, found_tables=found_tables
                     )
@@ -944,7 +948,15 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                             model_metrics["paired_row_ratio"]
                             + min(4, model_metrics["cells"] / max(1, model_metrics["rows"])) * 0.025
                         )
-                        accepted = coverage >= 0.98 and model_score > native_score + 0.005
+                        contains_inline_fields = any(
+                            INLINE_PATTERN.match(str(text or ""))
+                            for row in rows for text, _bbox in row
+                        )
+                        accepted = (
+                            coverage >= 0.98
+                            and model_score > native_score + 0.005
+                            and not contains_inline_fields
+                        )
                         if accepted:
                             rows = model_rows
                             page_table_engine = "lynxtsr_structure_native_text"
