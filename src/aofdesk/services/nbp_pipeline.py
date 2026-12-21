@@ -271,8 +271,14 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
     def value_key(value):
         return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
 
+    def label_key(field):
+        return (
+            normalize_label(field.get("english_label", ""))
+            or normalize_label(field.get("urdu_label", ""))
+        )
+
     for recovered in recovered_fields:
-        recovered_key = (normalize_label(recovered.get("english_label", ""))\n                         or normalize_label(recovered.get("urdu_label", "")))
+        recovered_key = label_key(recovered)
         recovered_box = recovered.get("row_bbox") or ()
         recovered_y = (
             (float(recovered_box[1]) + float(recovered_box[3])) / 2
@@ -282,7 +288,7 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
         for index, existing in enumerate(fields):
             if (
                 int(existing.get("page") or 0) != int(recovered.get("page") or 0)
-                or (normalize_label(existing.get("english_label", ""))\n                    or normalize_label(existing.get("urdu_label", ""))) != recovered_key
+                or label_key(existing) != recovered_key
             ):
                 continue
             existing_box = existing.get("row_bbox") or ()
