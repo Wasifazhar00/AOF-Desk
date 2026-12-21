@@ -49,31 +49,14 @@ def make_workbook_setup_task(source, *, native=True, working_dir=None, backup_pa
         template_path = install_template(source_path, destination_dir=managed_folder)
         cancel_token.raise_if_cancelled()
         progress("Workbook setup", 18, 100, None, "Portable template installed; creating a separate customer working copy…")
-        if native:
-            com = None
-            try:
-                com = _com_initialize()
-                from .excel_workbook import prepare_working_copy_with_excel
-
-                def report_excel_progress(stage, percent, message):
-                    # Reserve the first/last portions for backup and inspection;
-                    # the Excel preparation itself reports real stage progress.
-                    mapped = 18 + round(percent * 0.68)
-                    progress(stage, mapped, 100, None, message)
-
-                working = prepare_working_copy_with_excel(
-                    template_path, working_dir=folder,
-                    progress_callback=report_excel_progress,
-                )
-            except Exception as exc:
-                return {"mode": "workbook_setup", "native_error": str(exc),
-                        "source": str(source_path), "backup": str(backup)}
-            finally:
-                if com is not None:
-                    com.CoUninitialize()
-        else:
-            working = prepare_working_copy(template_path, working_dir=folder)
-            progress("Workbook setup", 82, 100, None, "Writable customer copy created; checking form sheets…")
+        # Import must not launch Excel or recalculate a large workbook. A
+        # byte-for-byte copy preserves every workbook feature and is immediately
+        # ready for schema reading. Excel is reserved for explicit write/reset
+        # operations, not file selection.
+        from .workbook import prepare_working_copy_snapshot
+        working = prepare_working_copy_snapshot(template_path, working_dir=folder)
+        progress("Workbook setup", 82, 100, None,
+                 "Exact workbook copy created without opening Excel; checking sheet metadata…")
         try:
             cancel_token.raise_if_cancelled()
             progress("Workbook inspection", 90, 100, None,
