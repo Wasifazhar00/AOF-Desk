@@ -364,6 +364,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                 fields[replacement_index] = recovered
     diagnostics["schema_guided_recovery_fields"] = len(recovered_fields)
     diagnostics["paired_field_count_after_recovery"] = len(fields)
+    fields = _exclude_unrequested_fields(fields)
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
