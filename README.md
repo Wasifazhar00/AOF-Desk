@@ -46,9 +46,11 @@ The built-in HTML preview and optional approximate PDF fallback preserve cell te
 - GitHub Actions uploaded both the installer and portable package: [download from the successful Windows validation run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50812167995).
 - Recorded package footprint: installer executable 289.14 MiB; extracted portable folder 663.36 MiB. The uploaded installer artifact is about 288.65 MiB and the uploaded portable artifact about 355.87 MiB. The large portable footprint includes offline OCR / table / multilingual model assets.
 
-This is a **validated engineering build**, not a production or FINAL VERSION release. A clean-machine operator acceptance test with the real workbook and representative Urdu/English AOF PDFs is still outstanding. OCR quality varies with scan resolution, skew, handwriting, and print quality; extracted values always require human review. See `docs/RELEASE_CHECKLIST.md`.
+This is a **validated personal-use engineering build**, not a production or FINAL VERSION release. A clean-machine operator acceptance test with the real workbook and representative Urdu/English AOF PDFs is still outstanding. OCR quality varies with scan resolution, skew, handwriting, and print quality; extracted values always require human review. See `docs/RELEASE_CHECKLIST.md`.
 
-Distribution also has unresolved licence gates. PyMuPDF requires an appropriate AGPL-compliant distribution or commercial licensing path, and the bundled full Indra model has a separate modified OpenRAIL-M licence restricted to personal/research use. Do not use that model for employer, bank, customer, third-party, or commercial work, or redistribute the package, until the applicable licence permissions are confirmed. See `docs/LICENSING.md`.
+**Personal-use boundary:** the owner has specified that AOF Desk is for their own personal use only, not for redistribution or third-party/employer/bank/customer use. PyMuPDF's AGPL terms and the bundled Indra multilingual model's modified OpenRAIL-M terms still apply. Indra is optional and off by default; its licence includes a share-alike condition for model outputs, so keep Indra-derived OCR candidates and outputs private unless the complete licence permits the intended sharing. Do not redistribute the installer or portable package. See `docs/LICENSING.md` and `docs/INDRA_PERSONAL_USE.md`.
+
+**Repository visibility note:** this GitHub repository is currently public. Public source and Actions artifacts may be accessible to other people; that does not match a strict personal-only distribution boundary. Consider making the repository private before treating the project and its packages as private. I have not changed repository visibility.
 
 ## Safety
 

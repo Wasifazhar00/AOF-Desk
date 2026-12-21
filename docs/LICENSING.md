@@ -1,4 +1,4 @@
-# AOF Desk licensing decision — action required before redistribution
+# AOF Desk — personal-use licensing notes
 
 AOF Desk currently has no root project `LICENSE` file. This is intentional until the owner chooses a distribution model; do not treat the public GitHub repository as permission to redistribute the application.
 
@@ -17,9 +17,17 @@ The exact obligations depend on how the application is used and distributed. Thi
 - **Proprietary/internal distribution:** obtain the appropriate commercial PyMuPDF license from Artifex before distributing the binary under closed-source terms.
 - **Permissive open-source distribution:** replace PyMuPDF with a permissively licensed PDF engine, validate text extraction/rendering/OCR region coordinates and form fidelity, then select a compatible project license such as MIT or Apache-2.0.
 
-## Current release gate
+## Personal-use operating boundary
 
-Until the owner confirms one of these paths, AOF Desk must not be advertised as having a completed project license or be redistributed externally. The current CI artifacts are engineering test packages, not a licensing clearance.
+The owner's stated intention is to run AOF Desk personally on their own Windows computer, not to distribute the application or offer it as a service.
+
+- Keep the application and its packages for the owner's own private use. Do not publish, sell, lend, or redistribute the installer, portable folder, or a copy of the application unless the relevant PyMuPDF and other third-party licence conditions have first been satisfied.
+- Private local use of the AGPL edition is different from conveying copies to other people. Do not infer that private use grants permission to redistribute a closed-source binary. If the app is later shared, the owner must choose and satisfy an appropriate AGPL-compliant or commercial licensing route.
+- The app's main extraction path uses native PDF text and Tesseract. The full Indra multilingual second-opinion engine is optional and must remain disabled unless the owner explicitly chooses it.
+- Indra's modified OpenRAIL-M licence contains an output share-alike clause. Keep any Indra-generated OCR candidates and derived outputs private; do not share or submit Indra-derived output to another person or organization without first checking the full licence and obtaining any permissions that may be needed.
+- Customer, employer, bank, or other third-party use is outside the stated personal-use scope. Do not use the Indra model for those purposes under this personal-use setup.
+
+This is engineering guidance, not legal advice. The complete third-party licences bundled with the application control.
 
 
 ## Indra OCR model licence boundary
