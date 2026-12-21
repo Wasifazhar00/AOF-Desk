@@ -12,6 +12,13 @@ def test_urdu_unicode_ranges_are_recognized():
     assert not is_urdu_char("A")
 
 
+def test_schema_label_tokenizer_preserves_urdu_aliases():
+    from aofdesk.services.nbp_table_extraction import _schema_label_tokens
+
+    assert _schema_label_tokens("رقم الحساب") == ["رقم", "الحساب"]
+    assert _schema_label_tokens("CNIC نمبر") == ["cnic", "نمبر"]
+
+
 def test_pattern_c_regex_and_section_pattern_d():
     match = INLINE_PATTERN.match("Account Type: Current(اکاؤنٹ کی قسم)")
     assert match

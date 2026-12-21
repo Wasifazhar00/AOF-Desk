@@ -1175,6 +1175,15 @@ def _semantic_value_error(item: dict, value: str) -> str:
 
 
 
+def _schema_label_tokens(value: str) -> list[str]:
+    """Tokenize English and Urdu labels without dropping Arabic-script words."""
+    normalized = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    return re.findall(
+        r"[a-z0-9]+|[\\u0600-\\u06FF\\u0750-\\u077F\\uFB50-\\uFDFF\\uFE70-\\uFEFF]+",
+        normalized,
+    )
+
+
 def extract_schema_guided_text_fields(
     pdf_path: str,
     schema: list[dict],
@@ -1189,9 +1198,6 @@ def extract_schema_guided_text_fields(
     merges a value with the next label. It uses only local PDF text and geometry;
     no customer data leaves the machine and no whole-page OCR is required.
     """
-    def tokens(value: str) -> list[str]:
-        return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", str(value or "")).casefold())
-
     catalog = label_catalog or {}
     alias_map: dict[tuple[str, ...], tuple[str, bool]] = {}
     for item in schema:
@@ -1214,8 +1220,9 @@ def extract_schema_guided_text_fields(
                         str(rule.get("urdu_alias") or ""),
                     ])
         for alias in choices:
-            parts = tuple(tokens(alias))
-            if len(parts) >= 2 or (
+            parts = tuple(_schema_label_tokens(alias))
+            has_urdu = any(is_urdu_char(char) for char in alias)
+            if len(parts) >= 2 or has_urdu or (
                 len(parts) == 1 and parts[0] in {
                     "city", "iban", "cnic", "gender", "email", "mobile",
                     "currency", "nationality", "religion", "occupation",
@@ -1385,9 +1392,10 @@ def extract_schema_guided_text_fields(
                         max(label_bbox[2], value_bbox[2]),
                         max(label_bbox[3], value_bbox[3]),
                     )
+                    alias_is_urdu = any(is_urdu_char(char) for char in alias_text)
                     recovered.append({
-                        "english_label": alias_text,
-                        "urdu_label": "",
+                        "english_label": "" if alias_is_urdu else alias_text,
+                        "urdu_label": alias_text if alias_is_urdu else "",
                         "value": value,
                         "source_english": "schema_guided_native_text",
                         "source_urdu": "not_used",
