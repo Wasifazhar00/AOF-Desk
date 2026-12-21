@@ -162,6 +162,55 @@ if (!(Test-Path $Iscc)) { throw "Inno Setup compiler not found." }
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
 if (!(Test-Path "dist\installer\AOF-Desk-Setup-x64.exe")) { throw "Installer output missing." }
 
+# Exercise the actual installer and uninstaller in an isolated runner directory.
+# This catches missing installer payloads and broken install-time paths before
+# CI publishes the portable and installer artifacts.
+$InstallSmokeDir = Join-Path $env:RUNNER_TEMP "AOF-Desk-Install-Smoke"
+if (Test-Path $InstallSmokeDir) {
+    Remove-Item $InstallSmokeDir -Recurse -Force
+}
+$InstallerPath = (Resolve-Path "dist\installer\AOF-Desk-Setup-x64.exe").Path
+$InstallProcess = Start-Process -FilePath $InstallerPath -ArgumentList @(
+    "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=$InstallSmokeDir"
+) -Wait -PassThru
+if ($InstallProcess.ExitCode -ne 0) {
+    throw "Silent installer validation failed with exit code $($InstallProcess.ExitCode)."
+}
+$InstalledExe = Join-Path $InstallSmokeDir "AOF-Desk.exe"
+if (!(Test-Path $InstalledExe)) { throw "Installer did not place AOF-Desk.exe in the target directory." }
+if (!(Test-Path (Join-Path $InstallSmokeDir "tesseract\tesseract.exe"))) {
+    throw "Installer omitted the bundled Tesseract executable."
+}
+foreach ($Language in @("eng", "urd")) {
+    if (!(Test-Path (Join-Path $InstallSmokeDir "tesseract\tessdata\$Language.traineddata"))) {
+        throw "Installer omitted the $Language OCR language model."
+    }
+}
+$InstalledProcess = Start-Process -FilePath $InstalledExe -WorkingDirectory $InstallSmokeDir `
+    -PassThru -WindowStyle Hidden
+try {
+    Start-Sleep -Seconds 12
+    $InstalledProcess.Refresh()
+    if ($InstalledProcess.HasExited) {
+        throw "Installed AOF Desk exited during startup (exit code $($InstalledProcess.ExitCode))."
+    }
+    Write-Host "Installed AOF Desk remained running for the 12-second startup smoke test."
+}
+finally {
+    if ($InstalledProcess -and !$InstalledProcess.HasExited) {
+        Stop-Process -Id $InstalledProcess.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+$Uninstaller = Join-Path $InstallSmokeDir "unins000.exe"
+if (!(Test-Path $Uninstaller)) { throw "Installer did not create its uninstaller." }
+$UninstallProcess = Start-Process -FilePath $Uninstaller -ArgumentList @(
+    "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+) -Wait -PassThru
+if ($UninstallProcess.ExitCode -ne 0) {
+    throw "Silent uninstall validation failed with exit code $($UninstallProcess.ExitCode)."
+}
+if (Test-Path $InstalledExe) { throw "Uninstaller left AOF-Desk.exe behind." }
+Remove-Item $InstallSmokeDir -Recurse -Force -ErrorAction SilentlyContinue
 
 # Report actual distributable footprint and keep it with the portable build.
 $PortableFiles = Get-ChildItem "dist\AOF-Desk" -File -Recurse
