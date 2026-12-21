@@ -439,6 +439,7 @@ def test_learning_advanced_region_preview_and_merge_controls_exist(qapp):
 def test_beginner_extraction_hides_advanced_buttons_and_columns(qapp):
     QSettings("AOFDesk", "AOFDesk").setValue("ui_mode", "Beginner")
     window = MainWindow()
+    window.mode_combo.setCurrentText("Beginner")
     assert window.nav.isRowHidden(5)
     assert window.nav.isRowHidden(6)
     for column in (3, 5, 6, 7, 8, 10, 11):
