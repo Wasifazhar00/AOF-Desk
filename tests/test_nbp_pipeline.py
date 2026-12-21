@@ -46,6 +46,7 @@ def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
     catalog = workbook.create_sheet("Labels")
     catalog.append(["Canonical", "Aliases", "Signature", "Urdu"])
     catalog.append(["CIF Number", "CIF No", "", ""])
+    catalog.append(["Mandate of Account", "Account Operation Mode", "", ""])
     catalog.append(["Address Line 2", "City", "", ""])
     workbook.save(workbook_path)
     workbook.close()
@@ -54,7 +55,7 @@ def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
     candidates = {item["field"]: item for item in result["candidates"]}
     assert candidates["Account Number"]["value"] == "1234567890"
     assert candidates["CIF Number"]["value"] == "98765432"
-    assert candidates["Mandate of Account"]["value"] == "INDIVIDUAL"
+    assert candidates["Mandate of Account"]["value"] == "Single"
     assert candidates["Gender"]["value"] == "FEMALE"
     assert candidates["Address Line 1"]["value"] == "HOUSE 12 MODEL TOWN"
     assert candidates["Address Line 2"]["value"] == "LAYYAH"

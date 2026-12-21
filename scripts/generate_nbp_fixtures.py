@@ -75,7 +75,7 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
         _line(page, x, ys[0], x, ys[-1])
     sample_rows = [
         ("Account Number", "1234567890", "CIF No", "98765432"),
-        ("Customer Type", "INDIVIDUAL", "Gender", "FEMALE"),
+        ("Account Operation Mode", "Single", "Gender", "FEMALE"),
         ("Present Address", "HOUSE 12 MODEL TOWN", "City", "LAYYAH"),
     ]
     for row_index, values in enumerate(sample_rows):
