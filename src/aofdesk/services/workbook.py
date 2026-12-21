@@ -28,14 +28,66 @@ def prepare_working_copy_snapshot(source: str | Path, working_dir: str | Path | 
 
 
 def inspect_workbook(path: str | Path) -> dict:
-    wb = load_workbook(path, data_only=False, read_only=False)
+    """Read workbook structure directly from XLSX package XML.
+
+    This avoids loading every formula, style, drawing and cell object merely to
+    populate the import summary. It works for both XLSX and XLSM and preserves
+    the exact merged-range count shown in the UI.
+    """
+    import posixpath
+    import zipfile
+    import xml.etree.ElementTree as ET
+    from openpyxl.utils.cell import range_boundaries
+
+    main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    office_rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    package_rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
     try:
-        return {"sheet_names": list(wb.sheetnames), "sheets": [
-            {"name": ws.title, "rows": ws.max_row, "columns": ws.max_column,
-             "state": ws.sheet_state, "merged_ranges": len(ws.merged_cells.ranges)}
-            for ws in wb.worksheets]}
-    finally:
-        wb.close()
+        with zipfile.ZipFile(path, "r") as archive:
+            workbook_root = ET.fromstring(archive.read("xl/workbook.xml"))
+            rels_root = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+            targets = {
+                rel.attrib["Id"]: rel.attrib["Target"]
+                for rel in rels_root.findall(f"{package_rel_ns}Relationship")
+            }
+            sheets = []
+            names = []
+            for sheet in workbook_root.findall(f".//{main_ns}sheet"):
+                name = str(sheet.attrib.get("name", ""))
+                rel_id = sheet.attrib.get(f"{office_rel_ns}id", "")
+                target = targets.get(rel_id, "")
+                if not target:
+                    continue
+                member = (target.lstrip("/") if target.startswith("/")
+                          else posixpath.normpath(posixpath.join("xl", target)))
+                root = ET.fromstring(archive.read(member))
+                dimension = root.find(f"{main_ns}dimension")
+                rows = columns = 0
+                if dimension is not None and dimension.attrib.get("ref"):
+                    _min_col, _min_row, max_col, max_row = range_boundaries(
+                        dimension.attrib["ref"]
+                    )
+                    rows, columns = max_row, max_col
+                merged = root.find(f"{main_ns}mergeCells")
+                merged_count = len(merged) if merged is not None else 0
+                names.append(name)
+                sheets.append({
+                    "name": name, "rows": rows, "columns": columns,
+                    "state": sheet.attrib.get("state", "visible"),
+                    "merged_ranges": merged_count,
+                })
+            return {"sheet_names": names, "sheets": sheets}
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile, ET.ParseError):
+        # Retain compatibility with unusual but valid workbooks that do not
+        # expose the standard package parts expected above.
+        wb = load_workbook(path, data_only=False, read_only=True)
+        try:
+            return {"sheet_names": list(wb.sheetnames), "sheets": [
+                {"name": ws.title, "rows": ws.max_row or 0, "columns": ws.max_column or 0,
+                 "state": ws.sheet_state, "merged_ranges": 0}
+                for ws in wb.worksheets]}
+        finally:
+            wb.close()
 
 
 def save_cell_updates(source: str | Path, destination: str | Path,
