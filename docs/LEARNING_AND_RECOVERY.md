@@ -32,3 +32,20 @@ Keep backups on a local drive or an approved encrypted location.
 When automatic extraction misses a field, the operator can select its PDF region and run local OCR on the selection. After the operator verifies the result and approves learning, save only the reusable field mapping, form scope, page-relative region anchor, and safe section context. Do not save the selected image, extracted text, or customer value. Reuse the rule only when the form layout matches; otherwise ask for a new selection.
 
 `AOF_Extraction` is an app-owned worksheet in the working copy for candidates and verified corrections. It never replaces the Data sheet as the required-field schema. If it is absent, create it in the working copy only.
+
+
+## Form revision history and workflow audit
+
+AOF page layouts are fingerprinted locally. A previously unseen layout is marked
+for review; it must be checked before its revision is approved. Region-learning
+anchors are reused only when their page fingerprint matches exactly. If the
+local revision registry is malformed, AOF Desk preserves it as a timestamped
+`aof_revisions.corrupt-*.json` recovery file before starting a fresh registry.
+Registry updates are written to a validated temporary file and atomically
+replaced, so an interrupted write does not destroy the last valid revision list.
+
+After a reviewed workbook is successfully saved, AOF Desk records a local
+`workbook_saved` audit event with counts of Update, Clear and total reviewed
+fields, plus the save mode. It does not record customer values, customer names,
+PDF contents, workbook filenames or output paths. The audit can be exported
+alongside field provenance from the Learning/Audit screen.

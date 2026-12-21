@@ -229,3 +229,22 @@ def test_append_register_can_create_a_new_standalone_workbook(tmp_path):
         assert wb["AOF_Batch_Register"]["C2"].value == "1234567890"
     finally:
         wb.close()
+
+
+def test_audit_export_includes_save_counts_but_no_output_path(tmp_path):
+    target = export_learning_audit(tmp_path / "workflow-audit.csv", [{
+        "action": "workbook_saved", "timestamp": "2026-12-21T12:00:00+00:00",
+        "approved_by": "Operator", "update_count": 5, "clear_count": 1,
+        "field_count": 6, "save_mode": "native_excel",
+        "output_path": "C:/Private/customer.xlsx",
+    }])
+    with target.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert rows[0]["record_type"] == "learning_audit"
+    assert rows[0]["update_count"] == "5"
+    assert rows[0]["clear_count"] == "1"
+    assert rows[0]["field_count"] == "6"
+    assert rows[0]["save_mode"] == "native_excel"
+    content = target.read_text(encoding="utf-8-sig")
+    assert "output_path" not in content
+    assert "customer.xlsx" not in content

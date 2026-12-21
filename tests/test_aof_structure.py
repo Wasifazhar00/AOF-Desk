@@ -170,3 +170,65 @@ def test_revision_fingerprint_includes_urdu_label_changes():
     changed_urdu = {"english_label": "Customer Name", "urdu_label": "صارف کا نام"}
     assert _fingerprint([english_label], pages) != _fingerprint([changed_urdu], pages)
     assert _fingerprint([english_label], pages) != _fingerprint([english_label], pages + ["Additional text"])
+
+
+
+def test_corrupt_revision_registry_is_preserved_before_rebuilding(tmp_path, monkeypatch):
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(tmp_path / "portable"))
+    from aofdesk.services.aof_structure import revision_status
+
+    learning = tmp_path / "portable" / "Learning"
+    learning.mkdir(parents=True)
+    registry_path = learning / "aof_revisions.json"
+    original = b'{"revisions":[invalid'
+    registry_path.write_bytes(original)
+
+    result = revision_status("a" * 64, 3, labels=["Account Number"])
+
+    assert result["status"] == "new_revision"
+    assert result["recovered_corrupt_registry"] is True
+    recovered = list(learning.glob("aof_revisions.corrupt-*.json"))
+    assert len(recovered) == 1
+    assert recovered[0].read_bytes() == original
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    assert registry["revisions"][0]["fingerprint"] == "a" * 64
+
+
+def test_revision_registry_write_is_atomic_when_replace_fails(tmp_path, monkeypatch):
+    import pytest
+    from aofdesk.services import aof_structure
+
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(tmp_path / "portable"))
+    first = "a" * 64
+    second = "b" * 64
+    aof_structure.revision_status(first, 3, labels=["Account Number"])
+    registry_path = tmp_path / "portable" / "Learning" / "aof_revisions.json"
+    original = registry_path.read_bytes()
+    real_replace = aof_structure.os.replace
+
+    def fail_registry_replace(source, destination):
+        if Path(destination) == registry_path:
+            raise OSError("simulated interrupted registry commit")
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(aof_structure.os, "replace", fail_registry_replace)
+    with pytest.raises(OSError, match="simulated interrupted"):
+        aof_structure.revision_status(second, 3, labels=["CNIC"])
+
+    assert registry_path.read_bytes() == original
+    assert not list(registry_path.parent.glob(".aof_revisions.json.*.tmp"))
+
+
+def test_revision_approval_is_persisted_with_operator_and_timestamp(tmp_path, monkeypatch):
+    from aofdesk.services.aof_structure import approve_aof_revision, revision_status
+
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(tmp_path / "portable"))
+    fingerprint = "c" * 64
+    revision_status(fingerprint, 3, labels=["Account Number"])
+
+    assert approve_aof_revision(fingerprint, "Branch Operator") is True
+    registry_path = tmp_path / "portable" / "Learning" / "aof_revisions.json"
+    item = json.loads(registry_path.read_text(encoding="utf-8"))["revisions"][0]
+    assert item["status"] == "approved"
+    assert item["approved_by"] == "Branch Operator"
+    assert item["approved_at"]

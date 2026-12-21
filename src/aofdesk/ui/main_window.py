@@ -2802,6 +2802,27 @@ class MainWindow(MainWindowPages, QMainWindow):
         output = Path(pending["output"])
         backup = payload["backup"]
         self.output_workbook_path = output
+        try:
+            saved_updates = pending.get("updates") or []
+            self.learning.record_event(
+                "workbook_saved",
+                details={
+                    "update_count": sum(1 for item in saved_updates
+                                        if item.get("decision") == "update"),
+                    "clear_count": sum(1 for item in saved_updates
+                                       if item.get("decision") == "clear"),
+                    "field_count": len(saved_updates),
+                    "save_mode": "native_excel" if payload.get("native")
+                    else "compatibility",
+                },
+            )
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Audit history could not be saved",
+                "The workbook was saved successfully, but its local audit event "
+                "could not be recorded. Verify the local Learning folder is writable.\n\n"
+                + explain_error(exc, "recording the workbook save event"),
+            )
         if self.batch_consolidated_path and self.pdf_path and self.candidates:
             try:
                 approved = pending.get("batch_candidates") or []

@@ -367,3 +367,50 @@ def test_learning_save_uses_atomic_replace_and_leaves_no_temp_files(tmp_path):
     assert len(payload["rules"]) == 2
     assert path.read_bytes() != before
     assert not list(tmp_path.glob(".label_rules.json.*.tmp"))
+
+
+def test_workbook_save_event_is_persisted_without_customer_values_or_paths(tmp_path):
+    import json
+
+    path = tmp_path / "label_rules.json"
+    store = LabelLearningStore(path)
+    store.record_event(
+        "Workbook Saved",
+        approved_by="Operator",
+        details={
+            "update_count": 7, "clear_count": 1, "field_count": 8,
+            "save_mode": "compatibility",
+            "customer_name": "PRIVATE CUSTOMER",
+            "output_path": "C:/Private/customer.xlsx",
+        },
+    )
+
+    restored = LabelLearningStore(path)
+    event = restored.audit[-1]
+    assert event["action"] == "workbook_saved"
+    assert event["approved_by"] == "Operator"
+    assert event["update_count"] == 7
+    assert event["clear_count"] == 1
+    assert event["field_count"] == 8
+    assert event["save_mode"] == "compatibility"
+    serialized = json.dumps(event)
+    assert "PRIVATE CUSTOMER" not in serialized
+    assert "customer.xlsx" not in serialized
+    assert "output_path" not in event
+
+
+def test_workflow_audit_event_rolls_back_in_memory_when_persist_fails(tmp_path, monkeypatch):
+    import pytest
+
+    store = LabelLearningStore(tmp_path / "label_rules.json")
+    store.teach("Name", "Customer Name", form="AOF")
+    previous = list(store.audit)
+
+    def fail_save(*, backup=True):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(store, "save", fail_save)
+    with pytest.raises(OSError, match="simulated disk failure"):
+        store.record_event("workbook_saved", details={"update_count": 1})
+
+    assert store.audit == previous

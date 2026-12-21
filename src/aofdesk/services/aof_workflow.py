@@ -366,7 +366,8 @@ def export_learning_audit(path: str | Path, audit: list[dict],
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     columns = ["record_type", "timestamp", "action", "approved_by", "alias", "field",
-               "form", "target_cell", "source", "page", "confidence", "validation_error"]
+               "form", "target_cell", "source", "page", "confidence", "validation_error",
+               "update_count", "clear_count", "field_count", "save_mode"]
     with target.open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()

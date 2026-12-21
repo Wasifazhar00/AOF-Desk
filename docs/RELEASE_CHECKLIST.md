@@ -72,6 +72,9 @@ installation test have passed.
 - Interrupt a learning-rules save and confirm the last valid rules file remains intact and temporary files are cleaned up.
 - Confirm learning-rule snapshots are SHA-256 verified before they are retained as backups.
 - Repeat template import and learning recovery tests on Windows 11 x64, including a read-only install location with LOCALAPPDATA fallback.
+- Corrupt the AOF revision registry and verify its bytes are preserved before a fresh registry is written; simulate a failed atomic replacement and verify the last valid registry remains unchanged.
+- Approve a previously unseen form revision and verify the operator and timestamp are persisted; confirm region-learning anchors are reused only for an exact matching page fingerprint.
+- Save a reviewed workbook and confirm the local audit records Update/Clear counts and save mode, while excluding customer values, document contents, filenames and output paths.
 
 ## Reliability and packaging checks added in the current implementation batch
 

@@ -199,6 +199,36 @@ class LabelLearningStore:
         self.audit = self.audit[-500:]
         self.save()
 
+    def record_event(self, action: str, *, approved_by: str = "operator",
+                     details: dict[str, Any] | None = None) -> None:
+        """Persist a privacy-safe workflow event without customer values or file paths.
+
+        Only allowlisted counters and a save-mode enum are retained, preventing
+        arbitrary metadata, extracted text, identifiers, and paths from being logged.
+        """
+        event = {
+            "action": re.sub(r"[^a-z0-9_]+", "_", str(action).casefold())[:40],
+            "timestamp": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "approved_by": str(approved_by or "operator").strip()[:100],
+        }
+        supplied = details if isinstance(details, dict) else {}
+        for key in ("update_count", "clear_count", "field_count"):
+            value = supplied.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                event[key] = value
+        save_mode = supplied.get("save_mode")
+        if save_mode in {"native_excel", "compatibility"}:
+            event["save_mode"] = save_mode
+
+        previous_audit = list(self.audit)
+        self.audit.append(event)
+        self.audit = self.audit[-500:]
+        try:
+            self.save(backup=False)
+        except Exception:
+            self.audit = previous_audit
+            raise
+
     def _record_audit(self, action: str, rule: dict[str, Any], approved_by: str = "") -> None:
         self.audit.append({
             "action": action,

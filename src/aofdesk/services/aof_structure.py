@@ -278,7 +278,6 @@ def revision_status(fingerprint: str, page_count: int, *, labels: list[str] | No
     if known:
         return {"status": known.get("status", "pending"), "known": True,
                 "revision_id": known.get("revision_id"), "first_seen": known.get("first_seen")}
-    from datetime import datetime, timezone
     entry = {
         "revision_id": f"AOF-{fingerprint[:12]}",
         "fingerprint": fingerprint,
@@ -295,7 +294,6 @@ def revision_status(fingerprint: str, page_count: int, *, labels: list[str] | No
 
 def approve_aof_revision(fingerprint: str, approved_by: str = "operator") -> bool:
     """Approve a locally stored revision after the operator confirms its label map."""
-    from datetime import datetime, timezone
     from aofdesk.services.portable_paths import portable_folder
     path = portable_folder("Learning") / "aof_revisions.json"
     if not path.exists():
