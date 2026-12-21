@@ -5,7 +5,7 @@ from aofdesk.services.workbook_data import read_data_extraction_schema
 
 
 def test_sample_practice_files_run_through_data_first_extraction(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("AOF_DESK_PORTABLE_DIR", str(tmp_path / "practice-data"))
     workbook_path, pdf_path = create_practice_files()
 
     schema = read_data_extraction_schema(workbook_path, [])
