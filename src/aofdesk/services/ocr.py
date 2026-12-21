@@ -94,6 +94,13 @@ def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict
     )
 
 
+
+def _indra_second_opinion_enabled() -> bool:
+    """Indra is an optional, heavier second pass; never launch it implicitly."""
+    return os.environ.get("AOF_INDRA_SECOND_OPINION", "0").strip().casefold() in {
+        "1", "true", "yes", "on",
+    }
+
 def ocr_pdf_page(path: str | Path, page_index: int, languages: str = "eng+urd") -> str:
     return ocr_pdf_page_data(path, page_index, languages)["text"]
 
@@ -169,7 +176,7 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
     second_opinion = None
-    if mean_confidence < 68:
+    if mean_confidence < 68 and _indra_second_opinion_enabled():
         from aofdesk.services.indra_runtime import run_indra_second_opinion
         second_opinion = run_indra_second_opinion(enhanced, raw_text)
     return {
@@ -273,7 +280,7 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
     second_opinion = None
-    if mean_confidence < 68:
+    if mean_confidence < 68 and _indra_second_opinion_enabled():
         from aofdesk.services.indra_runtime import run_indra_second_opinion
         second_opinion = run_indra_second_opinion(enhanced, raw_text)
     return {
