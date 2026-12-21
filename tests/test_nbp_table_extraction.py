@@ -1041,3 +1041,18 @@ def test_urdu_ocr_trigger_requires_a_crop_and_reader():
     assert not _needs_urdu_ocr(
         CellParts(urdu="نام", urdu_bbox=(1, 1, 20, 10)), None
     )
+
+
+
+def test_geometry_row_assignment_prefers_strongest_overlap_for_tall_glyph():
+    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+
+    words = [
+        (10, 5, 40, 15, "First"),
+        (10, 15, 40, 25, "Second"),
+        (100, 10, 130, 40, "TallGlyph"),
+    ]
+    rows = _rows_from_word_boxes(words)
+    assert len(rows) == 2
+    assert [text for text, _bbox in rows[0]] == ["First"]
+    assert [text for text, _bbox in rows[1]] == ["Second", "TallGlyph"]
