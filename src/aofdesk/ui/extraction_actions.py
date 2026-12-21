@@ -1,4 +1,5 @@
 """Extraction review actions separated from the main desktop window."""
+from pathlib import Path
 from PySide6.QtWidgets import QDialog, QMessageBox
 from PySide6.QtCore import Qt
 
@@ -13,7 +14,16 @@ from aofdesk.services.learning import LabelLearningStore
 def select_pdf_region(window):
     """Select a PDF region on the UI thread, then perform OCR in a worker."""
     if not window.pdf_path:
-        QMessageBox.information(window, "Select PDF", "Choose the filled PDF first.")
+        QMessageBox.information(window, "Select document", "Choose the source document first.")
+        return
+    if Path(window.pdf_path).suffix.casefold() not in {
+        ".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp",
+    }:
+        QMessageBox.information(
+            window, "Area OCR unavailable",
+            "Area selection is available for PDFs and images. For Word documents, "
+            "correct the extracted value directly in the review table.",
+        )
         return
     row = window.candidate_table.currentRow()
     if row < 0 or row >= len(window.candidates):
