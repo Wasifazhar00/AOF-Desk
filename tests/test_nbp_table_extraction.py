@@ -946,8 +946,9 @@ def test_small_image_reused_across_pages_is_not_ocr_processed(monkeypatch):
     try:
         page = document.new_page(width=200, height=200)
         diagnostics = {}
+        from aofdesk.services import ocr
         monkeypatch.setattr(
-            extraction, "ocr_pdf_region_data",
+            ocr, "ocr_pdf_region_data",
             lambda *_args, **_kwargs: pytest.fail("Repeated small image should be skipped"),
         )
         rows = list(extraction._image_region_ocr_rows(
