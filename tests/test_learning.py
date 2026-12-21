@@ -245,3 +245,26 @@ def test_merge_rules_refuses_different_destinations(tmp_path):
     with pytest.raises(ValueError, match="different form profiles or Data destinations"):
         store.merge_rules([0, 1])
     assert len(store.rules) == 2
+
+
+def test_rule_usage_is_persisted_once_after_batch(tmp_path, monkeypatch):
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach("Customer Name", "Name", form="AOF", target_sheet="Data", target_cell="E7")
+    calls = []
+    original_save = store.save
+
+    def counted_save(*, backup=True):
+        calls.append(backup)
+        return original_save(backup=backup)
+
+    monkeypatch.setattr(store, "save", counted_save)
+    for _ in range(50):
+        assert store.resolve(
+            "Customer Name", form="AOF", target_sheet="Data", target_cell="E7"
+        )["field"] == "Name"
+    assert calls == []
+    assert store.flush_usage_stats() is True
+    assert calls == [False]
+    assert store.flush_usage_stats() is False
+    restored = LabelLearningStore(tmp_path / "rules.json")
+    assert restored.rules[0]["hit_count"] == 50
