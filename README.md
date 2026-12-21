@@ -39,12 +39,11 @@ The built-in HTML preview and optional approximate PDF fallback preserve cell te
 
 ## Release status
 
-**Latest main-branch validation: passed** on commit `0c99e49` (21 December 2026).
+**Latest source code:** `1368cc5` (21 December 2026). The full regression suite, focused NBP tests and Ruff lint passed on this exact code commit: [regression run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601445).
 
-- Full Windows regression suite and Ruff lint passed.
-- Windows x64 packaging passed, including English/Urdu Tesseract asset checks, the packaged-app startup smoke test, and silent installer install / launch / uninstall checks.
-- GitHub Actions uploaded both the installer and portable package: [download from the successful Windows validation run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50812167995).
-- Recorded package footprint: installer executable 289.14 MiB; extracted portable folder 663.36 MiB. The uploaded installer artifact is about 288.65 MiB and the uploaded portable artifact about 355.87 MiB. The large portable footprint includes offline OCR / table / multilingual model assets.
+**Windows package status:** a Windows build for the immediately preceding source commit is still running, and the build for `1368cc5` is queued behind it. Do not treat the older installer or portable artifact as the package for the latest source until [the latest Windows validation run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601555) completes successfully.
+
+The last successful Windows package validation was on `0c99e49`: [installer and portable artifacts](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50812167995). Its recorded footprint was about 289 MiB for the installer and 663 MiB for the extracted portable folder. These sizes are from that earlier build, not the pending latest package.
 
 This is a **validated personal-use engineering build**, not a production or FINAL VERSION release. A clean-machine operator acceptance test with the real workbook and representative Urdu/English AOF PDFs is still outstanding. OCR quality varies with scan resolution, skew, handwriting, and print quality; extracted values always require human review. See `docs/RELEASE_CHECKLIST.md`.
 
