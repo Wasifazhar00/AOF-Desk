@@ -58,11 +58,19 @@ def _split_address_line_candidates(candidates: list[dict]) -> None:
         return
     line1 = str(address1["value"]).rstrip()
     city = str(address2["value"]).strip()
-    if city and line1.casefold().endswith(city.casefold()):
-        address1["value"] = line1[: -len(city)].rstrip(" ,-/")
-        address1["source_line"] = (
-            f"{address1.get('source_label', '')}: {address1['value']}"
+    # Require a real separator before the city. A plain endswith() can
+    # corrupt a street/name token when its final letters happen to equal
+    # the city (for example, "MALAYYAH" with city "LAYYAH").
+    if city:
+        suffix = re.search(
+            rf"(?i)(?:[\\s,;:/\\-]+){re.escape(city)}\\s*$",
+            line1,
         )
+        if suffix:
+            address1["value"] = line1[:suffix.start()].rstrip(" ,;:/-")
+            address1["source_line"] = (
+                f"{address1.get('source_label', '')}: {address1['value']}"
+            )
 
 
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
