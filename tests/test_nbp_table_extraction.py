@@ -12,6 +12,24 @@ def test_urdu_unicode_ranges_are_recognized():
     assert not is_urdu_char("A")
 
 
+def test_geometry_gap_threshold_adapts_to_compact_table_columns():
+    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+
+    words = [
+        (0, 10, 20, 20, "Account"),
+        (22, 10, 40, 20, "Number"),
+        (52, 10, 72, 20, "123456"),
+        (74, 10, 94, 20, "Branch"),
+        (96, 10, 116, 20, "Code"),
+        (128, 10, 148, 20, "00123"),
+    ]
+    rows = _rows_from_word_boxes(words)
+    assert len(rows) == 1
+    assert [text for text, _bbox in rows[0]] == [
+        "Account Number", "123456", "Branch Code", "00123",
+    ]
+
+
 def test_schema_label_tokenizer_preserves_urdu_aliases():
     from aofdesk.services.nbp_table_extraction import _schema_label_tokens
 

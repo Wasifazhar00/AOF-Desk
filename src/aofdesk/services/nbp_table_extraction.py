@@ -292,6 +292,25 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
         heights = [max(1.0, float(item[3]) - float(item[1])) for item in row]
         median_height = sorted(heights)[len(heights) // 2]
         gap_limit = max(16.0, median_height * 1.8)
+        # Adapt the word-to-cell boundary to the page's own typography. On
+        # rows with enough words, ordinary within-label gaps form a baseline;
+        # unusually large gaps then separate adjacent label/value cells even
+        # when the PDF uses compact spacing below the old 16pt floor.
+        horizontal_gaps = [
+            max(0.0, float(row[index][0]) - float(row[index - 1][2]))
+            for index in range(1, len(row))
+        ]
+        positive_gaps = sorted(gap for gap in horizontal_gaps if gap > 0)
+        if len(positive_gaps) >= 3:
+            middle = len(positive_gaps) // 2
+            typical_gap = (
+                positive_gaps[middle] if len(positive_gaps) % 2
+                else (positive_gaps[middle - 1] + positive_gaps[middle]) / 2
+            )
+            deviations = sorted(abs(gap - typical_gap) for gap in positive_gaps)
+            mad = deviations[len(deviations) // 2]
+            adaptive_limit = max(8.0, typical_gap * 3.0, typical_gap + 3.0 * mad)
+            gap_limit = min(gap_limit, adaptive_limit)
         groups: list[list[tuple]] = []
         for word in row:
             if not groups or float(word[0]) - float(groups[-1][-1][2]) > gap_limit:
