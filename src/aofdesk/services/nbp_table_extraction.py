@@ -1010,8 +1010,6 @@ def extract_schema_guided_text_fields(
     merges a value with the next label. It uses only local PDF text and geometry;
     no customer data leaves the machine and no whole-page OCR is required.
     """
-    from difflib import SequenceMatcher
-
     def tokens(value: str) -> list[str]:
         return re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", str(value or "")).casefold())
 
@@ -1156,7 +1154,7 @@ def extract_schema_guided_text_fields(
                     else:
                         selected_matches.append(match)
 
-                for match_index, (start, end, alias_text, alias_tokens, is_target) in enumerate(selected_matches):
+                for match_index, (start, end, alias_text, _alias_tokens, is_target) in enumerate(selected_matches):
                     if not is_target:
                         continue
                     label_first = token_word_indexes[start]
