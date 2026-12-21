@@ -39,3 +39,16 @@ def test_indra_second_opinion_is_opt_in(monkeypatch):
     assert ocr._indra_second_opinion_enabled() is False
     monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "1")
     assert ocr._indra_second_opinion_enabled() is True
+
+
+def test_default_ocr_fallback_is_bounded_and_thorough_mode_is_explicit(monkeypatch):
+    monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
+    assert ocr._thorough_ocr_enabled() is False
+    assert ocr._ocr_fallback_passes(thorough=False) == (("eng", 6), ("urd", 6))
+
+    monkeypatch.setenv("AOF_OCR_THOROUGH", "1")
+    assert ocr._thorough_ocr_enabled() is True
+    assert len(ocr._ocr_fallback_passes(thorough=True)) == 6
+    assert ocr._ocr_fallback_passes(thorough=True, fast=True) == (
+        ("eng", 6), ("urd", 6),
+    )
