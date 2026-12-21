@@ -230,7 +230,7 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
         from .validation import confidence_requires_review
 
         cancel_token.raise_if_cancelled()
-        progress("PDF text extraction", 0, 0, None, "Reading native PDF text and checking scanned pages…")
+        progress("Document text extraction", 0, 0, None, "Reading native document text and checking scanned pages…")
         pages = extract_pdf(pdf)
         cancel_token.raise_if_cancelled()
         pending_ocr = [index for index, page in enumerate(pages) if page.is_scanned]
