@@ -291,7 +291,7 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
         variation = min(1.0, height_mad / max(1.0, median_height))
     else:
         variation = 0.0
-    overlap_threshold = max(0.32, min(0.48, 0.42 - 0.08 * variation))
+    overlap_threshold = max(0.30, min(0.46, 0.38 - 0.08 * variation))
     center_tolerance_factor = max(0.50, min(0.68, 0.55 + 0.13 * variation))
     visual_rows: list[list[tuple]] = []
     for word in sorted(words, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
@@ -665,6 +665,9 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             return None
         english = match.group("eng").strip()
         value = match.group("val").strip()
+        # Urdu parentheses may remain as empty punctuation after separating
+        # the English and Urdu font runs. They are not part of the field value.
+        value = re.sub(r"\\s*\\(\\s*\\)\\s*$", "", value).strip()
         if not english or not value:
             return None
         urdu = parts.urdu
