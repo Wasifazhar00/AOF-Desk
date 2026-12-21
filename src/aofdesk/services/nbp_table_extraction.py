@@ -996,9 +996,18 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             deduplicated = []
             seen_page_fields = set()
             for item in page_fields:
+                # Identical values may legitimately occur for different
+                # holders or repeated rows. Deduplicate only records from the
+                # same physical row, not merely matching label/value strings.
+                bbox = item.get("row_bbox") or ()
+                row_position = (
+                    round((float(bbox[1]) + float(bbox[3])) / 2, 1),
+                    round((float(bbox[0]) + float(bbox[2])) / 2, 1),
+                ) if len(bbox) >= 4 else None
                 key = (
                     re.sub(r"[^a-z0-9]+", "", str(item.get("english_label", "")).casefold()),
                     re.sub(r"\s+", " ", str(item.get("value", "")).casefold()).strip(),
+                    row_position,
                 )
                 if key in seen_page_fields:
                     continue
@@ -1363,7 +1372,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     context_text = " ".join(
         str(field.get("value", ""))
         for field in fields
-        if normalize_label(field.get("english_label", "")) in {
+        if normalize_label(field.get("english_label", "")).replace(" ", "") in {
             "consumersegment", "occupation", "workingas", "natureofbusiness"
         }
     ).casefold()
