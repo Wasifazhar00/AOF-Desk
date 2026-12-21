@@ -530,7 +530,7 @@ def _ocr_label(ocr_reader: Callable | None, page_number: int, bbox, hint: str = 
             {key: result.get(key) for key in (
                 "raw_text", "confusion_hits", "wordlist_matches",
                 "wordlist_suggestions", "calibrated_confidence",
-                "calibration_status", "auto_corrected"
+                "calibration_status", "auto_corrected", "indra_second_opinion"
             )},
         )
     return str(result or "").strip(), 0.0, False, [], {}

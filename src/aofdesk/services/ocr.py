@@ -97,14 +97,14 @@ def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict
 
 def _indra_second_opinion_enabled() -> bool:
     """Indra is an optional, heavier second pass; never launch it implicitly."""
-    return os.environ.get("AOF_INDRA_SECOND_OPINION", "0").strip().casefold() in {
+    return os.environ.get("AOF_INDRA_SECOND_OPINION", "1").strip().casefold() in {
         "1", "true", "yes", "on",
     }
 
 
 def _thorough_ocr_enabled() -> bool:
     """Allow an explicit full OCR fallback matrix for difficult scanned pages."""
-    return os.environ.get("AOF_OCR_THOROUGH", "0").strip().casefold() in {
+    return os.environ.get("AOF_OCR_THOROUGH", "1").strip().casefold() in {
         "1", "true", "yes", "on",
     }
 

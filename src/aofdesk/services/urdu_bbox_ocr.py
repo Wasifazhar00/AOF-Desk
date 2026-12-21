@@ -182,6 +182,26 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     prepared = _preprocess(image)
     result = _run_best_urdu_pass(prepared)
+    # When Tesseract is weak or its independent PSM passes disagree, run the
+    # bundled multilingual Indra model on this same crop as another review-only
+    # reading. It never replaces the Tesseract/native result automatically.
+    if float(result.get("confidence") or 0) < 68 or result.get("disagreement"):
+        try:
+            from aofdesk.services.indra_runtime import run_indra_second_opinion
+            second = run_indra_second_opinion(prepared, str(result.get("text") or ""))
+            result["indra_second_opinion"] = second
+            if second.get("status") == "candidate" and second.get("text"):
+                alternate = str(second["text"]).strip()
+                current = str(result.get("text") or "").strip()
+                if alternate and alternate != current:
+                    result["disagreement"] = True
+                    result["alternates"] = list(dict.fromkeys(
+                        list(result.get("alternates") or []) + [alternate]
+                    ))
+        except Exception as exc:
+            result["indra_second_opinion"] = {
+                "status": "error", "reason": f"{type(exc).__name__}: {str(exc)[:200]}"
+            }
     result["cache_hit"] = False
     with _LOCK:
         _CACHE[key] = result
