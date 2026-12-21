@@ -1399,7 +1399,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "PDF selected",
                     "Now choose the Excel master workbook. AOF Desk will start extraction automatically once both files are selected.",
                 )
-                self.status.setText("PDF selected · waiting for Excel workbook")
+                self.status.setText("Document selected · waiting for Excel workbook")
                 return
             self.nav.setCurrentRow(1)
             self.run_extraction()
@@ -1408,7 +1408,7 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def run_extraction(self):
         if not self.pdf_path:
-            QMessageBox.information(self, "Select PDF", "Choose a PDF first.")
+            QMessageBox.information(self, "Select document", "Choose a source document first.")
             return
         pdf_path = str(self.pdf_path)
         workbook_path = self.active_workbook_path()
