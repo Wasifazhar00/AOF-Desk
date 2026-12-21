@@ -178,7 +178,10 @@ def validate_related_values(values: dict[str, str], today: date | None = None) -
 def confidence_requires_review(source: str, confidence, low_confidence_words: int = 0) -> bool:
     """Require operator verification for weak, missing, or unscored OCR evidence."""
     source_text = str(source or "").casefold()
-    is_ocr = "ocr" in source_text or "tesseract" in source_text
+    is_ocr = any(token in source_text for token in (
+        "ocr", "tesseract", "indra", "recognition", "text detection",
+        "paddle", "easyocr", "rapidocr", "doctr",
+    ))
     if not is_ocr:
         return False
     try:

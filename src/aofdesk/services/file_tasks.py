@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-import os
-import shutil
 
-from .backup import backup_file
+from .backup import backup_file, restore_backup
 
 
 def make_backup_task(source: str | Path):
@@ -23,40 +21,20 @@ def make_backup_task(source: str | Path):
 
 
 def make_restore_task(source: str | Path, destination: str | Path):
-    """Create a worker task that backs up the destination before restoring."""
+    """Restore through the shared checksum-verifying atomic recovery path."""
     source_path = Path(source)
     destination_path = Path(destination)
 
     def task(progress, cancel_token):
         cancel_token.raise_if_cancelled()
-        source = source_path.expanduser().resolve()
-        destination = destination_path.expanduser().resolve()
-        if not source.is_file():
-            raise FileNotFoundError(source)
-        if source == destination:
-            raise ValueError("Restore destination must be different from the backup.")
-        progress("Restore backup", 0, 0, None, "Protecting the current workbook before restore…")
-        if destination.exists():
-            backup_file(destination)
-        # Cancellation is honored at the safe boundary after the current file
-        # has been backed up but before the destination is replaced.
-        cancel_token.raise_if_cancelled()
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        temporary = destination.with_name(destination.name + ".aofdesk-restore.tmp")
-        try:
-            shutil.copy2(source, temporary)
-            if temporary.stat().st_size != source.stat().st_size:
-                raise OSError("The temporary restored workbook failed its size verification.")
-            cancel_token.raise_if_cancelled()
-            # Atomic replacement prevents a failed copy from leaving a partial
-            # workbook at the destination. The old destination is already backed up.
-            os.replace(temporary, destination)
-        finally:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
-        progress("Restore backup", 1, 1, 0, "Backup restored successfully.")
+        progress("Restore backup", 0, 0, None,
+                 "Verifying the selected backup and protecting the current workbook…")
+        destination = restore_backup(
+            source_path, destination_path,
+            before_replace=cancel_token.raise_if_cancelled,
+        )
+        progress("Restore backup", 1, 1, 0,
+                 "Backup integrity verified and workbook restored successfully.")
         return {"mode": "restore", "path": str(destination)}
 
     return task

@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 import hashlib
+import re
+import zipfile
 import os
 import shutil
 import uuid
@@ -129,7 +131,23 @@ def backup_file(source: str | Path, backup_dir: str | Path | None = None) -> Pat
     return destination
 
 
-def restore_backup(backup: str | Path, destination: str | Path) -> Path:
+def _verify_excel_package(path: Path) -> None:
+    """Reject truncated or structurally invalid XLSX/XLSM restore sources."""
+    if path.suffix.casefold() not in {".xlsx", ".xlsm"}:
+        raise OSError("The selected backup is not an Excel workbook.")
+    try:
+        with zipfile.ZipFile(path, "r") as archive:
+            bad_member = archive.testzip()
+            names = set(archive.namelist())
+            if bad_member or "[Content_Types].xml" not in names or "xl/workbook.xml" not in names:
+                raise OSError("Backup workbook package is damaged or incomplete.")
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise OSError("Backup workbook package is damaged or incomplete.") from exc
+
+
+def restore_backup(
+    backup: str | Path, destination: str | Path, *, before_replace=None,
+) -> Path:
     src, dst = Path(backup).expanduser().resolve(), Path(destination).expanduser().resolve()
     if not src.is_file():
         raise FileNotFoundError(src)
@@ -137,9 +155,12 @@ def restore_backup(backup: str | Path, destination: str | Path) -> Path:
         raise ValueError("Restore destination must be different from the backup.")
     sidecar = src.with_name(src.name + ".sha256")
     if sidecar.is_file():
-        expected = sidecar.read_text(encoding="ascii").strip().split()[0]
-        if not expected or _sha256(src) != expected:
+        expected = sidecar.read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+            raise OSError("Backup checksum file is invalid; restore was not performed.")
+        if _sha256(src) != expected.casefold():
             raise OSError("Backup integrity check failed; restore was not performed.")
+    _verify_excel_package(src)
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
         backup_file(dst)
@@ -148,6 +169,9 @@ def restore_backup(backup: str | Path, destination: str | Path) -> Path:
         shutil.copy2(src, temporary)
         if _sha256(src) != _sha256(temporary):
             raise OSError("Restored workbook failed SHA-256 verification.")
+        _verify_excel_package(temporary)
+        if before_replace is not None:
+            before_replace()
         os.replace(temporary, dst)
     finally:
         temporary.unlink(missing_ok=True)

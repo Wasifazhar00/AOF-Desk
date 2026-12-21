@@ -235,14 +235,45 @@ def write_reconciliation_report(path: str | Path, analysis: dict,
     return target
 
 
+def _batch_field_header(item: dict, *, duplicate: bool, ordinal: int) -> str:
+    field = str(item.get("field") or "").strip()
+    if not duplicate:
+        return field
+    role = str(item.get("applicant_role") or item.get("occurrence_role") or "Applicant").strip()
+    sheet = str(item.get("target_sheet") or "Data").strip()
+    cell = str(item.get("target_cell") or "").strip().upper()
+    holder = item.get("holder_index") or 1
+    suffix = f"{role} · {sheet}!{cell} · holder {holder}"
+    if ordinal > 1:
+        suffix += f" · occurrence {ordinal}"
+    return f"{field} [{suffix}]"
+
+
 def append_batch_register(workbook_path: str | Path, candidates: list[dict],
                           source_pdf: str | Path, *, timestamp: str | None = None) -> Path:
-    """Append one record to an app-owned register sheet; never overwrite Data."""
-    path = Path(workbook_path)
+    """Append only explicitly approved candidates, preserving repeated applicant fields."""
+    import os
+    import uuid
+    import zipfile
+
+    path = Path(workbook_path).expanduser().resolve()
+    if not candidates:
+        raise ValueError("There are no approved candidates to append.")
+    for item in candidates:
+        if item.get("_operator_approved") is not True:
+            raise ValueError("Batch register rejected a candidate without explicit operator approval.")
+        if (item.get("review_only") or item.get("ambiguous") or item.get("not_applicable")
+                or item.get("recovery_conflict") or item.get("urdu_disagreement")
+                or item.get("pairing_warning") or not str(item.get("value") or "").strip()):
+            raise ValueError("Batch register rejected an unresolved or empty candidate.")
+        if not str(item.get("field") or "").strip() or not str(item.get("target_cell") or "").strip():
+            raise ValueError("Batch register candidate is missing its Data field or destination.")
+    path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         wb = load_workbook(path, keep_vba=path.suffix.casefold() == ".xlsm")
     else:
         wb = Workbook()
+    temporary = path.with_name(f".{path.stem}.{uuid.uuid4().hex}.tmp{path.suffix}")
     try:
         sheet_name = "AOF_Batch_Register"
         if sheet_name in wb.sheetnames:
@@ -256,10 +287,17 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
         ws.sheet_state = "visible"
         record = {"Processed At": timestamp or datetime.now(timezone.utc).isoformat(),
                   "Source PDF": Path(source_pdf).name}
+        counts, seen = {}, {}
         for item in candidates:
             field = str(item.get("field") or "").strip()
-            if field and not item.get("review_only"):
-                record[field] = str(item.get("value") or "")
+            counts[field] = counts.get(field, 0) + 1
+        for item in candidates:
+            field = str(item.get("field") or "").strip()
+            seen[field] = seen.get(field, 0) + 1
+            header = _batch_field_header(item, duplicate=counts[field] > 1, ordinal=seen[field])
+            if header in record:
+                raise ValueError(f"Duplicate batch-register column could not be disambiguated: {header}")
+            record[header] = str(item.get("value") or "")
         headers = [ws.cell(1, col).value for col in range(1, ws.max_column + 1)]
         if not headers or all(value is None for value in headers):
             headers = list(record)
@@ -276,9 +314,24 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
             ws.cell(row, col, record.get(name, ""))
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = ws.dimensions
-        wb.save(path)
+        wb.save(temporary)
     finally:
         wb.close()
+    try:
+        with zipfile.ZipFile(temporary, "r") as archive:
+            bad_member = archive.testzip()
+            if bad_member:
+                raise OSError(f"Batch register package verification failed at {bad_member}.")
+        check = load_workbook(temporary, read_only=True, data_only=True,
+                              keep_vba=temporary.suffix.casefold() == ".xlsm")
+        try:
+            if "AOF_Batch_Register" not in check.sheetnames:
+                raise OSError("Batch register worksheet was not saved.")
+        finally:
+            check.close()
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return path
 
 
