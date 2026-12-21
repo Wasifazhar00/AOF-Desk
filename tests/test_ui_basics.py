@@ -22,7 +22,7 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     QSettings("AOFDesk", "AOFDesk").remove("ui_mode")
     window = MainWindow()
     assert window.nav.count() == 7
-    assert not window.nav.isRowHidden(5)
+    assert window.nav.isRowHidden(5)
     assert window.nav.isRowHidden(6)
 
     window.mode_combo.setCurrentText("Advanced")
@@ -30,7 +30,7 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     assert not window.nav.isRowHidden(6)
 
     window.mode_combo.setCurrentText("Beginner")
-    assert not window.nav.isRowHidden(5)
+    assert window.nav.isRowHidden(5)
     assert window.nav.isRowHidden(6)
     window.close()
 
@@ -130,11 +130,11 @@ def test_workflow_footer_tracks_beginner_and_advanced_steps(qapp):
     window = MainWindow()
     assert not window.previous_step_button.isEnabled()
     assert window.next_step_button.isEnabled()
-    assert "STEP 1 OF 6" in window.step_hint.text()
+    assert "STEP 1 OF 5" in window.step_hint.text()
 
     window.nav.setCurrentRow(1)
     assert window.previous_step_button.isEnabled()
-    assert "STEP 2 OF 6" in window.step_hint.text()
+    assert "STEP 2 OF 5" in window.step_hint.text()
 
     window.mode_combo.setCurrentText("Advanced")
     assert "OF 7" in window.step_hint.text()
@@ -434,3 +434,29 @@ def test_learning_advanced_region_preview_and_merge_controls_exist(qapp):
     assert "Apply selected anchor to selected review field" in buttons
     assert callable(window.apply_selected_region_anchor)
     window.close()
+
+
+def test_beginner_extraction_hides_advanced_buttons_and_columns(qapp):
+    QSettings("AOFDesk", "AOFDesk").setValue("ui_mode", "Beginner")
+    window = MainWindow()
+    assert window.nav.isRowHidden(5)
+    assert window.nav.isRowHidden(6)
+    for column in (3, 5, 6, 7, 8, 10, 11):
+        assert window.candidate_table.isColumnHidden(column)
+    assert not any(
+        button.isVisible()
+        for button in window.findChildren(QPushButton)
+        if button.text() in {
+            "OCR Urdu labels", "Read selected PDF area", "Export CSV",
+            "Export JSON", "Reconciliation report", "Append to batch register",
+            "Export audit CSV", "Set field auto-accept threshold",
+            "Apply eligible auto-accept", "Confirm AOF revision",
+            "Remember selected mapping", "Keep all", "Update all", "Clear all",
+            "Choose output forms",
+        }
+    )
+    window.mode_combo.setCurrentText("Advanced")
+    assert not window.nav.isRowHidden(5)
+    assert not window.candidate_table.isColumnHidden(3)
+    window.close()
+
