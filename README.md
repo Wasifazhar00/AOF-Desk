@@ -1,12 +1,12 @@
 # AOF Desk 0.3.0 release candidate
 
-Offline Windows 11 x64 desktop app for extracting Urdu/English PDF fields and filling an Excel banking-form workbook. The selected PDF is the source of customer values; the workbook supplies the destination structure.
+Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX documents, text files and common raster images, then filling an Excel banking-form workbook. The selected document is the source of customer values; the workbook supplies the destination structure.
 
 ## Implemented in the current development build
 
-- Native PDF text extraction preferred, with bundled Tesseract OCR supplementation for image-only pages and broken embedded-font text.
+- Native document text extraction preferred, with bundled Tesseract OCR for scanned PDF/image pages. DOCX paragraphs and tables are read offline; text files are read directly. Legacy binary `.doc` files must be saved as `.docx` first.
 - Greek/Cyrillic mojibake detection for PDFs whose embedded Urdu font maps to unreadable symbols.
-- Bundled Tesseract English + Urdu language models with multiple offline OCR passes (mixed-language, English-only, Urdu-only), image enhancement, page-level confidence and weak-word counts.
+- Bundled Tesseract English + Urdu language models with offline OCR passes (mixed-language, English-only, Urdu-only), image enhancement, page-level confidence and weak-word counts. Urdu label-crop OCR is an explicit slower retry, not work performed on every fast extraction.
 - Corrupted embedded-font text is excluded from field matching when the visible page is being OCR-processed, so symbol-like PDF text cannot silently outrank readable OCR candidates.
 - Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service.
 - **Data-first extraction:** every labelled destination in the workbook's `Data` sheet defines a field to search, including blank destination cells. `PDF_Extractor` supplies matching hints and value types only; it can never silently replace the Data field list.
@@ -68,7 +68,7 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 ## Offline OCR, manual recovery, and workbook safety
 
 - AOF Desk uses native PDF text where reliable and bundled Tesseract OCR with English (`eng`) and Urdu (`urd`) language data for scanned or damaged pages.
-- The NBP profile enables cached, bounding-box-only Urdu label OCR by default. A one-click **OCR Urdu labels** action reruns it without changing the English native-text path.
+- The NBP profile uses native English/Urdu text first and skips Urdu label-crop OCR when it is not requested. Use **Retry with Urdu OCR (slower)** only when the fast pass misses labels; crop results are cached.
 - Borderless tables use a word-coordinate row/column fallback when PDF table detection finds no tables. Pairing confidence is calculated from geometry, proximity, alignment, and intervening text rather than fixed scores.
 - Mixed pages OCR partial embedded-image regions only; existing native text is preserved. Near-full-page scans remain on the separate scanned-page workflow.
 - The review grid shows per-field provenance, confidence, and source label/value bounding boxes. OCR calibration is applied to Urdu OCR scores only; seeded Urdu confusion rules are surfaced for review and never silently auto-correct text.
@@ -77,7 +77,7 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 - You can also enter a verified correction in column J (`Verified Correction`) of the app-owned `AOF_Extraction` worksheet in the working copy, then load it into the review screen.
 - Reusable label mappings and page-relative region rules are saved only after explicit approval. Region rules are scoped to a form profile and checked against page size and label evidence before reuse.
 - No AI assistant, cloud OCR, telemetry, or automatic update checker is included. All customer document processing remains offline.
-- Selecting an Excel workbook immediately creates an isolated working copy. Missing `Data` and `AOF_Extraction` sheets are created only in that copy; the source workbook is never written. If `Data` is missing, AOF Desk creates a blank setup sheet and asks the operator to define the required field labels rather than guessing them.
+- Selecting an Excel workbook creates an isolated byte-for-byte working copy and inspects package metadata without launching Excel. The `AOF_Extraction` review mirror is created/updated directly in the OOXML package; existing Data/form-sheet XML, formulas, VBA and drawings are not rewritten for this housekeeping operation. The source workbook is never written. If `Data` is missing, AOF Desk creates a blank setup sheet and asks the operator to define the required field labels rather than guessing them.
 - All mutable app data is stored in `AOF-Desk-Data` beside the executable: Excel templates, working copies, backups, learning rules, settings, practice files, and diagnostics. The app does not use Windows AppData folders or the Windows Registry for its own state. If the extracted folder is read-only, AOF Desk asks you to move it to a writable folder rather than silently storing data elsewhere.
 - Copying the complete extracted `AOF-Desk` folder, including `AOF-Desk-Data`, carries the saved template, preferences, learning rules, and backups with it. Keep the folder together when moving it to another PC or USB drive.
 ## Complete operator guide
