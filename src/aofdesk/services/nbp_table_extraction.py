@@ -379,8 +379,12 @@ def _inline_rows_from_page(page: fitz.Page, page_dict: dict, existing_rows: list
     return discovered
 
 
-def _image_region_ocr_rows(pdf_path: str, page_index: int, page: fitz.Page,
-                            page_dict: dict, diagnostics: dict | None = None):
+def _image_region_ocr_rows(
+    pdf_path: str, page_index: int, page: fitz.Page, page_dict: dict,
+    diagnostics: dict | None = None, *,
+    image_xref_counts: dict[int, int] | None = None,
+    seen_image_xrefs: set[int] | None = None,
+):
     """OCR only embedded image regions on otherwise text-bearing pages."""
     from aofdesk.services.ocr import ocr_pdf_region_data
 
@@ -397,6 +401,22 @@ def _image_region_ocr_rows(pdf_path: str, page_index: int, page: fitz.Page,
         # this mixed-page fallback. Tiny logos and signatures are not tables.
         if area_ratio < 0.003 or area_ratio > 0.82:
             continue
+        xref = int(block.get("xref") or 0)
+        repeat_count = (image_xref_counts or {}).get(xref, 1) if xref else 1
+        if xref and repeat_count >= 3 and area_ratio < 0.05:
+            if diagnostics is not None:
+                diagnostics.setdefault("repeated_image_regions_skipped", []).append({
+                    "page": page_index + 1, "xref": xref, "reason": "small_repeated_image",
+                })
+            continue
+        if xref and seen_image_xrefs is not None:
+            if xref in seen_image_xrefs:
+                if diagnostics is not None:
+                    diagnostics.setdefault("repeated_image_regions_skipped", []).append({
+                        "page": page_index + 1, "xref": xref, "reason": "already_processed",
+                    })
+                continue
+            seen_image_xrefs.add(xref)
         normalized = (
             rect.x0 / page.rect.width, rect.y0 / page.rect.height,
             rect.x1 / page.rect.width, rect.y1 / page.rect.height,
@@ -695,17 +715,27 @@ def _page_text_dict_without_image_payload(page: fitz.Page) -> dict:
     )
     try:
         # BLOCKS output carries only image metadata even when the image flag is
-        # enabled. Keep those rectangles so mixed text/image pages still enter
-        # the selective image-region OCR path without embedding binary images.
+        # enabled. Map each rectangle to its reusable PDF image xref so repeated
+        # logos and watermarks are not OCRed on every page.
+        image_refs = {}
+        for image_info in page.get_images(full=True):
+            xref = int(image_info[0])
+            if not xref:
+                continue
+            for rect in page.get_image_rects(xref):
+                key = tuple(round(float(value), 1) for value in rect)
+                image_refs[key] = xref
         blocks = page.get_text(
             "blocks", flags=fitz.TEXTFLAGS_BLOCKS | fitz.TEXT_PRESERVE_IMAGES
         ) or []
         for block in blocks:
             if len(block) >= 7 and int(block[6]) == 1:
-                page_dict.setdefault("blocks", []).append({
-                    "type": 1, "bbox": tuple(float(value) for value in block[:4]),
-                    "lines": [],
-                })
+                bbox = tuple(float(value) for value in block[:4])
+                image_block = {"type": 1, "bbox": bbox, "lines": []}
+                xref = image_refs.get(tuple(round(value, 1) for value in bbox))
+                if xref:
+                    image_block["xref"] = xref
+                page_dict.setdefault("blocks", []).append(image_block)
     except Exception:
         # Text extraction remains useful even if optional image metadata fails.
         pass
@@ -736,7 +766,15 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
     results = []
     skip_pages = {int(value) for value in (skip_pages or set())}
     with fitz.open(pdf_path) as document:
+        from collections import Counter
+
         total_pages = len(document)
+        image_xref_counts = Counter()
+        for image_page in document:
+            image_xref_counts.update({
+                int(info[0]) for info in image_page.get_images(full=True) if info[0]
+            })
+        seen_image_xrefs: set[int] = set()
         for page_index, page in enumerate(document):
             if cancel_token and cancel_token.is_cancelled():
                 break
@@ -925,7 +963,9 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             # Mixed pages may contain a rasterized form block beside a
             # searchable text layer. OCR each partial image block only.
             for region_rows, region_confidence, region_ocr_diagnostics in _image_region_ocr_rows(
-                pdf_path, page_index, page, page_dict, diagnostics
+                pdf_path, page_index, page, page_dict, diagnostics,
+                image_xref_counts=image_xref_counts,
+                seen_image_xrefs=seen_image_xrefs,
             ):
                 for region_row in region_rows:
                     if cancel_token and cancel_token.is_cancelled():
