@@ -291,6 +291,12 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             effective_scope = selected_scope
             candidates = extract_labeled_candidates(pages, learning_store, effective_scope)
 
+        # Rule matches only update in-memory hit counters; persist them once
+        # after all pages and fields have been processed.
+        flush_usage = getattr(learning_store, "flush_usage_stats", None)
+        if callable(flush_usage):
+            flush_usage()
+
         cancel_token.raise_if_cancelled()
         incoming = candidates_to_identity([
             item for item in candidates
