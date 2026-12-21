@@ -1064,7 +1064,7 @@ def extract_schema_guided_text_fields(
         "Paste passport size picture in", "case Account of Personal Withdrawal",
         "case of Personal Withdrawal", "CNIC", "Branch", "Date",
         "Monthly Income", "Employer Group", "Employer Sub-Group",
-        "Employer Country", "Relationship", "Name on Debit Card",
+        "Employer Country", "Relationship", "Name on Debit Card", "Country",
     )
     for label in boundary_labels:
         parts = tuple(tokens(label))
