@@ -262,9 +262,12 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
     for item in candidates:
         if item.get("_operator_approved") is not True:
             raise ValueError("Batch register rejected a candidate without explicit operator approval.")
+        manual_verified = bool(item.get("manual_verified"))
         if (item.get("review_only") or item.get("ambiguous") or item.get("not_applicable")
-                or item.get("recovery_conflict") or item.get("urdu_disagreement")
-                or item.get("pairing_warning") or not str(item.get("value") or "").strip()):
+                or (item.get("recovery_conflict") or item.get("urdu_disagreement")
+                    or item.get("pairing_warning") or item.get("applicability_hint"))
+                and not manual_verified
+                or not str(item.get("value") or "").strip()):
             raise ValueError("Batch register rejected an unresolved or empty candidate.")
         if not str(item.get("field") or "").strip() or not str(item.get("target_cell") or "").strip():
             raise ValueError("Batch register candidate is missing its Data field or destination.")

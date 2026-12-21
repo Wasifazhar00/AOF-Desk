@@ -2212,11 +2212,11 @@ class MainWindow(MainWindowPages, QMainWindow):
         for row, candidate in enumerate(self.candidates):
             if row >= self.candidate_table.rowCount() or self._row_decision(row).casefold() != "update":
                 continue
-            if (candidate.get("review_only") or candidate.get("not_applicable")
-                    or candidate.get("ambiguous") or candidate.get("recovery_conflict")
-                    or candidate.get("applicability_hint")):
-                continue
             manual_verified = bool(candidate.get("manual_verified"))
+            if (candidate.get("review_only") or candidate.get("not_applicable")
+                    or candidate.get("ambiguous") or candidate.get("recovery_conflict") and not manual_verified
+                    or candidate.get("applicability_hint") and not manual_verified):
+                continue
             if ((candidate.get("validation_error") or candidate.get("not_found")
                     or candidate.get("urdu_disagreement") or candidate.get("pairing_warning"))
                     and not manual_verified):
@@ -2598,6 +2598,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self, "Field not applicable",
                     f"{candidate['field']} is conditional and does not apply to the detected customer type. "
                     "Keep it unchanged; do not copy employer details into business-only fields."
+                )
+                return
+            if decision == "update" and candidate.get("applicability_hint") and not candidate.get("manual_verified"):
+                QMessageBox.warning(
+                    self, "Confirm conditional field",
+                    f"{candidate['field']} may not apply to this customer type. Verify its applicability in the PDF before Update."
                 )
                 return
             if decision == "update" and candidate.get("recovery_conflict") and not candidate.get("manual_verified"):
