@@ -1375,7 +1375,12 @@ class MainWindow(MainWindowPages, QMainWindow):
 
 
     def choose_pdf(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Select filled PDF", "", "PDF files (*.pdf)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select source document", "",
+            "Supported documents (*.pdf *.docx *.txt *.png *.jpg *.jpeg *.tif *.tiff *.bmp);;"
+            "PDF files (*.pdf);;Word documents (*.docx);;Text files (*.txt);;"
+            "Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp)"
+        )
         if not path:
             return
         self.batch_pdf_paths = []
@@ -1416,7 +1421,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         baseline = dict(self.customer_identity_baseline or {})
         self._workflow_start(
             "PDF extraction",
-            "Reading PDF text, running offline OCR where required, matching Data fields and preparing review rows.",
+            "Reading the source document, using offline OCR only where required, matching Data fields and preparing review rows.",
         )
         self._show_background_progress()
         legacy_task = make_legacy_extraction_task(
@@ -1427,7 +1432,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         def task(progress, cancel_token):
             # PDF profile detection also opens/reads the document, so it belongs
             # in this worker rather than the GUI event handler.
-            if workbook_path and is_nbp_aof_pdf(pdf_path):
+            if (workbook_path and Path(pdf_path).suffix.casefold() == ".pdf"
+                    and is_nbp_aof_pdf(pdf_path)):
                 result = run_nbp_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
