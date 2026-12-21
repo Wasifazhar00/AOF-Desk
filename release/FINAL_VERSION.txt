@@ -305,3 +305,9 @@ Extraction-first validation refresh — 21 December 2026
 - Add regression tests for adjacent label/value pairs, repeated fields, single-word labels and beginner-mode visibility.
 - Latest Windows CI: focused NBP tests, full regression suite and Ruff must all pass before packaging.
 - Use the previously supplied customer PDF/workbook only in local acceptance testing; never commit customer files or values.
+
+Beginner-mode usability follow-up — 21 December 2026
+- Rename the everyday actions to "Choose Excel workbook", "Extract data" and "Start new customer".
+- Hide batch/folder processing in Beginner mode; keep it available in Advanced mode.
+- Latest main-branch tests: focused NBP suite passed, full regression suite passed, Ruff passed.
+- Build the installer and portable package from the exact current main-branch head.
