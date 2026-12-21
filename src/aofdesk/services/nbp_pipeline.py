@@ -207,7 +207,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
-                       ocr_urdu_labels: bool = True) -> dict:
+                       ocr_urdu_labels: bool = False) -> dict:
     """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
