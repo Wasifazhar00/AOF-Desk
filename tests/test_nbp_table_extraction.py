@@ -701,7 +701,7 @@ def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_
             ("", (230, 72, 300, 90)),
         ],
     ]
-    monkeypatch.setattr(extraction, "_table_rows", lambda _page: rows)
+    monkeypatch.setattr(extraction, "_table_rows", lambda _page, found_tables=None: rows)
     monkeypatch.setattr(extraction, "_geometry_table_rows", lambda _page: [])
 
     fields = extraction.extract_nbp_table_fields(str(path), ocr_urdu_labels=False)
