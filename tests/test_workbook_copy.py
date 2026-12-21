@@ -1,4 +1,5 @@
 from openpyxl import Workbook, load_workbook
+import pytest
 
 from aofdesk.services.workbook import prepare_working_copy, write_extraction_candidates, read_extraction_corrections
 
@@ -105,3 +106,31 @@ def test_missing_data_sheet_is_created_only_in_working_copy(tmp_path):
         source_wb.close()
         working_wb.close()
     assert source.read_bytes() == original_bytes
+
+
+def test_ooxml_writer_rejects_mismatched_late_review_header(tmp_path):
+    path = tmp_path / "wrong-layout.xlsx"
+    workbook = Workbook()
+    workbook.active.title = "Data"
+    sheet = workbook.create_sheet("AOF_Extraction")
+    headers = [
+        "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+        "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
+        "Verified Correction", "Source bbox", "Extraction method", "Section",
+        "Holder index", "Occurrence role", "Unexpected final column",
+    ]
+    sheet.append(headers)
+    sheet.append(["Customer Name", "Data", "E7", "Name", "OCR", 1, "OCR", 80,
+                  "Needs review", "Keep me"])
+    workbook.save(path)
+    workbook.close()
+
+    with pytest.raises(ValueError, match="different layout"):
+        write_extraction_candidates(path, [{"field": "Customer Name", "value": "Changed"}])
+
+    check = load_workbook(path, read_only=True, data_only=True)
+    try:
+        assert check["AOF_Extraction"]["J2"].value == "Keep me"
+        assert check["AOF_Extraction"]["P1"].value == "Unexpected final column"
+    finally:
+        check.close()

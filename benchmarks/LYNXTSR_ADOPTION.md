@@ -1,6 +1,6 @@
 # LynxTSR adoption gate (AOF Desk)
 
-Status: **Windows packaging provisions the CPU runtime and SHA-256-verified FP32 weights; production extraction auto-uses the bundled model and retains fail-closed fallbacks.**
+Status: **Windows packaging provisions the CPU runtime and SHA-256-verified FP32 weights; production extraction keeps LynxTSR disabled by default until the acceptance gate passes.**
 
 ## Selected interface
 
@@ -38,7 +38,7 @@ The runtime bridge and adapter provide a replaceable table-grid provider with:
 1. Input: upright crop image, crop-to-PDF transform, and native PyMuPDF words with PDF-point boxes.
 2. Output: cell rectangles, row/column indices, merged-cell spans, assigned native words, and engine/version/hash provenance.
 3. Validation: all output boxes finite and inside the crop; no empty/inverted cells; stable reading order; words assigned at most once unless a merged cell explicitly spans them; all coordinates reversible to PDF points.
-4. Fallback: the bundled model is enabled automatically. Set `AOF_LYNXTSR_ENABLED=0` to disable it or `AOF_LYNXTSR_WEIGHTS` to use a local override. Rotated pages, malformed crops, missing packages/weights, or empty word assignments return to `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks.
+4. Fallback: LynxTSR is disabled by default. Set `AOF_LYNXTSR_ENABLED=1` to explicitly opt in after reviewing the acceptance gate, or `AOF_LYNXTSR_WEIGHTS` to use a local override. Rotated pages, malformed crops, missing packages/weights, or empty word assignments return to `page.find_tables()`, then `_geometry_table_rows()`, then native inline blocks.
 5. AOF pairing: pass normalized cell rows to the existing `pair_table_row` logic so Patterns A-F, Urdu-only alias subrows, and current safety checks remain in force.
 
 ## Acceptance gate before defaulting
@@ -54,4 +54,4 @@ The runtime bridge and adapter provide a replaceable table-grid provider with:
 - PyPI release metadata: https://pypi.org/project/lynxtsr/
 - Upstream documents the `TableReader` structure-only workflow, local weight configuration, Apache-2.0 license, one-upright-table input, and known Urdu/column-placement limitations.
 
-The runtime bridge is wired into the production extraction path behind an explicit environment opt-in and is covered by mocked integration tests. It has not yet been exercised with real model weights on Windows or benchmarked on held-out AOF forms; no accuracy improvement is claimed. Keep it disabled until real AOF benchmark results pass the five-axis acceptance gate.
+The runtime bridge is wired into the production extraction path behind an explicit environment opt-in and is covered by mocked integration tests. It has not yet been exercised with real model weights on Windows or benchmarked on held-out AOF forms; no accuracy improvement is claimed. It therefore remains disabled by default until real AOF benchmark results pass the five-axis acceptance gate.

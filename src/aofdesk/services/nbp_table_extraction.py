@@ -198,7 +198,7 @@ def _lynxtsr_table_rows(
     AOF_LYNXTSR_WEIGHTS can override the bundled model directory. Any issue
     returns the already extracted native rows or established geometry fallback.
     """
-    if os.environ.get("AOF_LYNXTSR_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
+    if os.environ.get("AOF_LYNXTSR_ENABLED", "0").strip().lower() in {"0", "false", "no", "off"}:
         if diagnostics is not None:
             diagnostics["lynxtsr_status"] = "disabled"
         return None
@@ -954,7 +954,9 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             if rows:
                 page_table_engine = "pymupdf_find_tables"
                 native_metrics = _table_structure_metrics(rows)
-                if _needs_lynxtsr_refinement(rows) or rows:
+                # Compare every non-empty native table; weak-grid scoring is
+                # retained as a diagnostic, not used to skip the second opinion.
+                if rows:
                     model_rows = _lynxtsr_table_rows(
                         page, diagnostics, found_tables=found_tables
                     )

@@ -3,7 +3,7 @@ import json
 import fitz
 
 from aofdesk.services.aof_structure import (
-    analyze_aof_structure, load_aof_structure_config, revision_status,
+    analyze_aof_structure, load_aof_structure_config, revision_status, _page_role,
 )
 
 
@@ -34,6 +34,18 @@ def test_page_roles_blank_duplicate_and_order(tmp_path):
     assert result["duplicate_pages"] == [{"page": 4, "duplicate_of": 1}]
     assert result["pages"][4]["blank"] is True
     assert result["order_warnings"]
+
+
+
+def test_declaration_heading_outranks_branch_manager_footer():
+    text = (
+        "CUSTOMER DECLARATION\\nI confirm that the information is true.\\n"
+        "Account Opening Officer\\nBranch Manager"
+    )
+    role, found, confidence = _page_role(text)
+    assert role == "declaration"
+    assert "branch_verification" in found
+    assert confidence > 0.6
 
 
 def test_cross_page_primary_echo_conflict_and_missing_specimen_echo(tmp_path):

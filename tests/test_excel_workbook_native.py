@@ -13,7 +13,8 @@ from aofdesk.services.excel_workbook import (
 HEADERS = (
     "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
     "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
-    "Verified Correction",
+    "Verified Correction", "Source bbox", "Extraction method", "Section",
+    "Holder index", "Occurrence role", "Primary page",
 )
 
 
@@ -47,7 +48,7 @@ class FakeSheet:
         }
 
     def Range(self, address):
-        if address == "A1:J1":
+        if address == "A1:P1":
             return self.header_range
         return self.data_range
 
@@ -148,6 +149,11 @@ def test_native_review_sheet_write_preserves_operator_corrections(tmp_path, monk
     assert review_sheet.data_range.Value[0][0] == "Personal Contact"
     assert review_sheet.data_range.Value[0][2] == "E6"
     assert review_sheet.data_range.Value[0][9] == "Operator verified"
+    assert len(review_sheet.data_range.Value[0]) == 16
+    assert review_sheet.data_range.Value[0][11] == "Native PDF text"
+    assert review_sheet.data_range.Value[0][13] == 1
+    assert review_sheet.data_range.Value[0][14] == "primary"
+    assert review_sheet.data_range.Value[0][15] == 1
     assert review_sheet.data_range.cleared
     assert workbook.saved and workbook.closed
     assert excel.quit
@@ -189,3 +195,18 @@ def test_excel_com_startup_failure_removes_temporary_copy(tmp_path, monkeypatch)
     with pytest.raises(ExcelAutomationUnavailable):
         prepare_working_copy_with_excel(source, tmp_path / "working")
     assert list((tmp_path / "working").glob("*")) == []
+
+
+def test_native_review_sheet_rejects_mismatched_late_header(tmp_path, monkeypatch):
+    source = tmp_path / "working.xlsx"
+    source.write_bytes(b"working workbook")
+    wrong_headers = HEADERS[:-1] + ("Unexpected column",)
+    review_sheet = FakeSheet("AOF_Extraction", (wrong_headers,))
+    workbook = FakeWorkbook({"Data": FakeSheet("Data"), "AOF_Extraction": review_sheet})
+    install_fake_excel(monkeypatch, FakeExcel(workbook))
+
+    with pytest.raises(ValueError, match="different layout"):
+        write_extraction_candidates_with_excel(source, [{"field": "Customer Name"}])
+
+    assert review_sheet.data_range.cleared is False
+    assert workbook.saved is False

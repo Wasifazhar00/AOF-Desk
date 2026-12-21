@@ -85,3 +85,24 @@ def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     assert result["text"] == "اکاؤنٹ نمبر"
     assert result["disagreement"] is True
     assert result["alternates"] == ["اکاؤنٹ نام"]
+
+
+def test_indra_second_opinion_is_not_called_when_not_opted_in(tmp_path, monkeypatch):
+    import fitz
+    from aofdesk.services import urdu_bbox_ocr
+
+    monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
+    path = tmp_path / "small.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((20, 20), "sample")
+    document.save(path)
+    document.close()
+    monkeypatch.setattr(
+        urdu_bbox_ocr, "_run_best_urdu_pass",
+        lambda image: {"text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True},
+    )
+
+    result = urdu_bbox_ocr.ocr_urdu_bbox(path, 0, (5, 5, 80, 40))
+
+    assert "indra_second_opinion" not in result

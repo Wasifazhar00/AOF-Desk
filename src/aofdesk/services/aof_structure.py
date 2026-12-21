@@ -76,10 +76,12 @@ def _page_role(text: str) -> tuple[str, list[str], float]:
         primary = "specimen"
     elif "annexure_kyc" in found:
         primary = "annexure_kyc"
-    elif "branch_verification" in found:
-        primary = "branch_verification"
+    # Declaration pages often repeat officer titles in their footer. Treat
+    # those incidental footer words as weaker evidence than the page heading.
     elif "declaration" in found and not has_data_heading:
         primary = "declaration"
+    elif "branch_verification" in found:
+        primary = "branch_verification"
     elif "data" in found:
         primary = "data"
     else:

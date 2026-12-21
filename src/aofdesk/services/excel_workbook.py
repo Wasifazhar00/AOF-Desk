@@ -158,7 +158,8 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
 _REVIEW_HEADERS = [
     "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
     "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
-    "Verified Correction",
+    "Verified Correction", "Source bbox", "Extraction method", "Section",
+    "Holder index", "Occurrence role", "Primary page",
 ]
 _XL_UP = -4162
 
@@ -261,17 +262,18 @@ def prepare_working_copy_with_excel(source: str | Path,
                 After=workbook.Worksheets(workbook.Worksheets.Count)
             )
             review_ws.Name = "AOF_Extraction"
-            review_ws.Range("A1:J1").Value = (tuple(_REVIEW_HEADERS),)
-            review_ws.Range("A1:J1").Font.Bold = True
-            review_ws.Range("A1:J1").AutoFilter()
+            review_ws.Range("A1:P1").Value = (tuple(_REVIEW_HEADERS),)
+            review_ws.Range("A1:P1").Font.Bold = True
+            review_ws.Range("A1:P1").AutoFilter()
             for column, width in {
                 "A": 28, "B": 20, "C": 18, "D": 28, "E": 36,
                 "F": 12, "G": 20, "H": 14, "I": 18, "J": 36,
+                "K": 30, "L": 18, "M": 24, "N": 14, "O": 18, "P": 14,
             }.items():
                 review_ws.Columns(column).ColumnWidth = width
         else:
             review_ws = workbook.Worksheets("AOF_Extraction")
-            actual = tuple(review_ws.Range("A1:J1").Value[0])
+            actual = tuple(review_ws.Range("A1:P1").Value[0])
             if actual != tuple(_REVIEW_HEADERS):
                 raise ValueError(
                     "A sheet named AOF_Extraction already exists with a different layout. "
@@ -342,17 +344,18 @@ def write_extraction_candidates_with_excel(path: str | Path,
                 After=workbook.Worksheets(workbook.Worksheets.Count)
             )
             ws.Name = "AOF_Extraction"
-            ws.Range("A1:J1").Value = (tuple(_REVIEW_HEADERS),)
-            ws.Range("A1:J1").Font.Bold = True
-            ws.Range("A1:J1").AutoFilter()
+            ws.Range("A1:P1").Value = (tuple(_REVIEW_HEADERS),)
+            ws.Range("A1:P1").Font.Bold = True
+            ws.Range("A1:P1").AutoFilter()
             for column, width in {
                 "A": 28, "B": 20, "C": 18, "D": 28, "E": 36,
                 "F": 12, "G": 20, "H": 14, "I": 18, "J": 36,
+                "K": 30, "L": 18, "M": 24, "N": 14, "O": 18, "P": 14,
             }.items():
                 ws.Columns(column).ColumnWidth = width
         else:
             ws = workbook.Worksheets("AOF_Extraction")
-        actual = tuple(ws.Range("A1:J1").Value[0])
+        actual = tuple(ws.Range("A1:P1").Value[0])
         if actual != tuple(_REVIEW_HEADERS):
             raise ValueError("The AOF_Extraction sheet has a different layout; it will not be overwritten.")
         last_row = int(ws.Cells(ws.Rows.Count, 3).End(_XL_UP).Row)
@@ -363,7 +366,7 @@ def write_extraction_candidates_with_excel(path: str | Path,
             if cell and correction:
                 corrections[cell] = correction
         if last_row > 1:
-            ws.Range(f"A2:J{last_row}").ClearContents()
+            ws.Range(f"A2:P{last_row}").ClearContents()
 
         rows = []
         for item in candidates:
@@ -386,9 +389,15 @@ def write_extraction_candidates_with_excel(path: str | Path,
                 item.get("value", ""), item.get("page", ""),
                 item.get("source", ""), item.get("confidence", ""), status,
                 corrections.get(target_cell, ""),
+                str(item.get("source_bbox") or item.get("row_bbox") or ""),
+                item.get("source_method") or item.get("source", ""),
+                item.get("section", "Unassigned"),
+                item.get("holder_index", 1),
+                item.get("occurrence_role", "primary"),
+                item.get("primary_page", item.get("page", "")),
             ))
         if rows:
-            ws.Range(f"A2:J{len(rows) + 1}").Value = tuple(rows)
+            ws.Range(f"A2:P{len(rows) + 1}").Value = tuple(rows)
         workbook.ForceFullCalculation = True
         workbook.Save()
         workbook.Close(SaveChanges=False)

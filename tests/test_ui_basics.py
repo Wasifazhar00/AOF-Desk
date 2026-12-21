@@ -22,8 +22,8 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     QSettings("AOFDesk", "AOFDesk").remove("ui_mode")
     window = MainWindow()
     assert window.nav.count() == 7
-    assert window.nav.isRowHidden(5)
-    assert window.nav.isRowHidden(6)
+    assert not window.nav.isRowHidden(5)
+    assert not window.nav.isRowHidden(6)
 
     window.mode_combo.setCurrentText("Advanced")
     assert not window.nav.isRowHidden(5)
@@ -32,9 +32,9 @@ def test_main_window_beginner_and_advanced_navigation(qapp):
     window.mode_combo.setCurrentText("Beginner")
     assert window.workbook_button.text() == "Choose Excel workbook"
     assert window.extract_button.text() == "Extract data"
-    assert window.nav.isRowHidden(5)
+    assert not window.nav.isRowHidden(5)
     assert all(widget.isHidden() for widget in window.advanced_import_widgets)
-    assert window.nav.isRowHidden(6)
+    assert not window.nav.isRowHidden(6)
     window.close()
 
 
@@ -73,6 +73,7 @@ def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     assert window.candidate_table.horizontalHeaderItem(8).text() == "Source bbox"
     assert any(button.text() == "Retry with Urdu OCR (slower)"
                for button in window.findChildren(QPushButton))
+    assert window.run_extraction.__kwdefaults__["ocr_urdu_labels"] is False
     assert window.approval_table.columnCount() == 4
     assert window.approval_table.horizontalHeaderItem(0).text() == "Data field"
     window.close()
@@ -442,8 +443,8 @@ def test_beginner_extraction_hides_advanced_buttons_and_columns(qapp):
     QSettings("AOFDesk", "AOFDesk").setValue("ui_mode", "Beginner")
     window = MainWindow()
     window.mode_combo.setCurrentText("Beginner")
-    assert window.nav.isRowHidden(5)
-    assert window.nav.isRowHidden(6)
+    assert not window.nav.isRowHidden(5)
+    assert not window.nav.isRowHidden(6)
     for column in (3, 5, 6, 7, 8, 10, 11):
         assert window.candidate_table.isColumnHidden(column)
     assert not any(

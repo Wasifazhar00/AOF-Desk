@@ -66,3 +66,29 @@ def test_saved_template_uses_local_appdata_and_returns_writable_copy(tmp_path, m
     assert saved == expected
     with saved.open("r+b"):
         pass
+
+def test_failed_extension_switch_keeps_previous_template(tmp_path, monkeypatch):
+    from aofdesk.services import template_store
+
+    old_source = tmp_path / "old.xlsx"
+    new_source = tmp_path / "new.xlsm"
+    managed = tmp_path / "managed"
+    _make_workbook(old_source, "previous")
+    _make_workbook(new_source, "replacement")
+    old_target = install_template(old_source, managed)
+    old_bytes = old_target.read_bytes()
+
+    def interrupted_copy(*args, **kwargs):
+        raise OSError("simulated interrupted copy")
+
+    monkeypatch.setattr(template_store.shutil, "copy2", interrupted_copy)
+    try:
+        install_template(new_source, managed)
+    except OSError as exc:
+        assert "interrupted" in str(exc)
+    else:
+        raise AssertionError("Interrupted copy must fail")
+
+    assert old_target.is_file()
+    assert old_target.read_bytes() == old_bytes
+    assert not (managed / "AOF_Master_Template.xlsm").exists()

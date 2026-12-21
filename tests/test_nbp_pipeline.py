@@ -15,6 +15,19 @@ def test_nbp_profile_requires_four_pages_and_nbp_identity(tmp_path):
     assert is_nbp_aof_pdf(path)
 
 
+
+def test_nbp_title_routes_two_to_six_page_variants(tmp_path):
+    for page_count in (2, 6):
+        path = tmp_path / f"nbp-{page_count}.pdf"
+        document = fitz.open()
+        for index in range(page_count):
+            page = document.new_page()
+            if index == 0:
+                page.insert_text((40, 40), "National Bank of Pakistan - Account Opening Form")
+        document.save(path)
+        document.close()
+        assert is_nbp_aof_pdf(path)
+
 def test_other_four_page_pdf_does_not_enter_nbp_pipeline(tmp_path):
     path = tmp_path / "other.pdf"
     document = fitz.open()
@@ -133,7 +146,7 @@ def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     result = run_nbp_extraction(fixture, workbook_path)
     account_type = next(item for item in result["candidates"]
                         if item["field"] == "Account Type")
-    assert account_type["value"] == "Current"
+    assert account_type["value"] == "Current", "candidate=%r fields=%r schema=%r" % (account_type, result["fields"], result["schema"])
     assert account_type["source"] == "Native PDF text"
     assert account_type["page"] == 1
 

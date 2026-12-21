@@ -273,8 +273,8 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
             )
             try:
                 ws = workbook["AOF_Extraction"]
-                actual = [ws.cell(1, column).value for column in range(1, 11)]
-                if actual != headers[:10]:
+                actual = [ws.cell(1, column).value for column in range(1, len(headers) + 1)]
+                if actual != headers:
                     raise ValueError(
                         "The AOF_Extraction sheet has a different layout; it will not be overwritten."
                     )

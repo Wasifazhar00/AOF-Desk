@@ -483,11 +483,9 @@ class MainWindow(MainWindowPages, QMainWindow):
         advanced = str(mode).casefold() == "advanced"
         # Keep the everyday workflow focused. Learning, diagnostics and recovery
         # tools remain available in Advanced mode instead of crowding the main UI.
-        self.nav.setRowHidden(5, not advanced)
-        self.nav.setRowHidden(6, not advanced)
+        self.nav.setRowHidden(5, False)
+        self.nav.setRowHidden(6, False)
         self.diagnostics_button.setVisible(advanced)
-        if not advanced and self.nav.currentRow() in (5, 6):
-            self.nav.setCurrentRow(0)
         self.settings.setValue("ui_mode", "Advanced" if advanced else "Beginner")
         for widget in getattr(self, "advanced_import_widgets", []):
             widget.setVisible(advanced)
@@ -1406,7 +1404,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "PDF error", explain_error(exc, "PDF selection"))
 
-    def run_extraction(self, *, ocr_urdu_labels: bool = True):
+    def run_extraction(self, *, ocr_urdu_labels: bool = False):
         if not self.pdf_path:
             QMessageBox.information(self, "Select document", "Choose a source document first.")
             return

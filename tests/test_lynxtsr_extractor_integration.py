@@ -72,27 +72,17 @@ def test_lynxtsr_failure_fails_closed_to_legacy_extractor(monkeypatch, tmp_path)
     assert "model unavailable" in diagnostics["lynxtsr_reason"]
 
 
-def test_lynxtsr_uses_bundled_model_without_environment_configuration(monkeypatch, tmp_path):
+def test_lynxtsr_is_disabled_without_explicit_opt_in(monkeypatch):
     monkeypatch.delenv("AOF_LYNXTSR_ENABLED", raising=False)
     monkeypatch.delenv("AOF_LYNXTSR_WEIGHTS", raising=False)
-    monkeypatch.setattr(lynxtsr_runtime, "default_weights_dir", lambda: tmp_path)
-    seen = {}
 
-    def fake_recognize(image, native_words, **kwargs):
-        seen["weights_dir"] = kwargs["weights_dir"]
-        return GridResult(
-            rows=((AssignedCell(
-                text="Account", bbox=(5, 5, 45, 25),
-                row_span=1, col_span=1, word_count=1,
-            ),),),
-            model_sha256="bundled-model-hash",
-        )
+    def unexpected(*args, **kwargs):
+        raise AssertionError("LynxTSR must not run by default")
 
-    monkeypatch.setattr(lynxtsr_runtime, "recognize_table_grid", fake_recognize)
+    monkeypatch.setattr(lynxtsr_runtime, "recognize_table_grid", unexpected)
     diagnostics = {}
-    assert _lynxtsr_table_rows(FakePage(), diagnostics)
-    assert seen["weights_dir"] == str(tmp_path)
-    assert diagnostics["lynxtsr_status"] == "used"
+    assert _lynxtsr_table_rows(FakePage(), diagnostics) is None
+    assert diagnostics["lynxtsr_status"] == "disabled"
 
 
 def test_lynxtsr_can_be_explicitly_disabled(monkeypatch):

@@ -41,14 +41,11 @@ def install_template(source: str | Path, destination_dir: str | Path | None = No
 
     if target.exists():
         backup_file(target, folder / "Backups")
-    # Keep exactly one active template extension so startup cannot reopen an
-    # older .xlsx after the operator replaces it with an .xlsm, or vice versa.
+    # Prepare and atomically install the new template before touching the
+    # opposite extension. A failed copy must leave the currently active
+    # template available.
     other_suffix = ".xlsm" if target.suffix.casefold() == ".xlsx" else ".xlsx"
     other = folder / f"AOF_Master_Template{other_suffix}"
-    if other.exists():
-        backup_file(other, folder / "Backups")
-        other.unlink()
-
     temporary = target.with_name(target.name + ".importing")
     try:
         shutil.copy2(src, temporary)
@@ -58,6 +55,11 @@ def install_template(source: str | Path, destination_dir: str | Path | None = No
         os.chmod(temporary, temporary.stat().st_mode | 0o600)
         os.replace(temporary, target)
         os.chmod(target, target.stat().st_mode | 0o600)
+        # Prefer the newly installed template even when copy2 preserved an old timestamp.
+        os.utime(target, None)
+        if other.exists():
+            backup_file(other, folder / "Backups")
+            other.unlink()
     finally:
         try:
             temporary.unlink(missing_ok=True)
@@ -69,14 +71,20 @@ def install_template(source: str | Path, destination_dir: str | Path | None = No
 def get_saved_template() -> Path | None:
     """Return the installed template when it is present and writable."""
     folder = template_directory()
-    for suffix in (".xlsx", ".xlsm"):
-        candidate = folder / f"AOF_Master_Template{suffix}"
-        if candidate.is_file():
-            try:
-                os.chmod(candidate, candidate.stat().st_mode | 0o600)
-                with candidate.open("r+b"):
-                    pass
-                return candidate
-            except OSError:
-                continue
+    candidates = [
+        folder / f"AOF_Master_Template{suffix}"
+        for suffix in (".xlsx", ".xlsm")
+        if (folder / f"AOF_Master_Template{suffix}").is_file()
+    ]
+    # If a crash occurs after installation but before stale-extension cleanup,
+    # prefer the newest committed template.
+    candidates.sort(key=lambda item: item.stat().st_mtime_ns, reverse=True)
+    for candidate in candidates:
+        try:
+            os.chmod(candidate, candidate.stat().st_mode | 0o600)
+            with candidate.open("r+b"):
+                pass
+            return candidate
+        except OSError:
+            continue
     return None

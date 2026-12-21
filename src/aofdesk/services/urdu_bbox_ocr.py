@@ -182,10 +182,12 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     prepared = _preprocess(image)
     result = _run_best_urdu_pass(prepared)
-    # When Tesseract is weak or its independent PSM passes disagree, run the
-    # bundled multilingual Indra model on this same crop as another review-only
-    # reading. It never replaces the Tesseract/native result automatically.
-    if float(result.get("confidence") or 0) < 68 or result.get("disagreement"):
+    # Indra is a heavier, separately licensed second opinion. It must never
+    # run unless the operator explicitly enables it in the environment.
+    from aofdesk.services.ocr import _indra_second_opinion_enabled
+
+    if (_indra_second_opinion_enabled()
+            and (float(result.get("confidence") or 0) < 68 or result.get("disagreement"))):
         try:
             from aofdesk.services.indra_runtime import run_indra_second_opinion
             second = run_indra_second_opinion(prepared, str(result.get("text") or ""))

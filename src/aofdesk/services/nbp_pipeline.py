@@ -28,7 +28,7 @@ def is_nbp_aof_pdf(pdf_path: str | Path,
     on the legacy path while allowing a matching workbook to identify scans.
     """
     with fitz.open(pdf_path) as document:
-        if len(document) not in (3, 4, 5):
+        if not 2 <= len(document) <= 6:
             return False
         text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
         if re.search(r"account\s+opening(?:\s+form)?", text, re.I):
@@ -343,7 +343,7 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
 def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
-                       ocr_urdu_labels: bool = True) -> dict:
+                       ocr_urdu_labels: bool = False) -> dict:
     """Coordinate native text, geometry, Urdu crop OCR, and schema recovery."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
@@ -602,7 +602,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
-                       ocr_urdu_labels: bool = True) -> dict:
+                       ocr_urdu_labels: bool = False) -> dict:
     """OCR image-only pages into a temporary searchable copy, then selectively retry weak Urdu labels.
 
     Native-text pages remain untouched. OCR-derived candidates are explicitly

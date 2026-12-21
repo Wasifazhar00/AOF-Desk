@@ -7,8 +7,8 @@ Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX d
 - Native document text extraction preferred, with bundled Tesseract OCR for scanned PDF/image pages. DOCX paragraphs and tables are read offline; text files are read directly. Legacy binary `.doc` files must be saved as `.docx` first.
 - Greek/Cyrillic mojibake detection for PDFs whose embedded Urdu font maps to unreadable symbols.
 - Bundled Tesseract English + Urdu language models with offline OCR passes (mixed-language, English-only, Urdu-only), image enhancement, page-level confidence and weak-word counts. Urdu label-crop OCR is an explicit slower retry, not work performed on every fast extraction.
-- OCR performance defaults: scanned pages use 300-DPI mixed-language OCR plus two targeted fallback passes; automatic embedded-image OCR uses a bounded fast pass. Set `AOF_OCR_THOROUGH=1` to enable the full six-pass 360-DPI page fallback when needed. Set `AOF_INDRA_SECOND_OPINION=1` only when you explicitly want the heavier Indra second opinion.
-- Native PyMuPDF table detection runs before LynxTSR; the local structure model is used only when native table segmentation is weak. Repeated small embedded images are skipped as likely logos/watermarks, and repeated larger images are OCRed at most once per document.
+- OCR performance defaults: scanned pages use 300-DPI mixed-language OCR plus two targeted fallback passes; automatic embedded-image OCR uses a bounded fast pass. The full six-pass 360-DPI fallback is disabled by default and can be enabled with `AOF_OCR_THOROUGH=1`. Indra's heavier multilingual second opinion is also disabled by default and requires explicit opt-in with `AOF_INDRA_SECOND_OPINION=1`.
+- Native PyMuPDF table detection is the default. LynxTSR is bundled as an optional structure-only second opinion but remains disabled by default until held-out AOF benchmarks pass; explicit opt-in is `AOF_LYNXTSR_ENABLED=1`. Repeated small embedded images are skipped as likely logos/watermarks, and repeated larger images are OCRed at most once per document.
 - Corrupted embedded-font text is excluded from field matching when the visible page is being OCR-processed, so symbol-like PDF text cannot silently outrank readable OCR candidates.
 - Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service.
 - **Data-first extraction:** every labelled destination in the workbook's `Data` sheet defines a field to search, including blank destination cells. `PDF_Extractor` supplies matching hints and value types only; it can never silently replace the Data field list.
@@ -28,7 +28,7 @@ Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX d
 
 - New-output workbook saving with source protection and backup creation. When Microsoft Excel is installed, AOF Desk edits the isolated copy through Excel automation to preserve workbook-native shapes, drawings, VBA and print settings, then recalculates linked form formulas. If Excel automation is unavailable, a clearly warned compatibility save is offered; complex workbook objects may not survive that fallback.
 - Multi-sheet form selection and HTML preview. Selected-sheet PDF export uses Microsoft Excel's native print engine when installed; if Excel automation is unavailable, the app asks before producing a clearly labelled approximate PDF. The PDF matching profile is separate from output form selection.
-- Beginner/Advanced navigation, an interactive first-run guided tour, a searchable offline Help Centre, and a synthetic sample-practice workflow that does not require customer files.
+- Beginner/Advanced navigation with Learning and Backups available in both modes, an interactive first-run guided tour, a searchable offline Help Centre, and a synthetic sample-practice workflow that does not require customer files.
 - One-click redacted diagnostics that report technical environment and OCR asset status without reading customer documents or including personal paths or customer values.
 - Responsive, scrollable desktop pages for smaller Windows displays.
 - Windows x64 PyInstaller and Inno Setup installer workflow.
@@ -39,11 +39,9 @@ The built-in HTML preview and optional approximate PDF fallback preserve cell te
 
 ## Release status
 
-**Latest source code:** `1368cc5` (21 December 2026). The full regression suite, focused NBP tests and Ruff lint passed on this exact code commit: [regression run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601445).
+**Latest source code:** use the current `main` branch. Check the newest GitHub Actions runs before treating a source revision as validated.
 
-**Windows package status:** a Windows build for the immediately preceding source commit is still running, and the build for `1368cc5` is queued behind it. Do not treat the older installer or portable artifact as the package for the latest source until [the latest Windows validation run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601555) completes successfully.
-
-The last successful Windows package validation was on `0c99e49`: [installer and portable artifacts](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50812167995). Its recorded footprint was about 289 MiB for the installer and 663 MiB for the extracted portable folder. These sizes are from that earlier build, not the pending latest package.
+**Windows package status:** only use an installer or portable artifact attached to a successful Windows validation run for the exact current `main` commit. Artifacts from earlier commits are historical and are not evidence that the current source passed packaging.
 
 This is a **validated personal-use engineering build**, not a production or FINAL VERSION release. A clean-machine operator acceptance test with the real workbook and representative Urdu/English AOF PDFs is still outstanding. OCR quality varies with scan resolution, skew, handwriting, and print quality; extracted values always require human review. See `docs/RELEASE_CHECKLIST.md`.
 
