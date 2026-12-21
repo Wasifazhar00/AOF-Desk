@@ -102,15 +102,35 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
             completeness.append(name)
     flagged = [r for r in candidates if r.get("validation_error") or
                r.get("ambiguous") or r.get("suspicious_value") or r.get("not_found")]
-    return {"duplicate_fields": duplicates, "missing_required": completeness,
-            "validated_count": sum(1 for r in candidates if not r.get("validation_error")),
-            "flagged_count": len(flagged), "candidate_count": len(candidates),
-            "extracted_count": sum(1 for r in candidates if str(r.get("value") or "").strip()),
-            "flagged": [{"field": r.get("field", ""), "page": r.get("page", ""),
-                         "issues": r.get("validation_error") or
-                         ("Ambiguous match" if r.get("ambiguous") else
-                          "Not found" if r.get("not_found") else "Suspicious value")}
-                        for r in flagged]}
+    passed_count = sum(1 for r in candidates if not (
+        r.get("validation_error") or r.get("ambiguous")
+        or r.get("suspicious_value") or r.get("not_found")
+    ))
+    conflicting_duplicates = [
+        item for item in duplicates if item.get("type") == "conflicting duplicate"
+    ]
+    repeated_fields = [
+        item for item in duplicates if item.get("type") == "repeated value"
+    ]
+    return {
+        "duplicate_fields": duplicates,
+        "conflicting_duplicates": conflicting_duplicates,
+        "repeated_fields": repeated_fields,
+        "missing_required": completeness,
+        # Preserve the legacy key, but count only genuinely unflagged candidates.
+        "passed_count": passed_count,
+        "validated_count": passed_count,
+        "conflicting_duplicate_count": len(conflicting_duplicates),
+        "repeated_field_count": len(repeated_fields),
+        "flagged_count": len(flagged),
+        "candidate_count": len(candidates),
+        "extracted_count": sum(1 for r in candidates if str(r.get("value") or "").strip()),
+        "flagged": [{"field": r.get("field", ""), "page": r.get("page", ""),
+                     "issues": r.get("validation_error") or
+                     ("Ambiguous match" if r.get("ambiguous") else
+                      "Not found" if r.get("not_found") else "Suspicious value")}
+                    for r in flagged],
+    }
 
 
 def auto_accept_eligible(candidate: dict, threshold: float) -> bool:
@@ -161,10 +181,17 @@ def write_reconciliation_report(path: str | Path, analysis: dict,
     summary = [["Measure", "Count"],
                ["Fields considered", str(analysis.get("candidate_count", 0))],
                ["Values extracted", str(analysis.get("extracted_count", 0))],
-               ["Validated (no field error)", str(analysis.get("validated_count", 0))],
-               ["Flagged", str(analysis.get("flagged_count", 0))],
+               ["Candidates without flags", str(analysis.get("passed_count", analysis.get("validated_count", 0)))],
+               ["Flagged candidates", str(analysis.get("flagged_count", 0))],
                ["Missing required", str(len(analysis.get("missing_required", [])))],
-               ["Duplicate/conflicting fields", str(len(analysis.get("duplicate_fields", [])))]]
+               ["Conflicting duplicate fields", str(analysis.get("conflicting_duplicate_count", sum(
+                   1 for item in analysis.get("duplicate_fields", [])
+                   if item.get("type") == "conflicting duplicate"
+               )))],
+               ["Consistent repeated fields", str(analysis.get("repeated_field_count", sum(
+                   1 for item in analysis.get("duplicate_fields", [])
+                   if item.get("type") == "repeated value"
+               )))]]
     table = Table(summary, colWidths=[300, 150])
     table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eef7")),
                                ("GRID", (0, 0), (-1, -1), .4, colors.grey),
@@ -174,8 +201,12 @@ def write_reconciliation_report(path: str | Path, analysis: dict,
     rows.extend([[str(x.get("field", "")), str(x.get("page", "")),
                   str(x.get("issues", ""))] for x in analysis.get("flagged", [])[:10]])
     rows.extend([[x, "—", "Required field missing"] for x in analysis.get("missing_required", [])])
-    rows.extend([[x.get("field", ""), ", ".join(x.get("pages", [])), x.get("type", "Duplicate")]
-                 for x in analysis.get("duplicate_fields", [])[:6]])
+    conflicts = analysis.get("conflicting_duplicates")
+    if conflicts is None:
+        conflicts = [item for item in analysis.get("duplicate_fields", [])
+                     if item.get("type") == "conflicting duplicate"]
+    rows.extend([[x.get("field", ""), ", ".join(x.get("pages", [])),
+                  "Conflicting values across pages"] for x in conflicts[:6]])
     if len(rows) == 1:
         rows.append(["None", "—", "No flagged items"])
     detail = Table(rows, colWidths=[150, 60, 240], repeatRows=1)
@@ -184,6 +215,22 @@ def write_reconciliation_report(path: str | Path, analysis: dict,
                                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                 ("PADDING", (0, 0), (-1, -1), 5)]))
     story.append(detail)
+    repeated = analysis.get("repeated_fields") or []
+    if repeated:
+        story.extend([Spacer(1, 12),
+                      Paragraph("Consistent repeated values (informational)", styles["Heading2"])])
+        repeated_rows = [["Field", "Pages", "Status"]]
+        repeated_rows.extend([
+            [item.get("field", ""), ", ".join(item.get("pages", [])),
+             "Same value repeated; no conflict detected"]
+            for item in repeated[:10]
+        ])
+        repeated_table = Table(repeated_rows, colWidths=[150, 60, 240], repeatRows=1)
+        repeated_table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eef7")),
+                                            ("GRID", (0, 0), (-1, -1), .4, colors.grey),
+                                            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                            ("PADDING", (0, 0), (-1, -1), 5)]))
+        story.append(repeated_table)
     doc.build(story)
     return target
 

@@ -75,6 +75,52 @@ def test_duplicate_detector_reads_multiple_source_occurrences():
     assert result["duplicate_fields"][0]["type"] == "conflicting duplicate"
 
 
+
+def test_not_found_ambiguous_and_suspicious_candidates_are_not_counted_as_passed():
+    candidates = [
+        {"field": "Name", "value": "", "not_found": True},
+        {"field": "CNIC", "value": "12345", "ambiguous": True},
+        {"field": "Address", "value": "some value", "suspicious_value": True},
+        {"field": "City", "value": "Lahore"},
+    ]
+    result = analyze_aof_candidates(candidates, [], [])
+    assert result["passed_count"] == 1
+    assert result["validated_count"] == 1
+    assert result["flagged_count"] == 3
+
+
+def test_consistent_repeated_value_is_informational_not_flagged():
+    candidates = [{
+        "field": "Account Number", "value": "1234567890", "page": 1,
+        "source_occurrences": [{"page": 4, "value": "1234567890"}],
+    }]
+    result = analyze_aof_candidates(candidates, [], [])
+    assert result["repeated_field_count"] == 1
+    assert result["conflicting_duplicate_count"] == 0
+    assert result["flagged_count"] == 0
+    assert result["repeated_fields"][0]["type"] == "repeated value"
+
+
+def test_reconciliation_report_separates_conflicts_from_consistent_repeats(tmp_path):
+    candidates = [{
+        "field": "Account Number", "value": "1234567890", "page": 1,
+        "source_occurrences": [{"page": 4, "value": "1234567890"}],
+    }, {
+        "field": "CNIC", "value": "12345", "page": 1,
+        "source_occurrences": [{"page": 2, "value": "99999"}],
+    }]
+    analysis = analyze_aof_candidates(candidates, [], [])
+    report = write_reconciliation_report(
+        tmp_path / "reconciliation.pdf", analysis, "synthetic.pdf"
+    )
+    import fitz
+    with fitz.open(report) as document:
+        content = "\n".join(page.get_text() for page in document)
+    assert "Consistent repeated values (informational)" in content
+    assert "Same value repeated; no conflict detected" in content
+    assert "Conflicting values across pages" in content
+
+
 def test_confidence_auto_accept_only_native_clean_text():
     clean = {"source": "Native PDF text", "confidence": 99, "value": "abc"}
     assert auto_accept_eligible(clean, 98)
