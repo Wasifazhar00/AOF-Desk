@@ -369,3 +369,30 @@ def test_read_master_data_reads_all_three_aof_blocks(tmp_path):
         "Remitter Name": "Example Remitter",
         "Remitter CNIC": "12345",
     }
+
+
+def test_read_master_data_warns_when_aof_blocks_have_no_style_cues(tmp_path, caplog):
+    import logging
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_master_data
+
+    path = tmp_path / "unformatted-aof.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Data"
+    for row, label in enumerate(("Account Type", "Account Number"), start=1):
+        sheet.cell(row, 4, label)
+        sheet.cell(row, 5, "Sample value")
+        sheet.cell(row, 7, label)
+        sheet.cell(row, 8, "Sample value")
+        sheet.cell(row, 10, label)
+        sheet.cell(row, 11, "Sample value")
+    workbook.save(path)
+    workbook.close()
+
+    with caplog.at_level(logging.WARNING):
+        read_master_data(path)
+
+    assert "style cues did not pass detection" in caplog.text
+    assert "alternating-pair fallback" in caplog.text
+

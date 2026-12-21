@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from functools import lru_cache
+import logging
 import copy
 from openpyxl import load_workbook
 
@@ -51,6 +52,23 @@ def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, st
             if styled_labels / count >= 0.55 and distinct_value_styles / count >= 0.55:
                 aof_layout_blocks += 1
         has_aof_layout = aof_layout_blocks >= 2
+        if not has_aof_layout:
+            # If the three AOF label/value positions are populated but the
+            # template lacks the expected style cues, the alternating-pair
+            # fallback may misread the workbook. Keep the fallback for legacy
+            # files, but make the ambiguity visible in application diagnostics.
+            plausible_aof_shape = any(
+                ws.cell(row, col + 1).value not in (None, "")
+                and ws.cell(row, col + 2).value not in (None, "")
+                for col in aof_label_columns
+                for row in range(1, ws.max_row + 1)
+            )
+            if plausible_aof_shape:
+                logging.getLogger(__name__).warning(
+                    "Data sheet may use the D/E, G/H, J/K AOF layout, but its "
+                    "style cues did not pass detection; alternating-pair fallback "
+                    "was used. Verify the label/value mapping before saving."
+                )
         pair_starts = aof_label_columns if has_aof_layout else tuple(
             range(0, max(0, ws.max_column - 1), 2)
         )
