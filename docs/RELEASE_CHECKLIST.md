@@ -58,7 +58,7 @@ installation test have passed.
 - Approve a region-learning rule, restart the app, and confirm it is reused only for the exact selected profile, matching page size, and page containing the taught label.
 - Verify declining learning approval leaves the learning store unchanged and that no customer values or selected images are stored in rules.
 - Verify one PDF label can be taught to multiple target cells without one rule replacing the other; ambiguous lookup must remain unresolved without a target cell.
-- Verify approved rules are stored beside the portable executable when writable and fall back to LOCALAPPDATA when the app folder is read-only.
+- Verify approved rules are stored beside the portable executable when writable and fall back to LOCALAPPDATA when the app folder is read-only. Verify rules and their recent snapshots migrate from the legacy root-level `AOF-Desk-Data/label_rules.json` location without deleting the old copy.
 - Verify the portable folder launches from USB on a clean Windows x64 machine without Python, installation, or internet access.
 - Verify no AI mode, cloud OCR, telemetry, or automatic update checker is present.
 - Record actual portable and installer sizes; confirm the build no longer collects every PySide6, fitz, and openpyxl submodule indiscriminately.

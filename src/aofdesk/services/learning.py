@@ -11,6 +11,7 @@ import shutil
 import hashlib
 from datetime import datetime
 from pathlib import Path
+import sys
 from typing import Any
 
 
@@ -55,21 +56,21 @@ def default_rules_path() -> Path:
     # A read-only Program Files install now falls back to LOCALAPPDATA, so
     # check both the selected data root and the old executable-adjacent root.
     legacy_paths = [root / "label_rules.json"]
-    if getattr(__import__("sys"), "frozen", False):
-        executable_root = Path(__import__("sys").executable).resolve().parent / "AOF-Desk-Data"
+    if getattr(sys, "frozen", False):
+        executable_root = Path(sys.executable).resolve().parent / "AOF-Desk-Data"
         if executable_root not in {root, root.resolve()}:
             legacy_paths.append(executable_root / "label_rules.json")
 
     for legacy in legacy_paths:
         if not legacy.is_file():
             continue
+        temporary = target.with_name(target.name + ".migration.tmp")
         try:
             payload = json.loads(legacy.read_text(encoding="utf-8"))
             if (not isinstance(payload, dict)
                     or not isinstance(payload.get("rules"), list)
                     or not isinstance(payload.get("audit", []), list)):
                 continue
-            temporary = target.with_name(target.name + ".migration.tmp")
             temporary.unlink(missing_ok=True)
             shutil.copy2(legacy, temporary)
             copied = json.loads(temporary.read_text(encoding="utf-8"))
@@ -100,7 +101,7 @@ def default_rules_path() -> Path:
         except (OSError, json.JSONDecodeError, ValueError):
             try:
                 temporary.unlink(missing_ok=True)
-            except (OSError, UnboundLocalError):
+            except OSError:
                 pass
     return target
 
