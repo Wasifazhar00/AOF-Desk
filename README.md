@@ -39,9 +39,16 @@ The built-in HTML preview and optional approximate PDF fallback preserve cell te
 
 ## Release status
 
-GitHub Actions has produced earlier development installers and portable artifacts. The FINAL VERSION Windows workflow runs after the release marker file is updated. It runs automated tests and lint, verifies bundled English/Urdu OCR, packages the portable app and installer, and uploads both artifacts only when every step passes.
+**Latest main-branch validation: passed** on commit `0c99e49` (21 December 2026).
 
-The current build still needs validation on a clean Windows 11 x64 computer and against representative Urdu/English PDFs and the real workbook. OCR quality can vary with scan resolution, skew, handwriting, and print quality; extracted values always require human review. A successful CI run does not replace this acceptance test. See `docs/RELEASE_CHECKLIST.md`.
+- Full Windows regression suite and Ruff lint passed.
+- Windows x64 packaging passed, including English/Urdu Tesseract asset checks, the packaged-app startup smoke test, and silent installer install / launch / uninstall checks.
+- GitHub Actions uploaded both the installer and portable package: [download from the successful Windows validation run](https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50812167995).
+- Recorded package footprint: installer executable 289.14 MiB; extracted portable folder 663.36 MiB. The uploaded installer artifact is about 288.65 MiB and the uploaded portable artifact about 355.87 MiB. The large portable footprint includes offline OCR / table / multilingual model assets.
+
+This is a **validated engineering build**, not a production or FINAL VERSION release. A clean-machine operator acceptance test with the real workbook and representative Urdu/English AOF PDFs is still outstanding. OCR quality varies with scan resolution, skew, handwriting, and print quality; extracted values always require human review. See `docs/RELEASE_CHECKLIST.md`.
+
+Distribution also has unresolved licence gates. PyMuPDF requires an appropriate AGPL-compliant distribution or commercial licensing path, and the bundled full Indra model has a separate modified OpenRAIL-M licence restricted to personal/research use. Do not use that model for employer, bank, customer, third-party, or commercial work, or redistribute the package, until the applicable licence permissions are confirmed. See `docs/LICENSING.md`.
 
 ## Safety
 
@@ -80,8 +87,8 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 - Reusable label mappings and page-relative region rules are saved only after explicit approval. Region rules are scoped to a form profile and checked against page size and label evidence before reuse.
 - No AI assistant, cloud OCR, telemetry, or automatic update checker is included. All customer document processing remains offline.
 - Selecting an Excel workbook creates an isolated byte-for-byte working copy and inspects package metadata without launching Excel. The `AOF_Extraction` review mirror is created/updated directly in the OOXML package; existing Data/form-sheet XML, formulas, VBA and drawings are not rewritten for this housekeeping operation. The source workbook is never written. If `Data` is missing, AOF Desk creates a blank setup sheet and asks the operator to define the required field labels rather than guessing them.
-- All mutable app data is stored in `AOF-Desk-Data` beside the executable: Excel templates, working copies, backups, learning rules, settings, practice files, and diagnostics. The app does not use Windows AppData folders or the Windows Registry for its own state. If the extracted folder is read-only, AOF Desk asks you to move it to a writable folder rather than silently storing data elsewhere.
-- Copying the complete extracted `AOF-Desk` folder, including `AOF-Desk-Data`, carries the saved template, preferences, learning rules, and backups with it. Keep the folder together when moving it to another PC or USB drive.
+- Mutable app data is stored in `AOF-Desk-Data` beside the executable when that folder is writable. If the app is installed in a read-only location such as Program Files, AOF Desk safely falls back to `%LOCALAPPDATA%\\AOF Desk`. An explicit `AOF_DESK_PORTABLE_DIR` override is also supported. The app does not use the Windows Registry for its own state.
+- When using writable portable storage, copying the complete extracted `AOF-Desk` folder, including `AOF-Desk-Data`, carries the saved template, preferences, learning rules, and backups with it. If the app has fallen back to LOCALAPPDATA, that separate data folder must be backed up or migrated separately; export/import learning rules when moving to another PC.
 ## Complete operator guide
 
 The full step-by-step manual, including workbook setup, OCR review, manual PDF region selection, learning, output export, backup/recovery, error codes, and known limitations, is available in [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
