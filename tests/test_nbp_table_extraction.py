@@ -567,7 +567,7 @@ def test_mixed_page_ocr_processes_partial_image_regions_and_keeps_provenance(mon
     page = document.new_page(width=200, height=200)
     monkeypatch.setattr(
         ocr, "ocr_pdf_region_data",
-        lambda *_args: {
+        lambda *_args, **_kwargs: {
             "text": "Account Number 12345",
             "raw_text": "Account Number 12345",
             "mean_word_confidence": 90.0,
