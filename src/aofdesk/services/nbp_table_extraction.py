@@ -485,11 +485,21 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
 
 
 def _needs_urdu_ocr(parts: CellParts, ocr_reader: Callable | None) -> bool:
-    """OCR only when native extraction did not yield readable Urdu script."""
-    return bool(
-        ocr_reader and parts.urdu_bbox
-        and not any(is_urdu_char(char) for char in (parts.urdu or ""))
-    )
+    """Request OCR when Urdu is absent or native glyph mapping looks corrupted.
+
+    Some PDFs map Urdu-font glyphs to Latin/Greek code points. A single valid
+    Arabic character must not make an otherwise corrupted run look reliable.
+    Only letters participate in the ratio; spaces, digits and punctuation are
+    neutral. This is a review/recovery trigger, never an auto-correction.
+    """
+    if not ocr_reader or not parts.urdu_bbox:
+        return False
+    text = str(parts.urdu or "")
+    letters = [char for char in text if unicodedata.category(char).startswith("L")]
+    if not letters:
+        return True
+    urdu_letters = [char for char in letters if is_urdu_char(char)]
+    return not urdu_letters or len(urdu_letters) / len(letters) < 0.65
 
 
 
