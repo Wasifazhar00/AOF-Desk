@@ -181,21 +181,9 @@ def make_candidate_write_task(workbook_path, candidates, *, native=True):
     def task(progress, cancel_token):
         cancel_token.raise_if_cancelled()
         progress("Review workbook sync", 0, 0, None,
-                 "Saving the review evidence sheet in the working copy…")
-        if native:
-            com = None
-            try:
-                com = _com_initialize()
-                from .excel_workbook import write_extraction_candidates_with_excel
-                write_extraction_candidates_with_excel(source, snapshot)
-            except Exception as exc:
-                return {"mode": "candidate_write", "native_error": str(exc)}
-            finally:
-                if com is not None:
-                    com.CoUninitialize()
-        else:
-            from .workbook import write_extraction_candidates
-            write_extraction_candidates(source, snapshot)
+                 "Updating only the review worksheet; Excel will not be launched…")
+        from .workbook import write_extraction_candidates
+        write_extraction_candidates(source, snapshot)
         progress("Review workbook sync", 1, 1, 0,
                  "Review evidence sheet updated; Data values remain unchanged.")
         return {"mode": "candidate_write", "saved": True}
@@ -365,25 +353,11 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
         cancel_token.raise_if_cancelled()
         write_warning = ""
         if workbook:
-            if native_workbook:
-                com = None
-                try:
-                    com = _com_initialize()
-                    from .excel_workbook import write_extraction_candidates_with_excel
-                    write_extraction_candidates_with_excel(workbook, candidates)
-                except Exception as exc:
-                    write_warning = (
-                        "Could not mirror review candidates through Excel: " + str(exc)
-                    )
-                finally:
-                    if com is not None:
-                        com.CoUninitialize()
-            else:
-                try:
-                    from .workbook import write_extraction_candidates
-                    write_extraction_candidates(workbook, candidates)
-                except Exception as exc:
-                    write_warning = "Could not update the AOF_Extraction sheet: " + str(exc)
+            try:
+                from .workbook import write_extraction_candidates
+                write_extraction_candidates(workbook, candidates)
+            except Exception as exc:
+                write_warning = "Could not update the AOF_Extraction sheet: " + str(exc)
 
         progress("Review preparation", len(candidates), max(len(candidates), 1), 0,
                  f"Prepared {len(candidates)} candidate field(s) for operator review.")
