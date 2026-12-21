@@ -686,6 +686,30 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
     return output
 
 
+def _page_text_dict_without_image_payload(page: fitz.Page) -> dict:
+    """Return text spans plus image rectangles, without copying image bytes."""
+    page_dict = page.get_text(
+        "dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+    )
+    try:
+        # BLOCKS output carries only image metadata even when the image flag is
+        # enabled. Keep those rectangles so mixed text/image pages still enter
+        # the selective image-region OCR path without embedding binary images.
+        blocks = page.get_text(
+            "blocks", flags=fitz.TEXTFLAGS_BLOCKS | fitz.TEXT_PRESERVE_IMAGES
+        ) or []
+        for block in blocks:
+            if len(block) >= 7 and int(block[6]) == 1:
+                page_dict.setdefault("blocks", []).append({
+                    "type": 1, "bbox": tuple(float(value) for value in block[:4]),
+                    "lines": [],
+                })
+    except Exception:
+        # Text extraction remains useful even if optional image metadata fails.
+        pass
+    return page_dict
+
+
 def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
                              ocr_urdu_labels: bool = False,
                              progress_cb: Callable | None = None,
@@ -737,9 +761,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 continue
             # Avoid embedding image bytes in the detailed text dictionary.
             # Text blocks and their coordinates are sufficient for pairing.
-            page_dict = page.get_text(
-                "dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
-            )
+            page_dict = _page_text_dict_without_image_payload(page)
             table_finder = getattr(page, "find_tables", None)
             try:
                 found_tables = table_finder() if callable(table_finder) else []
