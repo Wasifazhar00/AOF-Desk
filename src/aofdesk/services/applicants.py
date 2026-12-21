@@ -12,8 +12,8 @@ def applicant_role_for_field(field: str, minor_context: bool = False) -> str:
         return "Minor Applicant"
     if minor_context and any(token in label for token in ("account holder", "customer name", "name as per cnic", "applicant name", "cnic number", "applicant 1")):
         return "Minor Applicant"
-    if "joint applicant" in label:
-        return "Joint Applicant 2"
+    # Parse the explicit applicant number before the generic co-applicant
+    # fallback; otherwise "Joint Applicant 3" is incorrectly collapsed to 2.
     match = re.search(r"(?:joint )?applicant (\d+)", label)
     if match:
         number = int(match.group(1))

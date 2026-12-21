@@ -60,3 +60,18 @@ def test_minor_account_recognizes_father_husband_field_as_guardian():
     )
     assert not result["blocked"]
     assert "Guardian / Parent" in result["roles"]
+
+def test_numbered_joint_applicants_keep_their_distinct_roles():
+    assert applicant_role_for_field("Joint Applicant 2 Name") == "Joint Applicant 2"
+    assert applicant_role_for_field("Joint Applicant 3 CNIC") == "Joint Applicant 3"
+    result = review_applicant_structure(
+        [
+            {"field": "Account Holder Name"},
+            {"field": "Joint Applicant 2 Name"},
+            {"field": "Joint Applicant 3 CNIC"},
+        ],
+        form_scope="Joint Savings",
+    )
+    assert not result["blocked"]
+    assert "Joint Applicant 2" in result["roles"]
+    assert "Joint Applicant 3" in result["roles"]
