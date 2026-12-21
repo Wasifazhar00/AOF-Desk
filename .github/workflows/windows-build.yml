@@ -1,13 +1,22 @@
-name: AOF Desk — FINAL VERSION (Windows x64)
+name: AOF Desk — Windows x64 package validation
 
-run-name: "AOF Desk — FINAL VERSION — Windows x64"
+run-name: "AOF Desk — Windows x64 package validation"
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "release/FINAL_VERSION.txt"
+      - ".github/workflows/windows-build.yml"
+      - "pyproject.toml"
+      - "requirements-win.lock"
+      - "src/**"
+      - "tests/**"
+      - "scripts/**"
+      - "assets/**"
+      - "installer/**"
+      - "docs/INDRA_MODEL_LICENSE.txt"
+      - "docs/INDRA_PERSONAL_USE.md"
 
 concurrency:
   group: aof-desk-windows-build-${{ github.run_id }}
@@ -29,12 +38,12 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: AOF-Desk-FINAL-VERSION-Windows-x64-Installer
+          name: AOF-Desk-Windows-x64-Validation-Installer
           path: dist/installer/AOF-Desk-Setup-x64.exe
           if-no-files-found: error
       - name: Upload portable application folder
         uses: actions/upload-artifact@v4
         with:
-          name: AOF-Desk-FINAL-VERSION-Windows-x64-Portable
+          name: AOF-Desk-Windows-x64-Validation-Portable
           path: dist/AOF-Desk/
           if-no-files-found: error
