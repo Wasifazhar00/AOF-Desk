@@ -5,6 +5,7 @@ All analysis is local and read-only. The original PDF is never modified.
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import re

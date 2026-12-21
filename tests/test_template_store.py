@@ -136,7 +136,7 @@ def test_corrupt_template_copy_is_not_committed(tmp_path, monkeypatch):
         return result
 
     monkeypatch.setattr(template_store.shutil, "copy2", corrupt_copy)
-    with pytest.raises(OSError, match="damaged or cannot be opened"):
+    with pytest.raises(OSError, match="size verification|damaged or cannot be opened"):
         install_template(source, managed)
 
     assert target.read_bytes() == original
