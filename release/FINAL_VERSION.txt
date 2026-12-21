@@ -294,3 +294,14 @@ Final main-branch validation request — 20 December 2026
 - Run the full Windows test suite, Ruff, offline English/Urdu OCR smoke checks, PyInstaller packaging, portable package and Inno Setup installer.
 - Record package sizes and confirm artifacts are produced only after every validation stage passes.
 - Treat clean-machine GUI operation, real customer workbook/PDF acceptance, held-out OCR accuracy and PyMuPDF redistribution licensing as separate release gates.
+
+
+Extraction-first validation refresh — 21 December 2026
+- Add schema-guided native PDF word/coordinate recovery as an independent second pass after table pairing; use all workbook Data destinations and configured verify-only fields.
+- Use form-wide non-destination labels as value boundaries so adjacent columns and wrapped fields do not absorb neighbouring labels.
+- Recover single-word destinations such as City and Department; retain occurrence/page provenance and exclude Account Opening Date.
+- Prefer the recovered value when it resolves an empty or lower-confidence table pair; keep the reviewed-save gate.
+- Simplify Beginner mode: hide learning, backup, diagnostics, OCR-region, batch export and bulk-decision controls; keep the core Extract/Review/Approve flow visible.
+- Add regression tests for adjacent label/value pairs, repeated fields, single-word labels and beginner-mode visibility.
+- Latest Windows CI: focused NBP tests, full regression suite and Ruff must all pass before packaging.
+- Use the previously supplied customer PDF/workbook only in local acceptance testing; never commit customer files or values.
