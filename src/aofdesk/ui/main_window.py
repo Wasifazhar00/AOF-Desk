@@ -1406,7 +1406,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "PDF error", explain_error(exc, "PDF selection"))
 
-    def run_extraction(self):
+    def run_extraction(self, *, ocr_urdu_labels: bool = False):
         if not self.pdf_path:
             QMessageBox.information(self, "Select document", "Choose a source document first.")
             return
@@ -1438,6 +1438,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
                     cancel_token=cancel_token,
+                    ocr_urdu_labels=ocr_urdu_labels,
                 )
                 return {"mode": "nbp", "result": result}
             return legacy_task(progress, cancel_token)
