@@ -140,3 +140,35 @@ def test_multi_page_ocr_is_bounded_to_two_workers(monkeypatch):
     assert not errors
     assert len(results) == 8
     assert peak == 2
+
+
+def test_docx_paragraphs_and_label_value_tables_use_workbook_schema(tmp_path):
+    import zipfile
+    from aofdesk.services.pdf_reader import extract_pdf
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    source = tmp_path / "source.docx"
+    document_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p><w:r><w:t>Account opening supporting document</w:t></w:r></w:p>
+        <w:tbl><w:tr>
+          <w:tc><w:p><w:r><w:t>Customer Name</w:t></w:r></w:p></w:tc>
+          <w:tc><w:p><w:r><w:t>Sample Person</w:t></w:r></w:p></w:tc>
+        </w:tr></w:tbl>
+      </w:body>
+    </w:document>"""
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("word/document.xml", document_xml)
+
+    pages = extract_pdf(source)
+    assert len(pages) == 1
+    assert pages[0].native_source == "Native DOCX text"
+    schema = [{
+        "field": "Customer Name", "pdf_label": "Customer Name",
+        "target_cell": "E5", "target_sheet": "Data",
+        "match_mode": "Exact", "occurrence": 1, "value_type": "Text",
+    }]
+    candidates = extract_from_workbook_schema(pages, schema, {})
+    assert candidates[0]["value"] == "Sample Person"
+    assert candidates[0]["source"] == "Native DOCX text"
