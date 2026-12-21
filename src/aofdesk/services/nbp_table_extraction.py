@@ -152,12 +152,36 @@ def _table_rows(page: fitz.Page, found_tables=None):
 
 
 def _needs_lynxtsr_refinement(rows: list[list[tuple]]) -> bool:
-    """Use the ML structure model only when native table segmentation is weak."""
+    """Always obtain a local ML structure second opinion when a table exists."""
+    return any(row for row in rows)
+
+
+def _table_structure_metrics(rows: list[list[tuple]]) -> dict:
     populated = [row for row in rows if row]
-    if not populated:
-        return False
-    multi_cell_rows = sum(1 for row in populated if len(row) >= 2)
-    return multi_cell_rows == 0 or multi_cell_rows / len(populated) < 0.25
+    cells = [cell for row in populated for cell in row]
+    tokens = []
+    for row in populated:
+        for text, _bbox in row:
+            tokens.extend(re.findall(r"[\\w]+", str(text or "").casefold(), re.UNICODE))
+    return {
+        "rows": len(populated),
+        "cells": len(cells),
+        "paired_row_ratio": (
+            sum(1 for row in populated if len(row) >= 2) / len(populated)
+            if populated else 0.0
+        ),
+        "tokens": tokens,
+    }
+
+
+def _token_coverage(reference: list[str], candidate: list[str]) -> float:
+    from collections import Counter
+    expected, observed = Counter(reference), Counter(candidate)
+    total = sum(expected.values())
+    return (
+        sum((expected & observed).values()) / total
+        if total else 0.0
+    )
 
 
 def _lynxtsr_table_rows(
@@ -521,21 +545,14 @@ def _cached_cell_parts(page: fitz.Page, bbox, parts_cache: dict | None = None) -
 
 
 def _needs_urdu_ocr(parts: CellParts, ocr_reader: Callable | None) -> bool:
-    """Request OCR when Urdu is absent or native glyph mapping looks corrupted.
+    """Run a cached Urdu crop pass for every label with a usable Urdu region.
 
-    Some PDFs map Urdu-font glyphs to Latin/Greek code points. A single valid
-    Arabic character must not make an otherwise corrupted run look reliable.
-    Only letters participate in the ratio; spaces, digits and punctuation are
-    neutral. This is a review/recovery trigger, never an auto-correction.
+    OCR is a second opinion, not an authority over readable native text. The
+    pairing layer preserves native Urdu when it is valid and records OCR
+    disagreement for review. This deliberately favours completeness over the
+    old speed-first skip of clean-looking Urdu glyph runs.
     """
-    if not ocr_reader or not parts.urdu_bbox:
-        return False
-    text = str(parts.urdu or "")
-    letters = [char for char in text if unicodedata.category(char).startswith("L")]
-    if not letters:
-        return True
-    urdu_letters = [char for char in letters if is_urdu_char(char)]
-    return not urdu_letters or len(urdu_letters) / len(letters) < 0.65
+    return bool(ocr_reader and parts.urdu_bbox)
 
 
 
@@ -665,11 +682,24 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         urdu_diagnostics = dict(ocr_diagnostics or {})
         source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
         if _needs_urdu_ocr(parts, ocr_reader):
-            ocr_text, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
+            ocr_text, ocr_conf, ocr_disagreement, ocr_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox, parts.urdu
             )
-            if ocr_text:
+            native_valid = any(is_urdu_char(char) for char in str(urdu or ""))
+            if ocr_text and native_valid:
+                normalize = lambda value: re.sub(
+                    r"\\s+", "", unicodedata.normalize("NFKC", str(value or ""))
+                )
+                if normalize(ocr_text) != normalize(urdu):
+                    urdu_disagreement = True
+                    urdu_alternates = list(dict.fromkeys(
+                        list(ocr_alternates or []) + [ocr_text]
+                    ))
+                source_urdu = "text+ocr"
+            elif ocr_text:
                 urdu = ocr_text
+                urdu_disagreement = bool(ocr_disagreement)
+                urdu_alternates = list(ocr_alternates or [])
                 source_urdu = "ocr"
             else:
                 source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
@@ -703,13 +733,15 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             continue
         parts = _cached_cell_parts(page, label_bbox, parts_cache)
         english = parts.english or "".join(c for c in label_text if not is_urdu_char(c)).strip()
-        if not english or not re.search(r"[A-Za-z]", english):
+        urdu = parts.urdu or "".join(c for c in label_text if is_urdu_char(c)).strip()
+        if not english and not urdu:
             continue
+        if english and not re.search(r"[A-Za-z]", english):
+            english = ""
         if english.casefold().strip(" :") in {
             "section", "account opening form", "specimen signature card"
         }:
             continue
-        urdu = parts.urdu or "".join(c for c in label_text if is_urdu_char(c)).strip()
         ocr_conf = 0.0
         urdu_disagreement = False
         urdu_alternates = []
@@ -719,11 +751,24 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         # or likely corrupted. Clean native Urdu stays untouched and avoids
         # unnecessary Tesseract passes.
         if _needs_urdu_ocr(parts, ocr_reader):
-            ocr_text, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
+            ocr_text, ocr_conf, ocr_disagreement, ocr_alternates, urdu_diagnostics = _ocr_label(
                 ocr_reader, page_number, parts.urdu_bbox, parts.urdu
             )
-            if ocr_text:
+            native_valid = any(is_urdu_char(char) for char in str(urdu or ""))
+            if ocr_text and native_valid:
+                normalize = lambda value: re.sub(
+                    r"\\s+", "", unicodedata.normalize("NFKC", str(value or ""))
+                )
+                if normalize(ocr_text) != normalize(urdu):
+                    urdu_disagreement = True
+                    urdu_alternates = list(dict.fromkeys(
+                        list(ocr_alternates or []) + [ocr_text]
+                    ))
+                source_urdu = "text+ocr"
+            elif ocr_text:
                 urdu = ocr_text
+                urdu_disagreement = bool(ocr_disagreement)
+                urdu_alternates = list(ocr_alternates or [])
                 source_urdu = "ocr"
             else:
                 source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
@@ -871,16 +916,39 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             if rows:
                 page_table_engine = "pymupdf_find_tables"
                 if _needs_lynxtsr_refinement(rows):
+                    native_metrics = _table_structure_metrics(rows)
                     model_rows = _lynxtsr_table_rows(
                         page, diagnostics, found_tables=found_tables
                     )
                     if model_rows:
-                        rows = model_rows
-                        page_table_engine = "lynxtsr_structure_native_text"
+                        model_metrics = _table_structure_metrics(model_rows)
+                        coverage = _token_coverage(
+                            native_metrics["tokens"], model_metrics["tokens"]
+                        )
+                        native_score = (
+                            native_metrics["paired_row_ratio"]
+                            + min(4, native_metrics["cells"] / max(1, native_metrics["rows"])) * 0.025
+                        )
+                        model_score = (
+                            model_metrics["paired_row_ratio"]
+                            + min(4, model_metrics["cells"] / max(1, model_metrics["rows"])) * 0.025
+                        )
+                        accepted = coverage >= 0.98 and model_score > native_score + 0.005
+                        if accepted:
+                            rows = model_rows
+                            page_table_engine = "lynxtsr_structure_native_text"
+                        if diagnostics is not None:
+                            diagnostics.setdefault("lynxtsr_comparisons", []).append({
+                                "page": page_no,
+                                "native_rows": native_metrics["rows"],
+                                "model_rows": model_metrics["rows"],
+                                "native_paired_row_ratio": round(native_metrics["paired_row_ratio"], 4),
+                                "model_paired_row_ratio": round(model_metrics["paired_row_ratio"], 4),
+                                "native_token_coverage": round(coverage, 4),
+                                "model_accepted": accepted,
+                            })
                     elif diagnostics is not None and "lynxtsr_status" not in diagnostics:
-                        diagnostics["lynxtsr_status"] = "not_needed_or_unavailable"
-                elif diagnostics is not None:
-                    diagnostics["lynxtsr_status"] = "skipped_native_table_sufficient"
+                        diagnostics["lynxtsr_status"] = "attempted_fallback_to_native"
             else:
                 rows = _geometry_table_rows(page)
                 page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"

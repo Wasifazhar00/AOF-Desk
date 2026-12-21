@@ -996,7 +996,7 @@ def test_schema_guided_recovery_recognizes_single_word_labels_and_neighbour_boun
 
 
 
-def test_urdu_bbox_ocr_is_skipped_when_native_urdu_is_readable():
+def test_urdu_bbox_ocr_checks_clean_garbled_and_missing_native_urdu():
     from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
 
     def reader(*_args):
@@ -1006,7 +1006,7 @@ def test_urdu_bbox_ocr_is_skipped_when_native_urdu_is_readable():
     garbled = CellParts(urdu="αβγ", urdu_bbox=(1, 2, 30, 12))
     missing = CellParts(urdu="", urdu_bbox=(1, 2, 30, 12))
 
-    assert _needs_urdu_ocr(readable, reader) is False
+    assert _needs_urdu_ocr(readable, reader) is True
     assert _needs_urdu_ocr(garbled, reader) is True
     assert _needs_urdu_ocr(missing, reader) is True
     assert _needs_urdu_ocr(garbled, None) is False
@@ -1123,14 +1123,14 @@ def test_urdu_ocr_trigger_detects_mixed_corrupted_font_mapping():
     assert _needs_urdu_ocr(parts, lambda *_args: "")
 
 
-def test_urdu_ocr_trigger_keeps_clean_urdu_native_text():
+def test_urdu_ocr_trigger_also_checks_clean_native_text_as_second_opinion():
     from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
 
     parts = CellParts(
         urdu="نام والد",
         urdu_bbox=(10, 10, 100, 24),
     )
-    assert not _needs_urdu_ocr(parts, lambda *_args: "")
+    assert _needs_urdu_ocr(parts, lambda *_args: "")
 
 
 def test_urdu_ocr_trigger_requires_a_crop_and_reader():
@@ -1158,7 +1158,7 @@ def test_geometry_row_assignment_prefers_strongest_overlap_for_tall_glyph():
 
 
 
-def test_selective_urdu_ocr_skips_clean_native_label_and_retries_garbled_label(monkeypatch):
+def test_urdu_ocr_checks_clean_native_and_recovers_garbled_label(monkeypatch):
     from aofdesk.services.nbp_table_extraction import (
         CellParts, pair_table_row,
     )
@@ -1177,10 +1177,10 @@ def test_selective_urdu_ocr_skips_clean_native_label_and_retries_garbled_label(m
         None, 1,
         [("Account Number اکاؤنٹ نمبر", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
         (0, 0, 200, 20),
-        ocr_reader=lambda *_args: calls.append("unexpected") or {"text": "اکاؤنٹ نمبر", "confidence": 90},
+        ocr_reader=lambda *_args: calls.append("clean-check") or {"text": "اکاؤنٹ نمبر", "confidence": 90},
     )
     assert clean[0]["urdu_label"] == "اکاؤنٹ نمبر"
-    assert calls == []
+    assert calls == ["clean-check"]
 
     garbled = CellParts(
         english="Account Number",
@@ -1200,7 +1200,31 @@ def test_selective_urdu_ocr_skips_clean_native_label_and_retries_garbled_label(m
         },
     )
     assert recovered[0]["urdu_label"] == "اکاؤنٹ نمبر"
-    assert calls == ["retry"]
+    assert calls == ["clean-check", "retry"]
+
+
+
+def test_urdu_only_label_is_preserved_for_schema_mapping(monkeypatch):
+    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+
+    parts = CellParts(
+        english="", urdu="اکاؤنٹ نمبر",
+        urdu_bbox=(10, 0, 90, 20),
+    )
+    monkeypatch.setattr(
+        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        lambda *_args, **_kwargs: parts,
+    )
+    result = pair_table_row(
+        None, 1,
+        [("اکاؤنٹ نمبر", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
+        (0, 0, 200, 20),
+        ocr_reader=lambda *_args: {"text": "اکاؤنٹ نمبر", "confidence": 90},
+    )
+    assert len(result) == 1
+    assert result[0]["english_label"] == ""
+    assert result[0]["urdu_label"] == "اکاؤنٹ نمبر"
+    assert result[0]["value"] == "1234567890"
 
 
 def test_default_nbp_extraction_enables_selective_urdu_retry():
