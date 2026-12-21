@@ -111,3 +111,15 @@ installation test have passed.
 - Confirm the shared backup folder stores backups under the original template's name, not a unique temporary working-copy name; keep at most 10 backups per original template and 90 days.
 - Confirm a confirmed New customer reset removes the previous app-owned working copy only after the new clean copy is successfully created.
 - Confirm failed saves retain the active working copy for recovery.
+
+
+## Coordinated extraction-engine acceptance
+
+- On every digital NBP form, verify native PyMuPDF extraction and word coordinates remain the primary source.
+- Confirm every detected native table receives a LynxTSR second opinion; verify model output is accepted only when native-token coverage is at least 98%, structural pairing improves, and no inline label/value field would be replaced.
+- Confirm all usable Urdu label crops are OCR-checked automatically, including clean-looking native Urdu; native text remains primary when it is valid.
+- Deliberately create a disagreement between native Urdu and Tesseract/Indra; confirm all readings are shown and the field requires operator review.
+- On low-confidence or disagreeing OCR, confirm thorough Tesseract fallback and local Indra multilingual second opinion run automatically without internet access.
+- Confirm Urdu-only labels can map through approved Urdu_Map/Labels/schema aliases while their original source text and coordinates remain visible.
+- Confirm schema-guided recovery disagreements are retained as alternate evidence and block automatic prefill until resolved.
+- Confirm all engine failures degrade to the best available local evidence, produce diagnostics, and never discard a previously extracted candidate.
