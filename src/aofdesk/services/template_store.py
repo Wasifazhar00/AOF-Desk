@@ -40,7 +40,7 @@ def _validate_workbook_package(path: Path, *, workbook_suffix: str | None = None
                 raise OSError("The selected workbook does not contain any worksheets.")
         finally:
             workbook.close()
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
+    except Exception as exc:
         raise OSError(
             "The selected Excel template is damaged or cannot be opened. "
             "The existing managed template has been left unchanged."

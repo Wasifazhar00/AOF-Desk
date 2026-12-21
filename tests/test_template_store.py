@@ -131,7 +131,8 @@ def test_corrupt_template_copy_is_not_committed(tmp_path, monkeypatch):
 
     def corrupt_copy(src, dst, *args, **kwargs):
         result = real_copy(src, dst, *args, **kwargs)
-        Path(dst).write_bytes(b"corrupted during copy")
+        if ".importing" in Path(dst).name:
+            Path(dst).write_bytes(b"corrupted during copy")
         return result
 
     monkeypatch.setattr(template_store.shutil, "copy2", corrupt_copy)
