@@ -101,20 +101,39 @@ def _indra_second_opinion_enabled() -> bool:
         "1", "true", "yes", "on",
     }
 
+
+def _thorough_ocr_enabled() -> bool:
+    """Allow an explicit full OCR fallback matrix for difficult scanned pages."""
+    return os.environ.get("AOF_OCR_THOROUGH", "0").strip().casefold() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _ocr_fallback_passes(*, thorough: bool, fast: bool = False) -> tuple[tuple[str, int], ...]:
+    if fast or not thorough:
+        return (("eng", 6), ("urd", 6))
+    return (
+        ("eng+urd", 6), ("eng+urd", 11),
+        ("eng", 6), ("eng", 11),
+        ("urd", 6), ("urd", 11),
+    )
+
 def ocr_pdf_page(path: str | Path, page_index: int, languages: str = "eng+urd") -> str:
     return ocr_pdf_page_data(path, page_index, languages)["text"]
 
 
 def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
-                                languages: str = "eng+urd") -> dict:
-    """Try mixed, English-only and Urdu-only OCR at two page segmentation modes."""
+                                languages: str = "eng+urd",
+                                thorough: bool = False) -> dict:
+    """Use a fast three-pass OCR path, with an explicit thorough fallback option."""
     binary = bundled_tesseract()
     if binary is None:
         raise RuntimeError("The bundled OCR engine is missing. Reinstall AOF Desk.")
     with fitz.open(path) as doc:
         if page_index < 0 or page_index >= len(doc):
             raise IndexError("PDF page index is out of range.")
-        pix = doc[page_index].get_pixmap(matrix=fitz.Matrix(360 / 72, 360 / 72), alpha=False)
+        dpi = 360 if thorough else 300
+        pix = doc[page_index].get_pixmap(matrix=fitz.Matrix(dpi / 72, dpi / 72), alpha=False)
         image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
 
     gray = ImageOps.grayscale(image)
@@ -141,14 +160,13 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     primary_words = [str(word).strip() for word in primary.get("text", []) if str(word).strip()]
     if not primary_words or not primary_scores or sum(primary_scores) / len(primary_scores) < 68:
         fallback_image = ImageOps.autocontrast(enhanced)
-        for lang in ("eng+urd", "eng", "urd"):
-            for psm in (6, 11):
-                try:
-                    data = _run_pass(fallback_image, binary, lang, psm)
-                    attempts.append((_ocr_quality(data, lang, psm), data, lang))
-                except pytesseract.TesseractError as exc:
-                    engine_errors.append(str(exc))
-                    continue
+        for lang, psm in _ocr_fallback_passes(thorough=thorough):
+            try:
+                data = _run_pass(fallback_image, binary, lang, psm)
+                attempts.append((_ocr_quality(data, lang, psm), data, lang))
+            except pytesseract.TesseractError as exc:
+                engine_errors.append(str(exc))
+                continue
     if not attempts:
         detail = engine_errors[-1][:1200] if engine_errors else "No OCR pass returned a result."
         raise RuntimeError(
@@ -191,8 +209,9 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
 
 def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
                                   normalized_rect: tuple[float, float, float, float],
-                                  languages: str = "eng+urd") -> dict:
-    """OCR only a user-selected normalized page rectangle, fully offline."""
+                                  languages: str = "eng+urd",
+                                  fast: bool = False) -> dict:
+    """OCR one page region; automatic image regions use a bounded fast pass."""
     binary = bundled_tesseract()
     if binary is None:
         raise RuntimeError("The bundled OCR engine is missing. Reinstall AOF Desk.")
@@ -208,7 +227,8 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
                          bounds.y0 + y0 * bounds.height,
                          bounds.x0 + x1 * bounds.width,
                          bounds.y0 + y1 * bounds.height)
-        pix = page.get_pixmap(matrix=fitz.Matrix(360 / 72, 360 / 72),
+        dpi = 300 if fast else 360
+        pix = page.get_pixmap(matrix=fitz.Matrix(dpi / 72, dpi / 72),
                               clip=clip, alpha=False)
         image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
 
@@ -234,13 +254,12 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
     primary_words = [str(word).strip() for word in primary.get("text", []) if str(word).strip()]
     if not primary_words or not primary_scores or sum(primary_scores) / len(primary_scores) < 68:
         fallback_image = ImageOps.autocontrast(enhanced)
-        for lang in ("eng+urd", "eng", "urd"):
-            for psm in (6, 11):
-                try:
-                    data = _run_pass(fallback_image, binary, lang, psm)
-                    attempts.append((_ocr_quality(data, lang, psm), data, lang))
-                except pytesseract.TesseractError:
-                    continue
+        for lang, psm in _ocr_fallback_passes(thorough=not fast, fast=fast):
+            try:
+                data = _run_pass(fallback_image, binary, lang, psm)
+                attempts.append((_ocr_quality(data, lang, psm), data, lang))
+            except pytesseract.TesseractError:
+                continue
     if not attempts:
         raise RuntimeError(
             "OCR could not read the selected area. Try a larger, sharper selection or another page."
@@ -250,7 +269,7 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
     words, scores = [], []
     lines: dict[tuple, list[str]] = {}
     positioned_words = []
-    scale = 360 / 72
+    scale = dpi / 72
     for index, (raw_word, raw_conf) in enumerate(zip(data["text"], data["conf"], strict=True)):
         word = str(raw_word).strip()
         try:
@@ -299,8 +318,8 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
 
 @lru_cache(maxsize=64)
 def _cached_page_ocr(path: str, mtime_ns: int, size: int,
-                     page_index: int, languages: str) -> tuple:
-    result = _ocr_pdf_page_data_uncached(path, page_index, languages)
+                     page_index: int, languages: str, thorough: bool) -> tuple:
+    result = _ocr_pdf_page_data_uncached(path, page_index, languages, thorough)
     return tuple(result.items())
 
 
@@ -309,26 +328,31 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
     """Return cached OCR for an unchanged PDF file and page."""
     source = Path(path).expanduser().resolve()
     stat = source.stat()
-    return dict(_cached_page_ocr(str(source), stat.st_mtime_ns, stat.st_size,
-                                 int(page_index), languages))
+    return dict(_cached_page_ocr(
+        str(source), stat.st_mtime_ns, stat.st_size, int(page_index), languages,
+        _thorough_ocr_enabled(),
+    ))
 
 
 @lru_cache(maxsize=128)
 def _cached_region_ocr(path: str, mtime_ns: int, size: int, page_index: int,
-                       rect: tuple[float, float, float, float], languages: str) -> tuple:
-    result = _ocr_pdf_region_data_uncached(path, page_index, rect, languages)
+                       rect: tuple[float, float, float, float], languages: str,
+                       fast: bool) -> tuple:
+    result = _ocr_pdf_region_data_uncached(path, page_index, rect, languages, fast)
     return tuple(result.items())
 
 
 def ocr_pdf_region_data(path: str | Path, page_index: int,
                         normalized_rect: tuple[float, float, float, float],
-                        languages: str = "eng+urd") -> dict:
+                        languages: str = "eng+urd", *, fast: bool = False) -> dict:
     """Return cached OCR for an unchanged PDF region."""
     source = Path(path).expanduser().resolve()
     stat = source.stat()
     rect = tuple(round(float(value), 6) for value in normalized_rect)
-    return dict(_cached_region_ocr(str(source), stat.st_mtime_ns, stat.st_size,
-                                   int(page_index), rect, languages))
+    return dict(_cached_region_ocr(
+        str(source), stat.st_mtime_ns, stat.st_size, int(page_index), rect,
+        languages, fast,
+    ))
 
 
 def validate_bundled_ocr_assets() -> list[str]:
