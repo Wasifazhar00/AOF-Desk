@@ -85,6 +85,34 @@ def test_verified_extraction_sheet_corrections_are_read_by_target_cell(tmp_path)
     assert read_extraction_corrections(source) == {"data!E7": "Correct English Name"}
 
 
+def test_ooxml_review_writer_preserves_corrections_for_each_sheet(tmp_path):
+    source = tmp_path / "review-corrections.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    review = wb.create_sheet("AOF_Extraction")
+    review.append([
+        "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+        "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
+        "Verified Correction", "Source bbox", "Extraction method", "Section",
+        "Holder index", "Occurrence role", "Primary page",
+    ])
+    review.append(["Primary name", "Data", "E7", "Name", "OCR", 1, "OCR", 80, "Needs review", "Primary verified"])
+    review.append(["Joint name", "Other", "E7", "Name", "OCR", 1, "OCR", 80, "Needs review", "Joint verified"])
+    wb.save(source)
+    wb.close()
+    write_extraction_candidates(source, [
+        {"field": "Primary name", "target_sheet": "Data", "target_cell": "E7", "value": "new one"},
+        {"field": "Joint name", "target_sheet": "Other", "target_cell": "E7", "value": "new two"},
+    ])
+    check = load_workbook(source, read_only=True, data_only=True)
+    try:
+        rows = list(check["AOF_Extraction"].iter_rows(min_row=2, values_only=True))
+        assert rows[0][9] == "Primary verified"
+        assert rows[1][9] == "Joint verified"
+    finally:
+        check.close()
+
+
 def test_verified_corrections_are_scoped_by_destination_sheet(tmp_path):
     source = tmp_path / "scoped-corrections.xlsx"
     wb = Workbook()

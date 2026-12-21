@@ -125,6 +125,25 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         workbook.Close(SaveChanges=False)
         workbook = None
         saved = True
+        import zipfile
+        with zipfile.ZipFile(temporary, "r") as package:
+            bad_member = package.testzip()
+            if bad_member:
+                raise OSError(f"Excel output package is damaged at {bad_member}.")
+        # Excel itself must be able to reopen the saved copy before publication.
+        verify = excel.Workbooks.Open(
+            str(temporary), UpdateLinks=0, ReadOnly=True,
+            IgnoreReadOnlyRecommended=True, AddToMru=False,
+        )
+        try:
+            sheet_names = {
+                str(verify.Worksheets(index).Name)
+                for index in range(1, verify.Worksheets.Count + 1)
+            }
+            if "Data" not in sheet_names:
+                raise OSError("The saved workbook is missing its Data sheet.")
+        finally:
+            verify.Close(SaveChanges=False)
         if target.exists():
             backup_file(target, backup_dir)
         os.replace(temporary, target)

@@ -259,18 +259,31 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
     path = Path(workbook_path).expanduser().resolve()
     if not candidates:
         raise ValueError("There are no approved candidates to append.")
+    from .field_extract import contains_urdu, is_suspicious_value
+    from .validation import confidence_requires_review, validate_candidate_value
+
     for item in candidates:
         if item.get("_operator_approved") is not True:
             raise ValueError("Batch register rejected a candidate without explicit operator approval.")
         manual_verified = bool(item.get("manual_verified"))
+        value = str(item.get("value") or "").strip()
         if (item.get("review_only") or item.get("ambiguous") or item.get("not_applicable")
                 or (item.get("recovery_conflict") or item.get("urdu_disagreement")
-                    or item.get("pairing_warning") or item.get("applicability_hint"))
+                    or item.get("pairing_warning") or item.get("applicability_hint")
+                    or item.get("validation_error") or item.get("not_found"))
                 and not manual_verified
-                or not str(item.get("value") or "").strip()):
-            raise ValueError("Batch register rejected an unresolved or empty candidate.")
+                or not value or contains_urdu(value) or is_suspicious_value(value)):
+            raise ValueError("Batch register rejected an unresolved, unsafe, or empty candidate.")
+        if confidence_requires_review(item.get("source"), item.get("confidence"),
+                item.get("low_confidence_words", 0)) and not manual_verified:
+            raise ValueError("Batch register rejected an unverified OCR candidate.")
         if not str(item.get("field") or "").strip() or not str(item.get("target_cell") or "").strip():
             raise ValueError("Batch register candidate is missing its Data field or destination.")
+        validation = validate_candidate_value(
+            item.get("field", ""), value, item.get("value_type")
+        )
+        if not validation["valid"]:
+            raise ValueError("Batch register rejected an invalid candidate: " + " ".join(validation["issues"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         wb = load_workbook(path, keep_vba=path.suffix.casefold() == ".xlsm")

@@ -212,11 +212,11 @@ def test_audit_export_excludes_extracted_customer_values(tmp_path):
 def test_append_register_can_create_a_new_standalone_workbook(tmp_path):
     target = tmp_path / "register.xlsx"
     append_batch_register(target, [{
-        "field": "Account Number", "value": "123", "target_cell": "E6", "_operator_approved": True,
+        "field": "Account Number", "value": "1234567890", "target_cell": "E6", "_operator_approved": True,
     }], "aof.pdf")
     wb = load_workbook(target, data_only=True)
     try:
         assert "AOF_Batch_Register" in wb.sheetnames
-        assert wb["AOF_Batch_Register"]["C2"].value == "123"
+        assert wb["AOF_Batch_Register"]["C2"].value == "1234567890"
     finally:
         wb.close()

@@ -153,7 +153,12 @@ def save_cell_updates(source: str | Path, destination: str | Path,
         finally:
             wb.close()
 
-        # Re-open the generated package before replacing a prior output.
+        # Verify ZIP integrity and reopen the generated package before replacing output.
+        import zipfile
+        with zipfile.ZipFile(temp_destination, "r") as package:
+            bad_member = package.testzip()
+            if bad_member:
+                raise OSError(f"Temporary workbook package is damaged at {bad_member}.")
         check = load_workbook(
             temp_destination, read_only=True,
             keep_vba=temp_destination.suffix.lower() == ".xlsm",
