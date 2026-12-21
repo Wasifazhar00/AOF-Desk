@@ -201,63 +201,237 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
 
 
 def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> None:
-    """Refresh the app-owned extraction review sheet in the working copy."""
-    path = Path(path)
-    wb = load_workbook(path, keep_vba=path.suffix.lower() == ".xlsm")
-    try:
-        if "AOF_Extraction" not in wb.sheetnames:
-            ws = wb.create_sheet("AOF_Extraction")
-            ws.append(["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"])
-            ws.freeze_panes = "A2"
-            ws.auto_filter.ref = "A1:P1"
-        ws = wb["AOF_Extraction"]
-        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
-        actual = [ws.cell(1, column).value for column in range(1, 11)]
-        if actual != expected[:10]:
-            raise ValueError("The AOF_Extraction sheet has a different layout; it will not be overwritten.")
-        for column, heading in enumerate(expected[10:], start=11):
-            ws.cell(1, column, heading)
-        existing_corrections = {}
-        for existing_row in ws.iter_rows(min_row=2, values_only=True):
-            if len(existing_row) > 9:
-                target = str(existing_row[2] or "").strip().upper()
-                correction = str(existing_row[9] or "").strip()
-                if target and correction:
-                    existing_corrections[target] = correction
-        if ws.max_row > 1:
-            ws.delete_rows(2, ws.max_row - 1)
-        for item in candidates:
-            if item.get("review_only"):
-                status = "Review only - no Data destination"
-            elif item.get("validation_error"):
-                status = "Rejected - verify field match"
-            elif item.get("not_found"):
-                status = "Not found"
-            elif item.get("ambiguous"):
-                status = "Ambiguous - review"
-            elif item.get("suspicious_value"):
-                status = "Suspicious - review"
+    """Update only the app-owned review worksheet without starting Excel.
+
+    The review mirror is written directly into the OOXML package. All existing
+    worksheet XML, formulas, VBA, drawings, controls, print settings and other
+    workbook parts are copied byte-for-byte; only AOF_Extraction is replaced.
+    """
+    import os
+    import posixpath
+    import re
+    import tempfile
+    import zipfile
+    import xml.etree.ElementTree as ET
+    from xml.sax.saxutils import escape
+
+    path = Path(path).expanduser().resolve()
+    if not path.is_file() or path.suffix.casefold() not in {".xlsx", ".xlsm"}:
+        raise ValueError("Choose an existing .xlsx or .xlsm working copy.")
+
+    headers = [
+        "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+        "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
+        "Verified Correction", "Source bbox", "Extraction method", "Section",
+        "Holder index", "Occurrence role", "Primary page",
+    ]
+    main_ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    office_rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    package_rel_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    worksheet_rel_type = (
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+    )
+    worksheet_content_type = (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+    )
+
+    with zipfile.ZipFile(path, "r") as source_zip:
+        names = set(source_zip.namelist())
+        workbook_xml = source_zip.read("xl/workbook.xml")
+        rels_xml = source_zip.read("xl/_rels/workbook.xml.rels")
+        content_types_xml = source_zip.read("[Content_Types].xml")
+        workbook_root = ET.fromstring(workbook_xml)
+        rels_root = ET.fromstring(rels_xml)
+        relationships = {
+            item.attrib.get("Id", ""): item.attrib.get("Target", "")
+            for item in rels_root.findall(package_rel_ns + "Relationship")
+        }
+        sheets = workbook_root.findall(f".//{main_ns}sheet")
+        review_sheet = next(
+            (item for item in sheets if item.attrib.get("name") == "AOF_Extraction"),
+            None,
+        )
+        existing_corrections: dict[str, str] = {}
+        if review_sheet is not None:
+            rel_id = review_sheet.attrib.get(office_rel_ns + "id", "")
+            target = relationships.get(rel_id, "")
+            if not target:
+                raise ValueError("The AOF_Extraction worksheet relationship is missing.")
+            if target.startswith("/"):
+                sheet_path = target.lstrip("/")
+            elif target.startswith("xl/"):
+                sheet_path = posixpath.normpath(target)
             else:
-                status = "Needs review"
-            ws.append([
-                item.get("field", ""), item.get("target_sheet", "Data"),
-                item.get("target_cell", ""), item.get("source_label", ""),
-                item.get("value", ""), item.get("page", ""),
-                item.get("source", ""), item.get("confidence", ""), status,
-                existing_corrections.get(str(item.get("target_cell", "")).strip().upper(), ""),
-                str(item.get("source_bbox") or item.get("row_bbox") or ""),
-                item.get("source_method") or item.get("source", ""),
-                item.get("section", "Unassigned"), item.get("holder_index", 1),
-                item.get("occurrence_role", "primary"),
-                item.get("primary_page", item.get("page", "")),
-            ])
-        if getattr(wb, "calculation", None) is not None:
-            wb.calculation.calcMode = "auto"
-            wb.calculation.fullCalcOnLoad = True
-            wb.calculation.forceFullCalc = True
-        wb.save(path)
+                sheet_path = posixpath.normpath(posixpath.join("xl", target))
+            if sheet_path not in names:
+                raise ValueError("The AOF_Extraction worksheet XML is missing.")
+            # Read the existing operator corrections without opening Excel or
+            # saving the workbook through openpyxl.
+            workbook = load_workbook(
+                path, read_only=True, data_only=True, keep_links=False
+            )
+            try:
+                ws = workbook["AOF_Extraction"]
+                actual = [ws.cell(1, column).value for column in range(1, 11)]
+                if actual != headers[:10]:
+                    raise ValueError(
+                        "The AOF_Extraction sheet has a different layout; it will not be overwritten."
+                    )
+                for row in ws.iter_rows(min_row=2, values_only=True):
+                    if len(row) > 9:
+                        target_cell = str(row[2] or "").strip().upper()
+                        correction = str(row[9] or "").strip()
+                        if target_cell and correction:
+                            existing_corrections[target_cell] = correction
+            finally:
+                workbook.close()
+            replacements = {sheet_path: None}
+        else:
+            used_sheet_numbers = {
+                int(match.group(1))
+                for name in names
+                if (match := re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", name))
+            }
+            sheet_number = 1
+            while sheet_number in used_sheet_numbers:
+                sheet_number += 1
+            sheet_path = f"xl/worksheets/sheet{sheet_number}.xml"
+            sheet_ids = [
+                int(item.attrib.get("sheetId", "0"))
+                for item in sheets
+                if str(item.attrib.get("sheetId", "0")).isdigit()
+            ]
+            sheet_id = max(sheet_ids, default=0) + 1
+            rel_numbers = [
+                int(match.group(1))
+                for item in rels_root.findall(package_rel_ns + "Relationship")
+                if (match := re.fullmatch(r"rId(\d+)", item.attrib.get("Id", "")))
+            ]
+            rel_id = f"rId{max(rel_numbers, default=0) + 1}"
+            sheet_xml_entry = (
+                f'<sheet name="AOF_Extraction" sheetId="{sheet_id}" r:id="{rel_id}"/>'
+            ).encode("utf-8")
+            rel_entry = (
+                f'<Relationship Id="{rel_id}" Type="{worksheet_rel_type}" '
+                f'Target="worksheets/sheet{sheet_number}.xml"/>'
+            ).encode("utf-8")
+            type_entry = (
+                f'<Override PartName="/{sheet_path}" ContentType="{worksheet_content_type}"/>'
+            ).encode("utf-8")
+            if b"</sheets>" not in workbook_xml or b"</Relationships>" not in rels_xml:
+                raise ValueError("The Excel workbook package has an unsupported worksheet structure.")
+            if b"</Types>" not in content_types_xml:
+                raise ValueError("The Excel workbook content-type manifest is invalid.")
+            workbook_xml = workbook_xml.replace(
+                b"</sheets>", sheet_xml_entry + b"</sheets>", 1
+            )
+            rels_xml = rels_xml.replace(
+                b"</Relationships>", rel_entry + b"</Relationships>", 1
+            )
+            if f'PartName="/{sheet_path}"'.encode("utf-8") not in content_types_xml:
+                content_types_xml = content_types_xml.replace(
+                    b"</Types>", type_entry + b"</Types>", 1
+                )
+            replacements = {
+                "xl/workbook.xml": workbook_xml,
+                "xl/_rels/workbook.xml.rels": rels_xml,
+                "[Content_Types].xml": content_types_xml,
+                sheet_path: None,
+            }
+
+    rows = [headers]
+    for item in candidates:
+        if item.get("review_only"):
+            status = "Review only - no Data destination"
+        elif item.get("validation_error"):
+            status = "Rejected - verify field match"
+        elif item.get("not_found"):
+            status = "Not found"
+        elif item.get("ambiguous"):
+            status = "Ambiguous - review"
+        elif item.get("suspicious_value"):
+            status = "Suspicious - review"
+        else:
+            status = "Needs review"
+        target_cell = str(item.get("target_cell", "")).strip().upper()
+        rows.append([
+            item.get("field", ""), item.get("target_sheet", "Data"), target_cell,
+            item.get("source_label", ""), item.get("value", ""), item.get("page", ""),
+            item.get("source", ""), item.get("confidence", ""), status,
+            existing_corrections.get(target_cell, ""),
+            str(item.get("source_bbox") or item.get("row_bbox") or ""),
+            item.get("source_method") or item.get("source", ""),
+            item.get("section", "Unassigned"), item.get("holder_index", 1),
+            item.get("occurrence_role", "primary"),
+            item.get("primary_page", item.get("page", "")),
+        ])
+
+    def xml_text(value) -> str:
+        raw = str(value if value is not None else "")
+        safe = "".join(
+            char for char in raw
+            if char in "\\t\\n\\r" or ord(char) >= 0x20
+        )
+        return escape(safe)
+
+    def column_name(number: int) -> str:
+        result = ""
+        while number:
+            number, remainder = divmod(number - 1, 26)
+            result = chr(65 + remainder) + result
+        return result
+
+    sheet_rows = []
+    for row_number, values in enumerate(rows, start=1):
+        cells = []
+        for column_number, value in enumerate(values, start=1):
+            reference = f"{column_name(column_number)}{row_number}"
+            cells.append(
+                f'<c r="{reference}" t="inlineStr"><is><t xml:space="preserve">'
+                f'{xml_text(value)}</t></is></c>'
+            )
+        sheet_rows.append(f'<row r="{row_number}">{"".join(cells)}</row>')
+    last_row = len(rows)
+    widths = [28, 20, 18, 28, 36, 12, 20, 14, 18, 36, 30, 18, 24, 14, 18, 14]
+    cols = "".join(
+        f'<col min="{index}" max="{index}" width="{width}" customWidth="1"/>'
+        for index, width in enumerate(widths, start=1)
+    )
+    sheet_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        f'<dimension ref="A1:P{last_row}"/>'
+        '<sheetViews><sheetView workbookViewId="0">'
+        '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+        '</sheetView></sheetViews>'
+        '<sheetFormatPr defaultRowHeight="15"/>'
+        f'<cols>{cols}</cols><sheetData>{"".join(sheet_rows)}</sheetData>'
+        f'<autoFilter ref="A1:P{last_row}"/>'
+        '<pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>'
+        '</worksheet>'
+    ).encode("utf-8")
+    replacements[sheet_path] = sheet_xml
+
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=path.stem + "_review_", suffix=path.suffix, dir=path.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
+    try:
+        with zipfile.ZipFile(path, "r") as source_zip:
+            with zipfile.ZipFile(temporary, "w") as destination_zip:
+                for info in source_zip.infolist():
+                    data = replacements.pop(info.filename, None)
+                    if data is None:
+                        data = source_zip.read(info.filename)
+                    destination_zip.writestr(info, data)
+                for name, data in replacements.items():
+                    destination_zip.writestr(
+                        name, data, compress_type=zipfile.ZIP_DEFLATED
+                    )
+        os.replace(temporary, path)
     finally:
-        wb.close()
+        temporary.unlink(missing_ok=True)
 
 
 def read_extraction_corrections(path: str | Path) -> dict[str, str]:
