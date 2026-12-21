@@ -726,9 +726,10 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             )
             native_valid = any(is_urdu_char(char) for char in str(urdu or ""))
             if ocr_text and native_valid:
-                normalize = lambda value: re.sub(
-                    r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))
-                )
+                def normalize(value):
+                    return re.sub(
+                        r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))
+                    )
                 if normalize(ocr_text) != normalize(urdu):
                     urdu_disagreement = True
                     urdu_alternates = list(dict.fromkeys(
@@ -794,9 +795,10 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             )
             native_valid = any(is_urdu_char(char) for char in str(urdu or ""))
             if ocr_text and native_valid:
-                normalize = lambda value: re.sub(
-                    r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))
-                )
+                def normalize(value):
+                    return re.sub(
+                        r"\s+", "", unicodedata.normalize("NFKC", str(value or ""))
+                    )
                 if normalize(ocr_text) != normalize(urdu):
                     urdu_disagreement = True
                     urdu_alternates = list(dict.fromkeys(
