@@ -31,7 +31,14 @@ def _is_scan(page: pymupdf.Page) -> bool:
         y = page.rect.y0 + (row + 0.5) * page.rect.height / rows
         for column in range(columns):
             x = page.rect.x0 + (column + 0.5) * page.rect.width / columns
-            if any(rect.contains(pymupdf.Point(x, y)) for rect in rects):
+            # Use inclusive scalar bounds rather than Rect.contains:
+            # adjacent image tiles can share an edge, and PDF floating-point
+            # rounding at that edge must not create uncovered sampling columns.
+            if any(
+                rect.x0 - 1e-3 <= x <= rect.x1 + 1e-3
+                and rect.y0 - 1e-3 <= y <= rect.y1 + 1e-3
+                for rect in rects
+            ):
                 covered += 1
     coverage = covered / (columns * rows)
     return coverage > 0.80 and len(page.get_text("words")) < 30
