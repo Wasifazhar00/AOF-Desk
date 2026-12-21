@@ -1,4 +1,5 @@
 import fitz
+import pytest
 
 from aofdesk.services.nbp_table_extraction import (
     INLINE_PATTERN, extract_acroform_fields, is_urdu_char, split_cell_scripts,
