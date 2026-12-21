@@ -1,13 +1,15 @@
-"""Background-safe NBP AOF extraction orchestration; never performs page-wide OCR."""
+"""Background-safe NBP AOF extraction orchestration; OCRs only image-only pages."""
 from __future__ import annotations
 
 from pathlib import Path
 import re
+import tempfile
 import time
 
 import fitz
 
 from aofdesk.services.pdf_reader import ExtractedPage
+from aofdesk.services.scan_ocr import ocr_scanned_pages, write_searchable_copy
 from aofdesk.services.nbp_table_extraction import (
     extract_acroform_fields, extract_nbp_table_fields, extract_schema_guided_text_fields,
     map_nbp_fields_to_schema,
@@ -24,8 +26,15 @@ def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
         if len(document) not in (3, 4, 5):
             return False
         text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
-        has_aof = bool(re.search(r"account\s+opening(?:\s+form)?", text, re.I))
-        return has_aof
+    pattern = r"account\s+opening(?:\s+form)?"
+    if re.search(pattern, text, re.I):
+        return True
+    try:
+        scanned = ocr_scanned_pages(pdf_path)
+    except Exception:  # OCR failure must not block the normal document path
+        return False
+    return bool(re.search(pattern, " ".join(
+        word[4] for _index, words, _score in scanned for word in words), re.I))
 
 
 def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
@@ -204,12 +213,58 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         })
     return output
 
+def _mark_ocr_candidates(candidates: list[dict], scores: dict[int, float]) -> None:
+    """Values read from a scan must always be verified by the operator."""
+    for item in candidates:
+        page = item.get("page")
+        if page not in scores or item.get("not_found"):
+            continue
+        item["source"] = "Page OCR"
+        item["needs_review"] = True
+        item["low_confidence_words"] = 1
+        if item.get("confidence") is not None:
+            item["confidence"] = round(min(item["confidence"], scores[page]), 1)
+
+
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = False) -> dict:
-    """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
-    pdf_path = Path(pdf_path).expanduser().resolve()
+    """Extract from native text; OCR image-only pages first."""
+    source = Path(pdf_path).expanduser().resolve()
+    options = dict(form_scope=form_scope, learning_store=learning_store,
+                   progress_cb=progress_cb, cancel_token=cancel_token,
+                   ocr_urdu_labels=ocr_urdu_labels)
+    if progress_cb:
+        progress_cb("page OCR", 0, 0, None, "Checking for scanned pages…")
+    started = time.perf_counter()
+    try:
+        scanned, warning = ocr_scanned_pages(source), ""
+    except Exception as exc:
+        scanned, warning = (), f"{type(exc).__name__}: {exc}"
+    if cancel_token and cancel_token.is_cancelled():
+        return {"cancelled": True}
+    if not scanned:
+        result = _run_text_extraction(source, workbook_path, **options)
+    else:
+        # The temporary copy holds customer data and is deleted on exit.
+        with tempfile.TemporaryDirectory() as folder:
+            searchable = Path(folder) / "searchable.pdf"
+            write_searchable_copy(source, searchable, scanned)
+            result = _run_text_extraction(searchable, workbook_path, **options)
+    if not result.get("cancelled"):
+        scores = {index + 1: score for index, _words, score in scanned}
+        _mark_ocr_candidates(result["candidates"], scores)
+        result["diagnostics"]["scanned_pages"] = sorted(scores)
+        result["diagnostics"]["page_ocr_seconds"] = round(time.perf_counter() - started, 4)
+        if warning:
+            result["diagnostics"]["page_ocr_warning"] = warning
+    return result
+
+
+def _run_text_extraction(pdf_path: Path, workbook_path: str | Path, *,
+                         form_scope: str, learning_store, progress_cb,
+                         cancel_token, ocr_urdu_labels: bool) -> dict:
     workbook_path = Path(workbook_path).expanduser().resolve()
     pipeline_started = time.perf_counter()
     stage_timings = {}
