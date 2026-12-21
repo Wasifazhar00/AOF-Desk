@@ -964,3 +964,50 @@ def test_small_image_reused_across_pages_is_not_ocr_processed(monkeypatch):
         assert diagnostics["repeated_image_regions_skipped"][0]["reason"] == "small_repeated_image"
     finally:
         document.close()
+
+
+
+def test_geometry_rows_preserve_more_than_four_spatial_groups():
+    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+
+    words = [
+        (10, 10, 42, 20, "Name"),
+        (80, 10, 112, 20, "Alice"),
+        (150, 10, 190, 20, "Mobile"),
+        (230, 10, 310, 20, "03001234567"),
+        (350, 10, 390, 20, "City"),
+        (430, 10, 470, 20, "Multan"),
+    ]
+    rows = _rows_from_word_boxes(words)
+    assert len(rows) == 1
+    assert [text for text, _bbox in rows[0]] == [
+        "Name", "Alice", "Mobile", "03001234567", "City", "Multan"
+    ]
+
+
+def test_pair_table_row_handles_three_label_value_pairs():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    cells = [
+        ("Name", (10, 10, 45, 20)), ("Alice", (80, 10, 110, 20)),
+        ("Mobile", (150, 10, 195, 20)), ("03001234567", (230, 10, 310, 20)),
+        ("City", (350, 10, 380, 20)), ("Multan", (430, 10, 470, 20)),
+    ]
+    fields = pair_table_row(None, 1, cells, (10, 10, 470, 20))
+    assert [(item["english_label"], item["value"]) for item in fields] == [
+        ("Name", "Alice"), ("Mobile", "03001234567"), ("City", "Multan")
+    ]
+
+
+def test_pair_table_row_keeps_unmatched_final_label_blank():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    cells = [
+        ("Name", (10, 10, 45, 20)), ("Alice", (80, 10, 110, 20)),
+        ("Mobile", (150, 10, 195, 20)), ("03001234567", (230, 10, 310, 20)),
+        ("City", (350, 10, 380, 20)),
+    ]
+    fields = pair_table_row(None, 1, cells, (10, 10, 380, 20))
+    assert [(item["english_label"], item["value"]) for item in fields] == [
+        ("Name", "Alice"), ("Mobile", "03001234567"), ("City", "")
+    ]
