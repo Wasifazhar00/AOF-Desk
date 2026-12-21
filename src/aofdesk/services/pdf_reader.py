@@ -17,6 +17,7 @@ class ExtractedPage:
     word_boxes: list[tuple[float, float, float, float, str]] = field(default_factory=list)
     # Detected horizontal/vertical rules and rectangle borders.
     layout_lines: list[tuple[float, float, float, float]] = field(default_factory=list)
+    native_source: str = "Native PDF text"
 
 
 def looks_garbled(text: str) -> bool:
@@ -69,10 +70,89 @@ def _page_layout(page: fitz.Page):
     return words, list(unique.values())
 
 
+
+def _docx_element_text(element) -> str:
+    """Extract visible Word paragraph text while preserving tabs and line breaks."""
+    word_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    pieces = []
+    for node in element.iter():
+        if node.tag == word_ns + "t":
+            pieces.append(node.text or "")
+        elif node.tag == word_ns + "tab":
+            pieces.append("\\t")
+        elif node.tag in (word_ns + "br", word_ns + "cr"):
+            pieces.append("\\n")
+    return "".join(pieces).strip()
+
+
+def _extract_docx_text(path: Path) -> str:
+    """Read DOCX body paragraphs and tables directly from OOXML, offline."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    main_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(path, "r") as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+    body = root.find(main_ns + "body")
+    if body is None:
+        return ""
+    blocks = []
+    for child in list(body):
+        if child.tag == main_ns + "p":
+            text = _docx_element_text(child)
+            if text:
+                blocks.append(text)
+        elif child.tag == main_ns + "tbl":
+            for row in child.findall(main_ns + "tr"):
+                cells = []
+                for cell in row.findall(main_ns + "tc"):
+                    paragraphs = [
+                        _docx_element_text(paragraph)
+                        for paragraph in cell.findall(main_ns + "p")
+                    ]
+                    cell_text = " ".join(value for value in paragraphs if value).strip()
+                    cells.append(cell_text)
+                cells = [value for value in cells if value]
+                if not cells:
+                    continue
+                if len(cells) >= 2:
+                    pairs = [
+                        f"{cells[index]}: {cells[index + 1]}"
+                        for index in range(0, len(cells) - 1, 2)
+                    ]
+                    if len(cells) % 2:
+                        pairs.append(cells[-1])
+                    blocks.append(" | ".join(pairs))
+                else:
+                    blocks.append(cells[0])
+    return "\\n".join(blocks)
+
+
 def extract_pdf(path: str | Path) -> list[ExtractedPage]:
-    """Read native text and preserve its geometry for layout-aware field matching."""
+    """Extract PDF, DOCX, TXT, or raster-image content into a common page model.
+
+    PDF/image geometry is retained where available. DOCX/TXT are normalized to
+    one logical page and use the workbook schema's label/value matching path.
+    """
+    source = Path(path).expanduser().resolve()
+    suffix = source.suffix.casefold()
+    if suffix == ".docx":
+        text = _extract_docx_text(source)
+        return [ExtractedPage(
+            1, text, False, len(text.split()), native_source="Native DOCX text"
+        )]
+    if suffix in {".txt", ".text"}:
+        text = source.read_text(encoding="utf-8-sig", errors="replace")
+        return [ExtractedPage(
+            1, text, False, len(text.split()), native_source="Native text file"
+        )]
+    if suffix == ".doc":
+        raise ValueError(
+            "Legacy .doc files need Microsoft Word conversion. Save this document as .docx "
+            "and select it again; the original file will not be changed."
+        )
     pages = []
-    with fitz.open(path) as doc:
+    with fitz.open(source) as doc:
         for index, page in enumerate(doc):
             text = page.get_text("text", sort=True) or ""
             words, lines = _page_layout(page)
@@ -80,5 +160,6 @@ def extract_pdf(path: str | Path) -> list[ExtractedPage]:
             pages.append(ExtractedPage(
                 index + 1, text, needs_ocr, len(words),
                 word_boxes=words, layout_lines=lines,
+                native_source="Native PDF text" if suffix == ".pdf" else "Native image text",
             ))
     return pages
