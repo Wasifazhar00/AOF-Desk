@@ -14,6 +14,7 @@ on:
       - "src/aofdesk/services/learning.py"
       - "tests/test_learning.py"
       - "tests/test_ocr_config.py"
+      - "tests/test_pdf_reader.py"
       - "tests/test_ui_tasks.py"
       - "src/aofdesk/services/workbook_data.py"
       - "tests/test_workbook_schema.py"
