@@ -111,58 +111,65 @@ def save_cell_updates(source: str | Path, destination: str | Path,
     temp_destination = destination.with_name(
         f".{destination.stem}.{uuid.uuid4().hex}.tmp{destination.suffix}"
     )
-    wb = load_workbook(source, keep_vba=source.suffix.lower() == ".xlsm")
     try:
-        for item in updates:
-            decision = item.get("decision")
-            if decision == "keep":
-                continue
-            if decision == "clear":
-                value = None
-            elif decision == "update":
-                value = item.get("value")
-                if value in (None, ""):
-                    raise ValueError("Empty update rejected; choose Clear explicitly.")
-            else:
-                raise ValueError(f"Unknown decision: {decision}")
-            sheet, cell = item.get("sheet"), item.get("cell")
-            if sheet not in wb.sheetnames or not cell:
-                raise ValueError("Update target sheet or cell is invalid.")
-            target = wb[sheet][cell]
-            target.value = value
-            if decision == "clear":
-                target.comment = None
-            provenance = item.get("provenance") or {}
-            if decision == "update" and provenance:
-                details = [
-                    f"Source PDF page: {provenance.get('page', 'unknown')}",
-                    f"Source method: {provenance.get('method', 'unknown')}",
-                    f"Source label: {provenance.get('label', '')}",
-                    f"Source bounding box: {provenance.get('bbox', '')}",
-                    f"Section: {provenance.get('section', '')}",
-                    f"Holder: {provenance.get('holder_index', 1)}",
-                    f"Occurrence: {provenance.get('occurrence_role', 'primary')}",
-                ]
-                target.comment = Comment("\\n".join(details), "AOF Desk")
-        if getattr(wb, "calculation", None) is not None:
-            wb.calculation.calcMode = "auto"
-            wb.calculation.fullCalcOnLoad = True
-            wb.calculation.forceFullCalc = True
-        wb.save(temp_destination)
-    finally:
-        wb.close()
+        wb = load_workbook(source, keep_vba=source.suffix.lower() == ".xlsm")
+        try:
+            for item in updates:
+                decision = item.get("decision")
+                if decision == "keep":
+                    continue
+                if decision == "clear":
+                    value = None
+                elif decision == "update":
+                    value = item.get("value")
+                    if value in (None, ""):
+                        raise ValueError("Empty update rejected; choose Clear explicitly.")
+                else:
+                    raise ValueError(f"Unknown decision: {decision}")
+                sheet, cell = item.get("sheet"), item.get("cell")
+                if sheet not in wb.sheetnames or not cell:
+                    raise ValueError("Update target sheet or cell is invalid.")
+                target = wb[sheet][cell]
+                target.value = value
+                if decision == "clear":
+                    target.comment = None
+                provenance = item.get("provenance") or {}
+                if decision == "update" and provenance:
+                    details = [
+                        f"Source PDF page: {provenance.get('page', 'unknown')}",
+                        f"Source method: {provenance.get('method', 'unknown')}",
+                        f"Source label: {provenance.get('label', '')}",
+                        f"Source bounding box: {provenance.get('bbox', '')}",
+                        f"Section: {provenance.get('section', '')}",
+                        f"Holder: {provenance.get('holder_index', 1)}",
+                        f"Occurrence: {provenance.get('occurrence_role', 'primary')}",
+                    ]
+                    target.comment = Comment("\n".join(details), "AOF Desk")
+            if getattr(wb, "calculation", None) is not None:
+                wb.calculation.calcMode = "auto"
+                wb.calculation.fullCalcOnLoad = True
+                wb.calculation.forceFullCalc = True
+            wb.save(temp_destination)
+        finally:
+            wb.close()
 
-    try:
         # Re-open the generated package before replacing a prior output.
         check = load_workbook(
             temp_destination, read_only=True,
             keep_vba=temp_destination.suffix.lower() == ".xlsm",
             data_only=False,
         )
-        check.close()
+        try:
+            if "Data" not in check.sheetnames:
+                raise ValueError("The reviewed workbook is missing its Data sheet.")
+        finally:
+            check.close()
         os.replace(temp_destination, destination)
     finally:
-        temp_destination.unlink(missing_ok=True)
+        try:
+            temp_destination.unlink(missing_ok=True)
+        except OSError:
+            pass
     return backup
 
 def prepare_working_copy(source: str | Path, working_dir: str | Path | None = None) -> Path:

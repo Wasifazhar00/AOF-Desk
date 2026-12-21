@@ -53,3 +53,65 @@ def test_failed_save_keeps_existing_destination_unchanged(tmp_path):
         ])
     assert destination.read_bytes() == b"existing-output"
     assert not list(tmp_path.glob(".reviewed.*.tmp.xlsx"))
+
+
+def test_update_provenance_comment_uses_real_line_breaks(tmp_path):
+    source = tmp_path / "source.xlsx"
+    destination = tmp_path / "reviewed.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb.active["E6"] = "OLD"
+    wb.save(source)
+    wb.close()
+
+    save_cell_updates(source, destination, [{
+        "sheet": "Data", "cell": "E6", "decision": "update", "value": "NEW",
+        "provenance": {"page": 2, "method": "Tesseract", "label": "Account Name"},
+    }])
+
+    result = load_workbook(destination, data_only=False)
+    try:
+        comment = result["Data"]["E6"].comment.text
+        assert "Source PDF page: 2\nSource method: Tesseract" in comment
+        assert "\\n" not in comment
+    finally:
+        result.close()
+
+
+def test_partial_temp_write_is_removed_and_existing_destination_survives(tmp_path, monkeypatch):
+    import pytest
+    from pathlib import Path
+    from aofdesk.services import workbook as workbook_service
+
+    source = tmp_path / "source.xlsx"
+    destination = tmp_path / "reviewed.xlsx"
+    source.write_bytes(b"source placeholder")
+    destination.write_bytes(b"existing-output")
+
+    class BrokenWorkbook:
+        sheetnames = ["Data"]
+        calculation = None
+
+        def __getitem__(self, key):
+            return self
+
+        def __setitem__(self, key, value):
+            pass
+
+        def save(self, path):
+            Path(path).write_bytes(b"partial-output")
+            raise OSError("simulated interrupted save")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(workbook_service, "load_workbook", lambda *args, **kwargs: BrokenWorkbook())
+    with pytest.raises(OSError, match="interrupted save"):
+        save_cell_updates(
+            source, destination,
+            [{"sheet": "Data", "cell": "E6", "decision": "update", "value": "NEW"}],
+            backup_dir=tmp_path / "Backups",
+        )
+
+    assert destination.read_bytes() == b"existing-output"
+    assert not list(tmp_path.glob(".reviewed.*.tmp.xlsx"))
