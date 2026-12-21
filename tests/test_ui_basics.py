@@ -444,7 +444,7 @@ def test_beginner_extraction_hides_advanced_buttons_and_columns(qapp):
     for column in (3, 5, 6, 7, 8, 10, 11):
         assert window.candidate_table.isColumnHidden(column)
     assert not any(
-        button.isVisible()
+        not button.isHidden()
         for button in window.findChildren(QPushButton)
         if button.text() in {
             "OCR Urdu labels", "Read selected PDF area", "Export CSV",
