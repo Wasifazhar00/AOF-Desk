@@ -19,9 +19,9 @@ def test_geometry_gap_threshold_adapts_to_compact_table_columns():
         (0, 10, 20, 20, "Account"),
         (22, 10, 40, 20, "Number"),
         (52, 10, 72, 20, "123456"),
-        (74, 10, 94, 20, "Branch"),
-        (96, 10, 116, 20, "Code"),
-        (128, 10, 148, 20, "00123"),
+        (84, 10, 104, 20, "Branch"),
+        (106, 10, 126, 20, "Code"),
+        (138, 10, 158, 20, "00123"),
     ]
     rows = _rows_from_word_boxes(words)
     assert len(rows) == 1

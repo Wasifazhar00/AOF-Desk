@@ -1270,7 +1270,7 @@ def extract_schema_guided_text_fields(
         "Employer Country", "Relationship", "Name on Debit Card", "Country",
     )
     for label in boundary_labels:
-        parts = tuple(tokens(label))
+        parts = tuple(_schema_label_tokens(label))
         if len(parts) >= 1 and parts not in alias_map:
             alias_map[parts] = (label, False)
 
@@ -1334,7 +1334,7 @@ def extract_schema_guided_text_fields(
                 flat_tokens: list[str] = []
                 token_word_indexes: list[int] = []
                 for word_index, word in enumerate(row):
-                    parts = tokens(str(word[4]))
+                    parts = _schema_label_tokens(str(word[4]))
                     for part in parts:
                         flat_tokens.append(part)
                         token_word_indexes.append(word_index)
