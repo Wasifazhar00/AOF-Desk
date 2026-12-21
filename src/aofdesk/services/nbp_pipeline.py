@@ -18,14 +18,40 @@ from aofdesk.services.workbook_data import (
 )
 
 
-def is_nbp_aof_pdf(pdf_path: str | Path) -> bool:
-    """Identify supported three-to-five-page NBP AOFs, not unrelated PDFs."""
+def is_nbp_aof_pdf(pdf_path: str | Path,
+                    workbook_path: str | Path | None = None) -> bool:
+    """Identify supported NBP AOFs, including scans, without broad scan routing.
+
+    Native-text PDFs use the printed AOF title. Image-only PDFs may use the
+    NBP route only when the selected workbook's Data schema contains several
+    independent, characteristic NBP fields. This keeps arbitrary scanned PDFs
+    on the legacy path while allowing a matching workbook to identify scans.
+    """
     with fitz.open(pdf_path) as document:
         if len(document) not in (3, 4, 5):
             return False
         text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
-        has_aof = bool(re.search(r"account\s+opening(?:\s+form)?", text, re.I))
-        return has_aof
+        if re.search(r"account\s+opening(?:\s+form)?", text, re.I):
+            return True
+        if not workbook_path or text.strip():
+            return False
+
+    try:
+        schema = read_data_extraction_schema(workbook_path)
+    except Exception:
+        return False
+    distinctive = {
+        "accountnumber", "accounttype", "branchcode", "branchname",
+        "cnic", "cif", "iban", "titleofaccount", "dateofbirth",
+        "mobilenumber", "nameofcustomer",
+    }
+    found = set()
+    for item in schema:
+        for key in ("field", "pdf_label"):
+            label = re.sub(r"[^a-z0-9]", "", str(item.get(key, "")).casefold())
+            if label in distinctive:
+                found.add(label)
+    return len(found) >= 3
 
 
 def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
