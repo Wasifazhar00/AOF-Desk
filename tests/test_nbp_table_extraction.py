@@ -932,6 +932,33 @@ def test_text_dictionary_keeps_image_rectangles_without_image_payloads():
         ]
         assert image_blocks
         assert image_blocks[0]["bbox"] == (50.0, 50.0, 150.0, 150.0)
+        assert image_blocks[0]["xref"] > 0
         assert all("image" not in block for block in image_blocks)
+    finally:
+        document.close()
+
+
+def test_small_image_reused_across_pages_is_not_ocr_processed(monkeypatch):
+    from aofdesk.services import nbp_table_extraction as extraction
+
+    document = fitz.open()
+    try:
+        page = document.new_page(width=200, height=200)
+        diagnostics = {}
+        monkeypatch.setattr(
+            extraction, "ocr_pdf_region_data",
+            lambda *_args, **_kwargs: pytest.fail("Repeated small image should be skipped"),
+        )
+        rows = list(extraction._image_region_ocr_rows(
+            "unused.pdf", 0, page,
+            {"blocks": [{
+                "type": 1, "bbox": (50, 50, 90, 90), "xref": 7,
+            }]},
+            diagnostics,
+            image_xref_counts={7: 4},
+            seen_image_xrefs=set(),
+        ))
+        assert rows == []
+        assert diagnostics["repeated_image_regions_skipped"][0]["reason"] == "small_repeated_image"
     finally:
         document.close()
