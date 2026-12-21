@@ -95,9 +95,8 @@ def test_workflow_panel_shows_percentage_completion_and_recovery(qapp):
     assert panel.progress.value() == 0
     panel.set_busy("Import", "Preparing the workbook.")
     assert panel.progress.minimum() == 0
-    assert panel.progress.maximum() == 100
-    assert panel.progress.value() == 3
-    assert "3%" in panel.percent.text()
+    assert panel.progress.maximum() == 0
+    assert panel.percent.text() == "Working…"
     panel.update_progress("Import", "Inspecting workbook.", 45)
     assert panel.progress.maximum() == 100
     assert panel.progress.value() == 45

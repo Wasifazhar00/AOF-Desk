@@ -78,13 +78,12 @@ class WorkflowPanel(QFrame):
         self.error.hide()
 
     def set_busy(self, title, detail):
-        """Start with a visible determinate percentage until measured progress arrives."""
+        """Show indeterminate progress until the worker reports a measured percentage."""
         self.title.setText("WORKING · " + title.upper())
         self.title.setStyleSheet("")
         self.detail.setText(detail)
-        self.progress.setRange(0, 100)
-        self.progress.setValue(3)
-        self.percent.setText("Starting · 3%")
+        self.progress.setRange(0, 0)
+        self.percent.setText("Working…")
         self.error.hide()
 
     def update_progress(self, title, detail, value):
