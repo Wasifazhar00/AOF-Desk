@@ -303,3 +303,40 @@ def test_image_only_unrelated_pdf_does_not_use_nbp_pipeline(monkeypatch, tmp_pat
         {"field": "Address", "pdf_label": "Address"},
     ])
     assert not pipeline.is_nbp_aof_pdf(path, tmp_path / "other.xlsx")
+
+
+def test_scanned_aof_routing_accepts_sparse_native_text_and_schema_aliases(monkeypatch, tmp_path):
+    import aofdesk.services.nbp_pipeline as pipeline
+
+    path = tmp_path / "scanned-aof-with-stamps.pdf"
+    document = fitz.open()
+    for index in range(4):
+        page = document.new_page()
+        if index in (0, 2):
+            page.insert_text((30, 30), f"Page {index + 1}")
+    document.save(path)
+    document.close()
+    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
+        {"field": "Account No", "pdf_label": "Acct No"},
+        {"field": "Customer Name", "pdf_label": "Applicant Name"},
+        {"field": "Mobile No", "pdf_label": "Cell No"},
+    ])
+    assert pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")
+
+
+def test_scanned_aof_routing_rejects_substantial_unrelated_native_text(monkeypatch, tmp_path):
+    import aofdesk.services.nbp_pipeline as pipeline
+
+    path = tmp_path / "native-unrelated.pdf"
+    document = fitz.open()
+    for index in range(4):
+        page = document.new_page()
+        page.insert_text((30, 30), ("General customer application information " * 8) + str(index))
+    document.save(path)
+    document.close()
+    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
+        {"field": "Account No", "pdf_label": "Account No"},
+        {"field": "Customer Name", "pdf_label": "Customer Name"},
+        {"field": "Mobile No", "pdf_label": "Mobile No"},
+    ])
+    assert not pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")

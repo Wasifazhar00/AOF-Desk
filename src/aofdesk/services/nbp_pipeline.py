@@ -33,7 +33,11 @@ def is_nbp_aof_pdf(pdf_path: str | Path,
         text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
         if re.search(r"account\s+opening(?:\s+form)?", text, re.I):
             return True
-        if not workbook_path or text.strip():
+        # Scans can contain a small native text layer (page numbers, stamps,
+        # or a few selectable headings). Treat only substantial native text as
+        # a text PDF; sparse residue still permits schema-gated scan routing.
+        residual_text = re.sub(r"\s+", "", text)
+        if not workbook_path or len(residual_text) > 80:
             return False
 
     try:
@@ -45,12 +49,34 @@ def is_nbp_aof_pdf(pdf_path: str | Path,
         "cnic", "cif", "iban", "titleofaccount", "dateofbirth",
         "mobilenumber", "nameofcustomer",
     }
+    # Common workbook/PDF shorthand is normalized to a small set of
+    # characteristic concepts. Generic labels such as "name" or "address"
+    # intentionally remain insufficient evidence on their own.
+    aliases = {
+        "accountno": "accountnumber",
+        "accountnum": "accountnumber",
+        "acctno": "accountnumber",
+        "customername": "nameofcustomer",
+        "applicantname": "nameofcustomer",
+        "nameofapplicant": "nameofcustomer",
+        "branch": "branchname",
+        "mobile": "mobilenumber",
+        "mobileno": "mobilenumber",
+        "cellno": "mobilenumber",
+        "contactnumber": "mobilenumber",
+        "dob": "dateofbirth",
+        "nationalid": "cnic",
+        "identitycardnumber": "cnic",
+        "customerid": "cif",
+        "accounttitle": "titleofaccount",
+    }
     found = set()
     for item in schema:
         for key in ("field", "pdf_label"):
             label = re.sub(r"[^a-z0-9]", "", str(item.get(key, "")).casefold())
-            if label in distinctive:
-                found.add(label)
+            canonical = aliases.get(label, label)
+            if canonical in distinctive:
+                found.add(canonical)
     return len(found) >= 3
 
 
