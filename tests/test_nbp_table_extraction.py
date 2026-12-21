@@ -145,16 +145,32 @@ def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
 def test_pairing_confidence_is_independent_from_urdu_ocr_score():
     from aofdesk.services.nbp_table_extraction import pair_table_row
 
-    page = FakeTablePage()
+    class BrokenUrduFontPage:
+        def get_text(self, mode, **kwargs):
+            if mode != "rawdict":
+                return ""
+            english = "Account Number"
+            broken_urdu = "Ωβ"
+            def chars(text, start):
+                return [
+                    {"c": char, "bbox": (start + index * 2, 2, start + index * 2 + 2, 18)}
+                    for index, char in enumerate(text)
+                ]
+            return {"blocks": [{"lines": [{"spans": [
+                {"font": "Helvetica", "chars": chars(english, 2)},
+                {"font": "Arial", "chars": chars(broken_urdu, 40)},
+            ]}]}]}
+
     fields = pair_table_row(
-        page, 1,
-        [("Account Numberاکاؤنٹ نمبر", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
+        BrokenUrduFontPage(), 1,
+        [("Account NumberΩβ", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
         (0, 0, 200, 20),
         ocr_reader=lambda *_: {"text": "اکاؤنٹ نمبر", "confidence": 32},
     )
     assert 0.0 < fields[0]["pairing_confidence"] <= 1.0
     assert fields[0]["pairing_confidence"] != 0.95
     assert fields[0]["urdu_confidence"] == 32
+    assert fields[0]["source_urdu"] == "ocr"
 
 
 def test_cell_parts_captures_inline_pattern_c_value(tmp_path):

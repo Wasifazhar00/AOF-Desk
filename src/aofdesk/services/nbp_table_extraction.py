@@ -709,6 +709,13 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             else:
                 source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
         value_bbox = cells[value_index][1] if value_index is not None else None
+        vertical_pair_warning = False
+        if label_bbox and value_bbox:
+            label_height = max(1.0, float(label_bbox[3]) - float(label_bbox[1]))
+            value_height = max(1.0, float(value_bbox[3]) - float(value_bbox[1]))
+            label_center = (float(label_bbox[1]) + float(label_bbox[3])) / 2
+            value_center = (float(value_bbox[1]) + float(value_bbox[3])) / 2
+            vertical_pair_warning = abs(label_center - value_center) > max(label_height, value_height) * 0.45
         output.append(ExtractedField(
             english.strip(" :"), urdu, value_text.strip(), source,
             source_urdu, source, page_number, row_bbox,
@@ -727,6 +734,12 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             english_confidence=source_confidence,
             value_confidence=source_confidence,
         ).to_dict())
+        if vertical_pair_warning:
+            output[-1]["pairing_warning"] = (
+                "Possible vertically stacked or non-alternating label/value layout; "
+                "verify this pairing before approval."
+            )
+            output[-1]["needs_review"] = True
     return output
 
 
@@ -866,6 +879,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             # second time during pairing.
             parts_cache: dict = {}
             ocr_total = 0
+            ocr_candidate_count = 0
             if ocr_reader is not None:
                 for candidate_row in rows:
                     candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
@@ -885,13 +899,15 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                                     r"ACCOUNTHOLDER DECLARATION|SPECIMEN SIGNATURE CARD)",
                                     label_text, re.I):
                             continue
+                        ocr_candidate_count += 1
                         if _needs_urdu_ocr(_cached_cell_parts(page, label_bbox, parts_cache), ocr_reader):
                             ocr_total += 1
             ocr_done = 0
             ocr_disabled = False
+            ocr_failed = False
 
             def page_ocr_reader(page_index, bbox, hint="", _ocr_total=ocr_total, _page_no=page_no):
-                nonlocal ocr_done, ocr_disabled
+                nonlocal ocr_done, ocr_disabled, ocr_failed
                 if ocr_disabled:
                     return {"text": "", "confidence": 0, "disagreement": False}
                 try:
@@ -900,6 +916,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     # Native English extraction must remain usable when a
                     # portable OCR runtime/model is missing or damaged.
                     ocr_disabled = True
+                    ocr_failed = True
                     if diagnostics is not None:
                         diagnostics["urdu_ocr_warning"] = str(exc)
                     return {"text": "", "confidence": 0, "disagreement": False}
@@ -1039,6 +1056,14 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             page_fields = results[page_field_start:]
             used_urdu_ocr = any(item["source_urdu"] == "ocr" for item in page_fields)
             if diagnostics is not None:
+                diagnostics.setdefault("urdu_ocr_pages", []).append({
+                    "page": page_no,
+                    "eligible_label_slots": ocr_candidate_count,
+                    "planned_retries": ocr_total,
+                    "attempted_retries": ocr_done,
+                    "clean_native_skips": max(0, ocr_candidate_count - ocr_total),
+                    "runtime_failed": ocr_failed,
+                })
                 diagnostics.setdefault("pages", []).append({
                     "page": page_no,
                     "provenance": "mixed" if used_urdu_ocr else "text_layer",
