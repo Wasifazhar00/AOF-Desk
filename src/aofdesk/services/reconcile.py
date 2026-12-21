@@ -30,23 +30,27 @@ def compare_identity(master: dict, incoming: dict) -> dict:
 def identity_key_for_label(label: str) -> str | None:
     """Classify identity fields from semantic labels, not workbook coordinates."""
     compact = re.sub(r"[^a-z0-9]+", "", str(label or "").casefold())
-    if any(token in compact for token in (
-        "cnic", "nationalidentitynumber", "identitynumber", "identityno",
-        "identitycardnumber", "identitycardno", "nationalid", "nationalidnumber",
-    )):
-        return "cnic"
-    if any(token in compact for token in ("cif", "customerid", "customeridentificationnumber")):
-        return "cif"
-    if any(token in compact for token in (
-        "accountnumber", "accountno", "accountnum", "acnumber", "acno",
-    )):
-        return "account_number"
+    # Account-holder labels can include "(CNIC)" as a qualification; classify
+    # the whole label as a name before checking the identity-number tokens.
     if any(token in compact for token in (
         "accountholdername", "accounttitle", "titleofaccount",
         "customername", "nameofcustomer", "nameaspercnic", "nameofaccountholder",
         "applicantname", "nameofapplicant",
     )):
         return "name"
+    if any(token in compact for token in (
+        "cnic", "nationalidentitynumber", "identitynumber", "identityno",
+        "identitycardnumber", "identitycardno", "nationalid", "nationalidnumber",
+    )):
+        return "cnic"
+    if any(token in compact for token in (
+        "cif", "customerid", "customeridentificationnumber",
+    )):
+        return "cif"
+    if any(token in compact for token in (
+        "accountnumber", "accountno", "accountnum", "acnumber", "acno",
+    )):
+        return "account_number"
     return None
 
 

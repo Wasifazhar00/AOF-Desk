@@ -85,3 +85,12 @@ def test_existing_master_identity_match_allows_review_not_auto_save():
     )
     assert result["blocked"] is False
     assert set(result["matches"]) == {"account_number", "cif", "cnic"}
+
+
+def test_account_holder_name_with_cnic_qualifier_is_not_misclassified_as_cnic():
+    assert candidates_to_identity([
+        {"field": "Account Holder Name (CNIC)", "value": "A Person",
+         "target_sheet": "Data", "target_cell": "K12"},
+        {"field": "CNIC Number", "value": "12345-1234567-1",
+         "target_sheet": "Data", "target_cell": "F22"},
+    ]) == {"name": "A Person", "cnic": "12345-1234567-1"}
