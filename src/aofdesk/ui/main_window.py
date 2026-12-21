@@ -1475,7 +1475,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             phase_progress = {
                 "checking": 4, "startup": 4, "backup": 12, "workbook setup": 18,
                 "workbook inspection": 28, "pdf reading": 34, "pdf text": 40,
-                "ocr": 58, "field matching": 72, "mapping": 78,
+                "ocr": 58, "table layout": 48, "schema recovery": 68,
+                "field matching": 78, "mapping": 78, "structure analysis": 86,
+                "document analysis": 32, "workbook schema": 36,
                 "review": 86, "writing": 92, "export": 96,
             }
             estimate = next((value for key, value in phase_progress.items() if key in phase), 10)
