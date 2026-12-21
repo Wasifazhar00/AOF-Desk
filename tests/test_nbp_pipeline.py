@@ -124,6 +124,27 @@ def test_bilingual_urdu_parenthetical_does_not_create_false_recovery_conflict():
     assert fields[0]["value"] == "Current(جاری)"
 
 
+
+def test_mojibake_urdu_parenthetical_does_not_create_false_recovery_conflict():
+    from aofdesk.services.nbp_pipeline import _merge_recovered_fields
+
+    fields = [{
+        "english_label": "Account Type", "urdu_label": "",
+        "value": "Current(\ufffd\ufffd \ufffd)", "page": 1,
+        "row_bbox": (10, 10, 200, 30), "pairing_confidence": 0.98,
+        "value_confidence": 0.98, "source_value": "native_text",
+    }]
+    recovered = [{
+        "english_label": "Account Type", "urdu_label": "",
+        "value": "Current", "page": 1,
+        "row_bbox": (10, 11, 200, 31), "pairing_confidence": 0.94,
+        "value_confidence": 0.94, "source_value": "schema_guided_native_text",
+    }]
+    _merge_recovered_fields(fields, recovered)
+    assert not fields[0].get("recovery_conflict", False)
+    assert fields[0]["value"] == "Current(\ufffd\ufffd \ufffd)"
+
+
 def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
