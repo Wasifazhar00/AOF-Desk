@@ -464,3 +464,18 @@ def test_beginner_extraction_hides_advanced_buttons_and_columns(qapp):
     assert not window.candidate_table.isColumnHidden(3)
     window.close()
 
+
+
+def test_progress_is_monotonic_across_stage_local_percentages(qapp):
+    from aofdesk.services.worker import ProgressEvent
+
+    window = MainWindow()
+    window.progress_bar.setValue(58)
+    window._on_background_progress(
+        ProgressEvent("text layer", 1, 4, None, "Reading page one")
+    )
+    assert window.progress_bar.value() == 58
+    window._on_background_progress(
+        ProgressEvent("schema recovery", 0, 0, None, "Recovering missing fields")
+    )
+    assert window.progress_bar.value() >= 70
