@@ -44,7 +44,8 @@ def test_extraction_review_sheet_exports_page_provenance_columns(tmp_path):
     ws.append([
         "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
         "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
-        "Verified Correction",
+        "Verified Correction", "Source bbox", "Extraction method", "Section",
+        "Holder index", "Occurrence role", "Primary page",
     ])
     wb.save(path)
     wb.close()

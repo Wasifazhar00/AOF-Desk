@@ -133,11 +133,11 @@ def test_workflow_footer_tracks_beginner_and_advanced_steps(qapp):
     window = MainWindow()
     assert not window.previous_step_button.isEnabled()
     assert window.next_step_button.isEnabled()
-    assert "STEP 1 OF 5" in window.step_hint.text()
+    assert "STEP 1 OF 7" in window.step_hint.text()
 
     window.nav.setCurrentRow(1)
     assert window.previous_step_button.isEnabled()
-    assert "STEP 2 OF 5" in window.step_hint.text()
+    assert "STEP 2 OF 7" in window.step_hint.text()
 
     window.mode_combo.setCurrentText("Advanced")
     assert "OF 7" in window.step_hint.text()

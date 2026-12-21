@@ -1253,8 +1253,8 @@ def test_lynxtsr_metrics_compare_word_preservation_and_pairable_rows():
     assert _token_coverage(native_metrics["tokens"], incomplete["tokens"]) < 1.0
 
 
-def test_default_nbp_extraction_enables_automatic_urdu_verification():
+def test_default_nbp_extraction_keeps_urdu_verification_opt_in():
     import inspect
     from aofdesk.services.nbp_pipeline import run_nbp_extraction
 
-    assert inspect.signature(run_nbp_extraction).parameters["ocr_urdu_labels"].default is True
+    assert inspect.signature(run_nbp_extraction).parameters["ocr_urdu_labels"].default is False
