@@ -1094,24 +1094,35 @@ def extract_schema_guided_text_fields(
             if not words:
                 continue
 
-            # Cluster by vertical overlap, choosing the closest baseline rather
-            # than the first overlapping row (important for dense form layouts).
+            # Words are sorted by vertical center, so the closest preceding
+            # baseline is always the last row. Keep running row statistics
+            # instead of rescanning and sorting every earlier row for each word.
+            # This changes row clustering from quadratic/cubic repeated work to
+            # a single linear pass over the page's words.
             visual_rows: list[list[tuple]] = []
-            for word in sorted(words, key=lambda value: ((value[1] + value[3]) / 2, value[0])):
+            row_centers: list[float] = []
+            row_heights: list[float] = []
+            row_counts: list[int] = []
+            ordered_words = sorted(
+                words, key=lambda value: ((value[1] + value[3]) / 2, value[0])
+            )
+            for word in ordered_words:
                 height = max(1.0, float(word[3]) - float(word[1]))
                 center = (float(word[1]) + float(word[3])) / 2
-                matches = []
-                for row_index, row in enumerate(visual_rows):
-                    row_center = sum((float(item[1]) + float(item[3])) / 2 for item in row) / len(row)
-                    row_height = max(1.0, sorted(
-                        float(item[3]) - float(item[1]) for item in row
-                    )[len(row) // 2])
-                    if abs(center - row_center) <= max(3.0, min(height, row_height) * 0.55):
-                        matches.append((abs(center - row_center), row_index))
-                if matches:
-                    visual_rows[min(matches)[1]].append(word)
+                if visual_rows and abs(center - row_centers[-1]) <= max(
+                    3.0, min(height, row_heights[-1]) * 0.55
+                ):
+                    row = visual_rows[-1]
+                    count = row_counts[-1]
+                    row_centers[-1] += (center - row_centers[-1]) / (count + 1)
+                    row_heights[-1] += (height - row_heights[-1]) / (count + 1)
+                    row_counts[-1] = count + 1
+                    row.append(word)
                 else:
                     visual_rows.append([word])
+                    row_centers.append(center)
+                    row_heights.append(height)
+                    row_counts.append(1)
 
             for row in visual_rows:
                 row.sort(key=lambda value: value[0])
