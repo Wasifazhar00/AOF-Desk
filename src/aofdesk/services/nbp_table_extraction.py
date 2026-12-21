@@ -667,7 +667,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         value = match.group("val").strip()
         # Urdu parentheses may remain as empty punctuation after separating
         # the English and Urdu font runs. They are not part of the field value.
-        value = re.sub(r"\\s*\\(\\s*\\)\\s*$", "", value).strip()
+        value = re.sub(r"\s*\(\s*\)\s*$", "", value).strip()
         if not english or not value:
             return None
         urdu = parts.urdu
