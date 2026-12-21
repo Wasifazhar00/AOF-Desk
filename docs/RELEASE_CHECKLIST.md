@@ -72,6 +72,8 @@ installation test have passed.
 - OCR traineddata is fetched from a pinned `tessdata_best` commit so language models are reproducible between builds.
 - PyInstaller excludes optional Qt modules and unrelated heavy OCR/ML packages; verify the built app still opens, previews, prints, exports and performs OCR.
 - The build produces `RELEASE-SIZES.txt` with the actual portable-folder and installer sizes.
+- The packaged executable is launched for a startup smoke test; the installer is silently installed, launched, and uninstalled in an isolated Windows runner directory.
+- A read-only install-folder test verifies mutable learning data falls back to `%LOCALAPPDATA%/AOF Desk` while writable portable copies continue storing data beside the executable.
 - Every common file, workbook, Data schema, OCR, and review-sheet failure displays a stable error code and actionable recovery steps.
 - A not-found field with page marker `—` can open manual region selection safely, starting at PDF page 1.
 - A target-specific learned alias must not be applied to a different Data destination even when the Data labels are identical.
