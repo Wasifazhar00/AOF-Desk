@@ -694,6 +694,9 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 break
             page_no = page_index + 1
             page_started = time.perf_counter()
+            if progress_cb:
+                progress_cb("table layout", page_no, total_pages, None,
+                            f"Analyzing table layout and text on page {page_no} of {total_pages}…")
             page_field_start = len(results)
             if page_no in skip_pages:
                 # Do not parse or render excluded pages merely to populate
