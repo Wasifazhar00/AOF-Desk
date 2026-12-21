@@ -163,11 +163,12 @@ def _needs_lynxtsr_refinement(rows: list[list[tuple]]) -> bool:
 def _lynxtsr_table_rows(
     page: fitz.Page, diagnostics: dict | None = None, found_tables=None
 ):
-    """Optional structure-only table extraction; None means use legacy fallbacks.
+    """Optional structure-only refinement for weak native table grids.
 
-    Uses the bundled local model automatically. Set AOF_LYNXTSR_ENABLED=0 to
-    disable it; AOF_LYNXTSR_WEIGHTS can override the bundled model directory.
-    Any issue returns control to the established PyMuPDF fallbacks.
+    The main pipeline calls this only when PyMuPDF's native table rows are
+    clearly under-segmented. Set AOF_LYNXTSR_ENABLED=0 to disable refinement;
+    AOF_LYNXTSR_WEIGHTS can override the bundled model directory. Any issue
+    returns the already extracted native rows or established geometry fallback.
     """
     if os.environ.get("AOF_LYNXTSR_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         if diagnostics is not None:
