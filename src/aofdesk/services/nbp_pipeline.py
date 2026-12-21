@@ -269,10 +269,10 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
     from aofdesk.services.learning import normalize_label
 
     def value_key(value):
-        return re.sub(r"\\s+", " ", str(value or "")).strip().casefold()
+        return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
 
     for recovered in recovered_fields:
-        recovered_key = normalize_label(recovered.get("english_label", ""))
+        recovered_key = (normalize_label(recovered.get("english_label", ""))\n                         or normalize_label(recovered.get("urdu_label", "")))
         recovered_box = recovered.get("row_bbox") or ()
         recovered_y = (
             (float(recovered_box[1]) + float(recovered_box[3])) / 2
@@ -282,7 +282,7 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
         for index, existing in enumerate(fields):
             if (
                 int(existing.get("page") or 0) != int(recovered.get("page") or 0)
-                or normalize_label(existing.get("english_label", "")) != recovered_key
+                or (normalize_label(existing.get("english_label", ""))\n                    or normalize_label(existing.get("urdu_label", ""))) != recovered_key
             ):
                 continue
             existing_box = existing.get("row_bbox") or ()
@@ -327,7 +327,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = True) -> dict:
-    """Read native English text and selectively OCR Urdu labels when native text is missing or suspect."""
+    """Coordinate native text, geometry, Urdu crop OCR, and schema recovery."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
     pipeline_started = time.perf_counter()

@@ -2406,9 +2406,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "Possible N/A · verify" if item.get("applicability_hint") else
                     "Not found" if item.get("not_found") else
                     "Ambiguous label" if item.get("ambiguous") else
-                    "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
-                    "Urdu OCR disagreement" if item.get("urdu_disagreement") else
                     "Evidence conflict" if item.get("recovery_conflict") else
+                    "Urdu OCR disagreement" if item.get("urdu_disagreement") else
+                    "Rejected match: " + str(item.get("validation_error")) if item.get("validation_error") else
                     "Verify row pairing" if item.get("pairing_warning") else "Review"
                 )
                 if (
