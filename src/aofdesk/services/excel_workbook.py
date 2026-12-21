@@ -335,8 +335,23 @@ def write_extraction_candidates_with_excel(path: str | Path,
             for index in range(1, workbook.Worksheets.Count + 1)
         }
         if "AOF_Extraction" not in names:
-            raise ValueError("The app-owned AOF_Extraction sheet is missing.")
-        ws = workbook.Worksheets("AOF_Extraction")
+            # The initial workbook import is intentionally copy-only and does
+            # not start Excel. Create this optional review mirror lazily, only
+            # when extraction actually has evidence to write.
+            ws = workbook.Worksheets.Add(
+                After=workbook.Worksheets(workbook.Worksheets.Count)
+            )
+            ws.Name = "AOF_Extraction"
+            ws.Range("A1:J1").Value = (tuple(_REVIEW_HEADERS),)
+            ws.Range("A1:J1").Font.Bold = True
+            ws.Range("A1:J1").AutoFilter()
+            for column, width in {
+                "A": 28, "B": 20, "C": 18, "D": 28, "E": 36,
+                "F": 12, "G": 20, "H": 14, "I": 18, "J": 36,
+            }.items():
+                ws.Columns(column).ColumnWidth = width
+        else:
+            ws = workbook.Worksheets("AOF_Extraction")
         actual = tuple(ws.Range("A1:J1").Value[0])
         if actual != tuple(_REVIEW_HEADERS):
             raise ValueError("The AOF_Extraction sheet has a different layout; it will not be overwritten.")
