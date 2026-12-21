@@ -91,6 +91,8 @@ def test_form_discovery_task_scans_formulas_offline(tmp_path):
 
 
 def test_candidate_write_task_updates_only_app_owned_review_sheet(tmp_path):
+    import zipfile
+
     source = tmp_path / "master.xlsx"
     _make_template(source)
     setup = make_workbook_setup_task(
@@ -102,12 +104,20 @@ def test_candidate_write_task_updates_only_app_owned_review_sheet(tmp_path):
         "source_label": "Name", "value": "New Customer", "page": 1,
         "source": "Native text", "confidence": 99,
     }]
+    with zipfile.ZipFile(working) as archive:
+        original_data_xml = archive.read("xl/worksheets/sheet1.xml")
+        original_form_xml = archive.read("xl/worksheets/sheet2.xml")
 
-    result = make_candidate_write_task(working, candidates, native=False)(
+    # Even the native-mode call must not start Excel just to write this
+    # app-owned evidence sheet.
+    result = make_candidate_write_task(working, candidates, native=True)(
         lambda *args: None, _Token()
     )
 
     assert result == {"mode": "candidate_write", "saved": True}
+    with zipfile.ZipFile(working) as archive:
+        assert archive.read("xl/worksheets/sheet1.xml") == original_data_xml
+        assert archive.read("xl/worksheets/sheet2.xml") == original_form_xml
     workbook = load_workbook(working, data_only=True)
     try:
         assert workbook["Data"]["E1"].value == "Old Customer"
