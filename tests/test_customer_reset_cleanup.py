@@ -3,7 +3,9 @@ from openpyxl import Workbook, load_workbook
 import pytest
 
 from aofdesk.services.backup import backup_file, cleanup_working_copies, delete_working_copy
-from aofdesk.services.workbook import (\n    clear_customer_values_compat, clear_customer_values_ooxml, save_cell_updates,\n)
+from aofdesk.services.workbook import (
+    clear_customer_values_compat, clear_customer_values_ooxml, save_cell_updates,
+)
 
 
 def test_customer_reset_clears_only_data_destination_cells(tmp_path):
