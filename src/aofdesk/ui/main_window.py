@@ -2727,21 +2727,27 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.continue_batch()
 
     def refresh_rules_list(self):
+        """Refresh learning tables in one batched UI update.
+
+        Repeated insertRow() calls trigger expensive Qt model/layout work on
+        large rule histories. Build filtered rows first, allocate each table
+        once, and suppress painting/signals until the batch is complete.
+        """
         if not hasattr(self, "rules_table"):
             return
         query = self.rules_search.text().casefold().strip() if hasattr(self, "rules_search") else ""
         form_filter = self.rules_form_filter.text().casefold().strip() if hasattr(self, "rules_form_filter") else ""
         field_filter = self.rules_field_filter.text().casefold().strip() if hasattr(self, "rules_field_filter") else ""
-        self.rules_table.setSortingEnabled(False)
-        self.rules_table.blockSignals(True)
-        self.rules_table.setRowCount(0)
+
+        visible_rules = []
         for index, rule in enumerate(self.learning.rules):
             target = (rule.get("target_sheet") or "Data") + "!" + (rule.get("target_cell") or "schema")
-            region = "Yes" if rule.get("region_anchor") else "No"
             values = [
                 rule.get("alias", ""), rule.get("urdu_alias", ""), rule.get("field", ""),
-                rule.get("form", "*"), target, rule.get("field_type", ""), region,
-                "", rule.get("last_used_at") or "Never", str(rule.get("hit_count", 0)), str(rule.get("override_count", 0)),
+                rule.get("form", "*"), target, rule.get("field_type", ""),
+                "Yes" if rule.get("region_anchor") else "No", "",
+                rule.get("last_used_at") or "Never", str(rule.get("hit_count", 0)),
+                str(rule.get("override_count", 0)),
             ]
             searchable = " ".join(str(value) for value in values).casefold()
             if query and query not in searchable:
@@ -2750,78 +2756,97 @@ class MainWindow(MainWindowPages, QMainWindow):
                 continue
             if field_filter and field_filter not in str(rule.get("field", "")).casefold():
                 continue
-            row = self.rules_table.rowCount()
-            self.rules_table.insertRow(row)
-            for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
-                if column in (0, 1, 2, 3, 4, 5):
-                    item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-                else:
-                    item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                if column == 7:
-                    item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                                  & ~Qt.ItemFlag.ItemIsEditable)
-                    item.setCheckState(Qt.CheckState.Checked if rule.get("enabled", True)
-                                       else Qt.CheckState.Unchecked)
-                item.setData(Qt.ItemDataRole.UserRole, index)
-                self.rules_table.setItem(row, column, item)
-        self.rules_table.blockSignals(False)
-        self.rules_table.setSortingEnabled(True)
-        self.rules_summary.setText(
-            f"{len(self.learning.rules)} saved local rules · {self.rules_table.rowCount()} shown · "
-            f"storage: {self.learning.path}"
-        )
-        effectiveness = self.learning.effectiveness_warnings()
-        if effectiveness:
-            details = "; ".join(
-                f"{item['rule'].get('alias', '?')} → {item['rule'].get('field', '?')} ({item['override_rate']:.0%})"
-                for item in effectiveness[:6]
-            )
-            self.rules_summary.setText(self.rules_summary.text() +
-                f"\\nEffectiveness warning: {len(effectiveness)} rule(s) need re-teaching or disabling. " + details)
+            visible_rules.append((index, rule, values))
+
         conflicts = self.learning.conflicts()
-        if hasattr(self, "learning_conflicts"):
-            if conflicts:
-                self.learning_conflicts.setText(
-                    f"Conflicts: {len(conflicts)} · " + "; ".join(
-                        f"{item['alias']} [{item['form']}] → "
-                        + ", ".join(sorted({str(rule.get('target_cell') or rule.get('field')) for rule in item['rules']}))
-                        for item in conflicts[:5]
-                    ) + (" …" if len(conflicts) > 5 else "")
+        anchored_rules = [
+            rule for rule in self.learning.rules
+            if isinstance(rule.get("region_anchor"), dict)
+        ]
+        tables = [self.rules_table]
+        for name in ("learning_conflict_table", "learning_region_table"):
+            table = getattr(self, name, None)
+            if table is not None:
+                tables.append(table)
+        for table in tables:
+            table.setUpdatesEnabled(False)
+            table.setSortingEnabled(False)
+        self.rules_table.blockSignals(True)
+        try:
+            self.rules_table.setRowCount(len(visible_rules))
+            for row, (index, rule, values) in enumerate(visible_rules):
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(str(value))
+                    if column in (0, 1, 2, 3, 4, 5):
+                        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+                    else:
+                        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    if column == 7:
+                        item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                                      & ~Qt.ItemFlag.ItemIsEditable)
+                        item.setCheckState(Qt.CheckState.Checked if rule.get("enabled", True)
+                                           else Qt.CheckState.Unchecked)
+                    item.setData(Qt.ItemDataRole.UserRole, index)
+                    self.rules_table.setItem(row, column, item)
+
+            self.rules_summary.setText(
+                f"{len(self.learning.rules)} saved local rules · {len(visible_rules)} shown · "
+                f"storage: {self.learning.path}"
+            )
+            effectiveness = self.learning.effectiveness_warnings()
+            if effectiveness:
+                details = "; ".join(
+                    f"{item['rule'].get('alias', '?')} → {item['rule'].get('field', '?')} ({item['override_rate']:.0%})"
+                    for item in effectiveness[:6]
                 )
-            else:
-                self.learning_conflicts.setText("No active mapping conflicts detected.")
-        if hasattr(self, "learning_conflict_table"):
-            self.learning_conflict_table.setRowCount(0)
-            for conflict in conflicts:
-                row = self.learning_conflict_table.rowCount()
-                self.learning_conflict_table.insertRow(row)
-                destinations = sorted({
-                    (str(rule.get("target_sheet") or "Data") + "!" +
-                     str(rule.get("target_cell") or "schema") + " · " + str(rule.get("field", "")))
-                    for rule in conflict["rules"]
-                })
-                values = [
-                    conflict["alias"], conflict["form"], " | ".join(destinations),
-                    conflict["reason"],
-                ]
-                for column, value in enumerate(values):
-                    self.learning_conflict_table.setItem(row, column, QTableWidgetItem(str(value)))
-        if hasattr(self, "learning_region_table"):
-            self.learning_region_table.setRowCount(0)
-            for rule in self.learning.rules:
-                anchor = rule.get("region_anchor")
-                if not isinstance(anchor, dict):
-                    continue
-                row = self.learning_region_table.rowCount()
-                self.learning_region_table.insertRow(row)
-                values = [
-                    rule.get("alias", ""), rule.get("form", "*"),
-                    str(int(anchor.get("page_index", 0)) + 1),
-                    anchor.get("template_fingerprint", "Legacy anchor · no fingerprint"),
-                ]
-                for column, value in enumerate(values):
-                    self.learning_region_table.setItem(row, column, QTableWidgetItem(str(value)))
+                self.rules_summary.setText(self.rules_summary.text() +
+                    f"\\nEffectiveness warning: {len(effectiveness)} rule(s) need re-teaching or disabling. " + details)
+
+            if hasattr(self, "learning_conflicts"):
+                if conflicts:
+                    self.learning_conflicts.setText(
+                        f"Conflicts: {len(conflicts)} · " + "; ".join(
+                            f"{item['alias']} [{item['form']}] → "
+                            + ", ".join(sorted({str(rule.get('target_cell') or rule.get('field')) for rule in item['rules']}))
+                            for item in conflicts[:5]
+                        ) + (" …" if len(conflicts) > 5 else "")
+                    )
+                else:
+                    self.learning_conflicts.setText("No active mapping conflicts detected.")
+
+            if hasattr(self, "learning_conflict_table"):
+                table = self.learning_conflict_table
+                table.setRowCount(len(conflicts))
+                for row, conflict in enumerate(conflicts):
+                    destinations = sorted({
+                        (str(rule.get("target_sheet") or "Data") + "!" +
+                         str(rule.get("target_cell") or "schema") + " · " + str(rule.get("field", "")))
+                        for rule in conflict["rules"]
+                    })
+                    values = [
+                        conflict["alias"], conflict["form"], " | ".join(destinations),
+                        conflict["reason"],
+                    ]
+                    for column, value in enumerate(values):
+                        table.setItem(row, column, QTableWidgetItem(str(value)))
+
+            if hasattr(self, "learning_region_table"):
+                table = self.learning_region_table
+                table.setRowCount(len(anchored_rules))
+                for row, rule in enumerate(anchored_rules):
+                    anchor = rule["region_anchor"]
+                    values = [
+                        rule.get("alias", ""), rule.get("form", "*"),
+                        str(int(anchor.get("page_index", 0)) + 1),
+                        anchor.get("template_fingerprint", "Legacy anchor · no fingerprint"),
+                    ]
+                    for column, value in enumerate(values):
+                        table.setItem(row, column, QTableWidgetItem(str(value)))
+        finally:
+            self.rules_table.blockSignals(False)
+            for table in tables:
+                table.setUpdatesEnabled(True)
+                table.setSortingEnabled(True)
 
     def _learning_rule_item_changed(self, item):
         if getattr(self, "_updating_learning_table", False) or item is None:
