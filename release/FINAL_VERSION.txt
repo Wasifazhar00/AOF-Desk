@@ -1,317 +1,44 @@
-AOF Desk — NBP final validation build candidate
-Branch: feature/nbp-p0-extraction
-Scope: offline NBP P0 extraction and Windows installer/portable package validation.
-This marker requests a validation build; it does not certify production OCR accuracy or resolve distribution licensing.
-
-NBP P0 final validation request — 18 December 2026
-- Add the NBP offline bilingual extraction pipeline, Urdu-only crop OCR, asset integrity manifest and Windows regression workflow.
-- Run the full Windows validation build on this exact feature branch head.
-- Require tests, Ruff, bilingual OCR smoke test, installer and portable package to succeed before treating the output as a candidate build.
-- This validation does not certify >=95% production pairing accuracy or grant PyMuPDF redistribution rights.
-
-- Move the reviewed workbook save and native Excel COM operation into the Qt worker pool; retain UI-thread-only compatibility confirmation and cleanup after a verified save.
-
-Final validation request refreshed after the COM save-thread safety fix.
-
-Merged-cell regression fixtures added: verify collapsed colspan rectangles preserve blank values and two independent label/value pairs.
-Validated with actual NBP workbook integration guard and branch header mapping · 2026-12-18
-Current-head validation after workbook identity and branch mapping safeguards · 2026-12-18
-Runtime offline-policy AST guard and final NBP fixes included · 2026-12-18
-Conditional business-field safety and runtime offline policy guard included · 2026-12-18
-
-- Extract reviewed-save worker task into a separately unit-tested service; verify COM cleanup and compatibility fallback behavior.
-
-- Move workbook preview HTML generation off the UI thread; keep QTextDocument installation on the UI thread.
-
-- Remove stale UI imports after extracting the reviewed-save worker service.
-
-
-- Move native Excel PDF export and approximate PDF/print data preparation to background workers; retain Qt printing on the UI thread.
-- Add Pakistan IBAN mod-97, NBP 10-digit account, name/amount/date, and related DOB/age/CNIC issue/expiry validation with regression tests.
-- Run the final Windows build and test workflow against the resulting branch head. Gold-set accuracy and PyMuPDF licensing remain explicit release gates.
-
-- Add dual Urdu OCR layout passes with disagreement alternates and a manual-verification gate; prioritize conflicting/low-confidence rows.
-- Add NBP IBAN mod-97, 10-digit account number, name/amount/date, and cross-field DOB/age/CNIC date checks.
-- Move approximate print preparation and native/approximate PDF export preparation off the UI thread; keep Qt printing on the UI thread.
-- Cache PDF fingerprints across Urdu label crops and test cache invalidation.
-- Final validation must run against this exact branch head. Gold-set OCR/pairing accuracy, disconnected-machine smoke test, and PyMuPDF distribution licensing remain explicit release gates.
-
-- Include dual-pass Urdu OCR conflict review, related banking validation, fingerprint caching, and strict calibration input checks in the final validation head.
-
-- Avoid opening non-macro XLSX workbooks with keep_vba=True; preserve VBA only for XLSM/XLTM to prevent redundant archive handles and test cleanup warnings.
-
-- Complete the application-wide responsiveness batch: background workbook import/reset, legacy and manual PDF OCR, dependency scans, correction reads, candidate sync, startup asset verification, PDF region previews, PDF rendering and print rendering.
-- Improve large review-table rendering with on-demand decision editors, batched updates, stage-specific ETA and honest indeterminate progress.
-- Verify worker cancellation boundaries, backup integrity and atomic workbook restore.
-- Windows regression on this exact head: 47 focused NBP P0 tests, 210 full tests and Ruff all passed.
-- Trigger final Windows x64 installer and portable package build after merge. Real NBP gold-set accuracy, disconnected-machine validation and PyMuPDF licensing remain separate release gates.
-
-
-- Correct the NBP Mandate of Account mapping to Account Operation Mode; prevent alternate-contact fields from consuming Next-of-Kin Contact No.
-- Add strict label/value safeguards for Account Number, IBAN, CNIC, relationship, debit-card name and phone fields. Unsafe matches remain blank pending operator verification.
-- Skip unnecessary Urdu OCR on readable English text-layer PDFs and avoid duplicate text/word parsing.
-- Show extra detected fields, including Name on Debit Card and Next-of-Kin details, as read-only review rows when the Data sheet has no destination.
-- Final regression on this head: 55 focused NBP tests, 219 total tests and Ruff all passed. Build the final Windows x64 installer and portable package after merge.
-
-
-- Recognize the bilingual NBP label variant "IBAN (IBAN)" and show IBAN separately from Account Number as a read-only review field when the Data sheet has no IBAN destination.
-- Final field detection tests: 55 focused NBP tests, 220 total tests and Ruff all passed.
-
-Portable UX and storage validation request — 19 December 2026
-- Keep templates, settings, learned mappings, practice files, backups, working copies and default exports beside the extracted application in AOF-Desk-Data; do not use AppData or the Windows Registry.
-- Replace navigation and form-sheet selection lists with large explanatory buttons and hover help.
-- Replace indeterminate progress animations with measured percentages and visible stage estimates when a task cannot expose item totals.
-- Run the complete Windows regression, Ruff, OCR smoke test, installer and portable package build against this exact main-branch head.
-
-Validation request — NBP OCR and quality pipeline (2026-12-19)
-- Enable cached Urdu label bounding-box OCR by default in the NBP profile and add a visible one-click rerun action.
-- Add borderless word-geometry table fallback and evidence-based pairing confidence.
-- Apply local Urdu normalization, confusion diagnostics, wordlist checks, and calibrated OCR confidence without silent character substitution.
-- Add partial embedded-image region OCR for mixed pages.
-- Show candidate provenance, confidence, and label/value source bounding boxes in the QA review grid.
-- Add privacy-preserving held-out NBP benchmark metrics; do not claim 99% without independent held-out results.
-- Run the complete Windows test, lint, offline OCR smoke test, installer, and portable package workflow.
-
-Follow-up validation request — region OCR and QA fixes (2026-12-19)
-- Run the complete Windows suite after shared Urdu post-processing was wired into full-page and region OCR.
-- Validate word-level PDF-coordinate preservation and the one-click Urdu OCR review UI.
-- Package the offline OCR assets and portable application only after all tests pass.
-
-Final validation request — lint cleanup and mixed-page QA (2026-12-19)
-- Re-run Windows tests and Ruff after the previous run passed 242 tests but stopped on three lint findings.
-- Include mixed-page region OCR provenance, vertical-overlap row clustering, and field-threshold QA warnings.
-- Build installer and portable folder only after the full validation stage succeeds.
-
-Release candidate validation — AcroForm QA evidence (2026-12-19)
-- Validate AcroForm widget bounding boxes in the QA candidate grid.
-- Run the full 245-test suite, Ruff, offline OCR smoke test, installer and portable-folder packaging against the latest main commit.
-
-Performance validation — Urdu-only post-processing fast path (2026-12-19)
-- Skip Urdu confusion/wordlist matching for English-only OCR text so the native English path remains fast.
-- Validate the final AcroForm QA bounding-box changes and all OCR tests in a fresh Windows build.
-
-Final calibration and benchmark validation — 2026-12-19
-- Validate operator-trained OCR calibration with 50+ balanced confidence/correctness labels, sparse-bin merging, and portable Learning-folder override.
-- Validate held-out benchmark qualification gates: at least 5 held-out forms and 100 expected fields; smaller results remain provisional.
-- Run complete Windows tests, Ruff, offline OCR smoke test, installer and portable folder packaging.
-Learning UX follow-up: persistent Learning navigation, selected-row mapping approvals, and context-menu remember action.
-Learning rules now support enabled/disabled state, Urdu aliases, usage metadata and a 20-backup retention limit.
-Final Learning navigation count correction included in validation build.
-Learning workspace follow-up: editable rule table, dry-run and conflict tools, import preview, history restore, form bundles and effectiveness metadata.
-Final Learning release: searchable editable rules, suggestions, bulk approvals, Urdu aliases, effectiveness tracking, dry-run/conflicts, selective-safe import preview, backups restore, form bundles, layout fingerprints and local audit metadata.
-Validation correction: explicit Data-scope assertions and backup restore fixture.
-Learning workspace completion: tabbed Rules/Suggestions/Conflicts/Region Anchors/Import-Export/History, selective import preview, Urdu matching, field-type validation hints, template fingerprints, audit trail, and global-rule safeguards.
-Learning final QA fixes: legacy region-anchor compatibility, exact fingerprint lookup, audited toggles/conflict resolution, editable field-type hints and import selection.
-Final UI regression fix: preserve the ten-column extraction review grid while the Learning rules editor uses eleven columns.
-Learning test alignment: exact fingerprint lookup and eleven-column rule-table assertions.
-Region-anchor lookup hardened to match only the exact saved page fingerprint with normalized alias fallback.
-
-
-Learning completion follow-up — 19 December 2026
-- Fix exact region-anchor lookup so destination sheet defaults cannot suppress a valid fingerprint match.
-- Add safe alias merge for selected rules only when form, canonical field and exact Data destination are identical; reject cross-destination merges.
-- Add an advanced read-only guided scan of the current PDF that lists only exact page-size + static-text fingerprint matches. Changed layouts are never reused automatically.
-- Add Windows regression coverage for region-anchor lookup, merge safety and Learning UI controls.
-- Run full tests, Ruff, offline OCR smoke test, installer and portable package against this exact main-branch head.
-
-Alias-merge follow-up: preserve and resolve all merged English/Urdu aliases; include merged aliases in conflict detection. Final validation must target this latest commit.
-
-
-- Complete saved-region workflow: scan exact page fingerprint matches, select a saved region, select its matching canonical review field, explicitly confirm, run offline English/Urdu OCR in the background, and return the result to the review queue only. Data is never written automatically.
-- Guardrails: verify exact page fingerprint, form profile, field identity, and target sheet/cell before OCR; reject mismatched selections. The original PDF remains untouched.
-
-Final region-anchor lint fix: remove duplicate method definition and unused timezone import. Re-run complete Windows validation for the latest main commit.
-
-Final safety hardening — saved-region revalidation (2026-12-19)
-- Recheck the exact page fingerprint immediately before saved-anchor OCR so stale preview selections cannot be applied after the PDF changes.
-- Correct confirmation-dialog line breaks for saved mappings.
-- Re-run the full Windows test, lint, offline OCR smoke test, installer and portable build.
-
-
-AOF workflow expansion:
-- Supported 3-, 4- and 5-page NBP AOF documents; classify customer/account, terms/declaration and specimen/signature page sections.
-- Add duplicate and required-field checks, opt-in per-field native-text confidence thresholds, and a reconciliation PDF.
-- Export extracted fields to CSV/JSON and learning/provenance audit to CSV.
-- Append reviewed batch records to a dedicated AOF_Batch_Register sheet.
-- Add folder-based sequential batch queue and optional consolidated batch workbook.
-- Surface high-override learning rules for operator re-teaching or disabling.
-- Keep OCR/manual corrections review-only; auto-accept never writes Data without explicit save.
-
-Final validation note: AOF duplicate conflicts are surfaced in the review queue and block auto-accept until resolved.
-
-AOF routing accepts 3–5 page Account Opening Forms from the supported AOF template family and rejects account statements.
-
-Append-only register exports are kept in a separate workbook to preserve the AOF template's form objects and print layout.
-
-Retained AOF form-heading detection when creating a separate batch register workbook.
-
-
-AOF structural safeguards expansion — 19 December 2026
-- Classify each AOF page by data, declaration, specimen, branch verification, annexure/KYC or unknown role before extraction; remove fixed page-three assumptions and route using portable skip-role configuration.
-- Detect and skip blank/duplicate pages, report page-order anomalies, and fingerprint revisions from normalized labels and section headings.
-- Tag extracted fields with page role, section, holder index, primary/echo identity, source page and bounding-box provenance.
-- Compare repeated fields within the same holder only; flag conflicts and missing specimen echoes.
-- Detect repeated joint-holder blocks and expose additional-holder fields as read-only review rows until separate Data destinations are configured.
-- Detect labelled signature/photo regions using local crop ink-density heuristics; report declaration acknowledgement only when machine-readable evidence exists.
-- Add per-page field/flag counts and review-completion percentages, section filtering, and configurable stitching suggestions that are never auto-applied.
-- Persist pending/approved AOF revision fingerprints and scope learned mappings to an operator-approved revision.
-- Write source provenance to the app-owned AOF_Extraction worksheet and as comments on approved Data cells without changing the visible Data layout.
-- Run complete Windows tests, Ruff, offline OCR smoke test, installer and portable package build against this exact main-branch head. Signature/photo detection remains a heuristic and requires validation against real AOF templates.
-
-
-AOF structural validation retry — 19 December 2026
-- Corrected test-collection syntax in the expanded provenance writer and reviewed-save UI.
-- Include dynamic page-role routing (no fixed page-three exclusion), page/holder consistency, revision learning, section review, and source provenance checks in this build.
-- Require the complete Windows test and Ruff stages to pass before packaging.
-
-
-AOF structural validation retry 2 — 19 December 2026
-- Fix the page-role extractor API so skip_pages is a supported optional argument and verify page three remains extractable when it is not a declaration page.
-- Update review-grid regression for the two new Section and Holder/Echo columns.
-- Preserve Unicode Urdu text in duplicate-page hashes so Urdu-only pages are not misclassified as blank.
-- Re-run complete Windows tests and Ruff before producing installer and portable artifacts.
-
-
-Final AOF structural build validation — 19 December 2026
-- Include corrected skip_pages API and regression coverage for variable page order.
-- Include 12-column review grid, section filtering, holder-specific review-only rows and revision approval.
-- Validate Unicode-safe blank/duplicate detection, holder-aware consistency, portable revision learning and page-level provenance.
-- Build installer and portable application only after the full Windows test suite and Ruff succeed.
-
-
-AOF completion and visual-check calibration — 19 December 2026
-- Include page completion percentages that combine reviewed field candidates and measurable signature/photo/declaration checklist results.
-- Keep blank/duplicate detection Unicode-safe for Urdu text and measure ink inside signature/photo box interiors rather than printed borders.
-- Run the complete Windows suite, Ruff, offline OCR smoke test, installer and portable package against this final structural head.
-
-
-AOF final page-role classifier refinement — 19 December 2026
-- Prefer explicit customer/account section headings when distinguishing data pages from declaration prose, while retaining specimen, annexure and branch-verification priority.
-- Keep unclassified pages eligible for review extraction by default; operators can tune extract_roles and skip_roles in the portable AOF structure configuration.
-- Final verification must include all AOF structural tests, complete Windows regression, Ruff, offline OCR smoke test, installer and portable package.
-
-
-Joint-holder completion metric correction — 19 December 2026
-- Treat additional-holder review-only fields as incomplete until the operator maps and verifies their separate destinations; do not report those pages as fully complete merely because OCR found the values.
-
-
-Bilingual AOF revision fingerprint — 19 December 2026
-- Include both English and Urdu extracted label text, plus normalized section headings, in revision fingerprints; add regression coverage for Urdu-only label changes.
-
-
-AOF revision identity hardening — 19 December 2026
-- Include page count alongside bilingual label text and section headings in the AOF revision fingerprint, preventing same-label 3-page and 5-page layouts from being treated as identical.
-- Verify both Urdu-label and page-count fingerprint changes in regression tests.
-
-
-Final provenance cleanup — 19 December 2026
-- Clear stale cell provenance comments when an operator clears a Data value, in both openpyxl and native Excel save paths.
-
-
-Fingerprint regression precision — 19 December 2026
-- Isolate the page-count fingerprint assertion from section-heading changes so the regression verifies page count independently.
-
-AOF mixed-row parsing completion — 19 December 2026
-- Attach Urdu-only Pattern E continuation labels to the preceding English row by corresponding label-cell position; do not create standalone phantom fields or cross section boundaries.
-- Recognize merged Pattern D' headings such as "A. FATCA Information Section" by heading content and exclude them from field extraction.
-- Add regression coverage for Pattern E alias attachment, empty-value protection, and Pattern D' section-heading exclusion.
-- NBP P0 tests, full regression suite and Ruff passed on commit 2db99c2b4af00e864f52556d1083042970e29e24.
-- Request final Windows x64 installer and portable package build for this exact main-branch head. Real AOF PDF validation remains required for OCR/layout accuracy.
-
-Final Windows x64 build request — 19 December 2026
-- Build from main after focused NBP tests, full regression and Ruff passed on the current source head.
-- Include the opt-in LynxTSR table-structure adapter and fail-closed legacy fallbacks; keep the model feature disabled by default and do not bundle model weights.
-- Run offline OCR smoke test, installer packaging and portable package generation.
-- This build does not certify held-out AOF accuracy, real LynxTSR model performance, or PyMuPDF redistribution licensing.
-
-
-## Model-complete Windows release gate — 19 December 2026
-
-The installer and portable package must include and verify:
-- LynxTSR 0.2.0 CPU runtime and FP32 table-structure weights (official SHA-256 checks).
-- Indra OCR 1.3.1 runtime and Apache-2.0 Tiny v1 model weights for Latin-script second-opinion OCR only.
-- ONNX Runtime CPU binaries and OpenCV dependencies collected by PyInstaller.
-- Offline startup asset manifest covering both model folders.
-- Synthetic CPU smoke tests for both model engines before installer creation.
-- No customer PDFs, workbooks, extracted values, or personal data in build artifacts or repository.
-
-The full multilingual Indra model weights are not included because their separate modified OpenRAIL-M licence imposes restrictions. Urdu scanned-text OCR remains with the existing bundled Tesseract Urdu model. LynxTSR is structure-only; PyMuPDF native text remains authoritative. All uncertain outputs remain subject to operator review.
-
-
-## Final AI packaging verification — 19 December 2026
-
-The final Windows build must also:
-- Cache the LynxTSR CPU reader across table crops and expose loaded/successful-use counts in redacted diagnostics.
-- Expose Indra Tiny loaded/successful-candidate counts in diagnostics and show any independent English-only candidate to the operator without auto-applying or persisting it.
-- Include LynxTSR wheel LICENSE/NOTICE and Indra Tiny model LICENSE beside the local model weights; hash these notices in the offline manifest.
-- Keep both model loaders in Hugging Face offline mode. A missing local model must fail closed to the existing fallback and must never trigger a runtime download.
-- Run the focused tests, full regression suite and Ruff lint before packaging, then run the real-weight synthetic CPU smoke tests and offline Tesseract smoke test.
-
-- Include the bundled personal-use notice beside the full Indra model licence and include both in the offline SHA-256 asset manifest.
-
-
-Final multilingual Indra build refresh — 19 December 2026
-- Pin Indra OCR 1.3.1 default multilingual model weights to Hugging Face tag v1.2.0 and use the upstream package's official model file patterns with math weights excluded.
-- Bundle the exact upstream MODEL_LICENSE text as models/indra_default/LICENSE and the AOF Desk personal-use notice beside it; hash both in the offline manifest.
-- Verify model assets and license, run full Indra CPU inference smoke test, all Windows tests, Ruff, Tesseract offline smoke test, and generate fresh installer and portable artifacts.
-\n\nFINAL VERSION regression update: parse inline label/value pairs in merged bilingual table cells (including Account Opening Date) and keep ordinary blank value cells unchanged. Regression coverage: tests/test_inline_colon_cells.py.\n
-
-FINAL VERSION regression follow-up: corrected the inline merged-cell whitespace matcher before packaging.\n
-FINAL VERSION: rebuild with corrected inline-cell parser regex and merged-cell regression coverage.
-
-FINAL VERSION: add regression for the exact empty-parenthesis wrapper emitted by the bilingual date cell.
-
-FINAL VERSION: include end-to-end table extraction regression for merged Account Opening Date row.
-
-FINAL VERSION: rebuild after correcting empty Urdu wrapper regex; merged-cell tests must pass before packaging.
-
-FINAL VERSION real-document safety regression: reject mapping Expected Monthly Debit/Credit Amount into total Monthly Turnover, and reject copying the complete Present Address into a separate Address Line 2 field. Keep both candidates visible for manual review; never guess these values.
-
-USER WORKFLOW CORRECTION: Account Opening Date is excluded from extraction candidates because it is not required by Data or target forms. Existing Data-sheet customer identifiers are no longer compared against the incoming customer; reviewed mapped cells are replaced for the new customer. Cross-PDF identity mismatch checks remain within one active customer session. VBA is out of scope.
-
-Regression correction: Address Line 2 semantic guard now recognises qualified workbook labels such as 'Address Line 2 (City / Tehsil)'.
-
-
-2026-12-19 extraction-scope correction: only Data-sheet destinations and workbook-configured PDF_Extractor verify-only rules are surfaced; unrequested PDF labels remain hidden. Account Opening Date aliases are excluded. Address Line 2 (City / Tehsil) rejects a full Present/Permanent Address match and requires a separately labelled city/tehsil source. These changes must pass the complete Windows test suite before this marker represents a releasable build.
-
-
-Additional schema-specific mapping correction (2026-12-19): the PDF's explicit City value is allowed to populate both the Data sheet's Address Line 2 (City / Tehsil) and City / State destinations. The full Present/Permanent Address remains blocked from Address Line 2. This requires full regression validation; it is not a release approval by itself.
-
-Extraction corrections validated in CI (2026-12-19):
-- Account Opening Date and its label aliases are excluded before mapping and review.
-- Review-only rows are limited to fields explicitly configured in the workbook; no hard-coded unrelated PDF fields are surfaced.
-- Branch header is split into Branch Code and Branch Name; Branch Name is normalized to the operator-confirmed locality (e.g. CHOWK AZAM).
-- Address Line 2 prefers a separately labelled City/Tehsil value over a full Present/Permanent Address; full addresses alone are rejected for Line 2.
-- When City/Tehsil is independently mapped to Line 2, the same trailing city is removed from Line 1 to produce two readable lines.
-- Expected Monthly Debit Amount is retained as the workbook's practical Expected Monthly Turnover mapping per operator confirmation.
-- Existing Data-sheet customer values do not block a new extraction; active-session identity checks remain in place.
-- CI validation: focused NBP tests 102 passed; full regression suite 322 passed; Ruff checks passed.
-- Actual customer PDF and workbook remain local and are not committed or uploaded to the repository.
-
-
-Final main-branch validation request — 20 December 2026
-- Validate the current workbook layout detection fix and all merged NBP/AOF changes on the exact main-branch head.
-- Run the full Windows test suite, Ruff, offline English/Urdu OCR smoke checks, PyInstaller packaging, portable package and Inno Setup installer.
-- Record package sizes and confirm artifacts are produced only after every validation stage passes.
-- Treat clean-machine GUI operation, real customer workbook/PDF acceptance, held-out OCR accuracy and PyMuPDF redistribution licensing as separate release gates.
-
-
-Extraction-first validation refresh — 21 December 2026
-- Add schema-guided native PDF word/coordinate recovery as an independent second pass after table pairing; use all workbook Data destinations and configured verify-only fields.
-- Use form-wide non-destination labels as value boundaries so adjacent columns and wrapped fields do not absorb neighbouring labels.
-- Recover single-word destinations such as City and Department; retain occurrence/page provenance and exclude Account Opening Date.
-- Prefer the recovered value when it resolves an empty or lower-confidence table pair; keep the reviewed-save gate.
-- Simplify Beginner mode: hide learning, backup, diagnostics, OCR-region, batch export and bulk-decision controls; keep the core Extract/Review/Approve flow visible.
-- Add regression tests for adjacent label/value pairs, repeated fields, single-word labels and beginner-mode visibility.
-- Latest Windows CI: focused NBP tests, full regression suite and Ruff must all pass before packaging.
-- Use the previously supplied customer PDF/workbook only in local acceptance testing; never commit customer files or values.
-
-Beginner-mode usability follow-up — 21 December 2026
-- Rename the everyday actions to "Choose Excel workbook", "Extract data" and "Start new customer".
-- Hide batch/folder processing in Beginner mode; keep it available in Advanced mode.
-- Latest main-branch tests: focused NBP suite passed, full regression suite passed, Ruff passed.
-- Build the installer and portable package from the exact current main-branch head.
-
-Performance update (2026-12-21): workbook import now uses an exact-copy fast path without launching Excel; workbook metadata inspection is optimized; extraction review worksheet creation is deferred until first use; learning tables refresh in batches to reduce GUI stalls.
-
-Performance and document-input update (2026-12-21): fast native-text-first extraction; Urdu label OCR is an explicit retry; heavyweight Indra second opinion is opt-in; workbook import and review-sheet sync avoid launching Excel; learning usage writes and rule-table refresh are batched; PDF row grouping and review-only matching are optimized; PDF/DOCX/TXT/image source ingestion and monotonic stage progress are included. CI regression suite and Ruff pass on the current source before packaging.
+AOF Desk — Personal-use validation status
+Updated: 21 December 2026
+
+STATUS: VALIDATION BUILD — NOT YET FINAL
+
+Intended use
+- Private, personal use by the owner on the owner's own Windows computer.
+- No commercial, employer, bank, customer-service, or third-party deployment is intended.
+- Keep all bundled third-party licence notices and follow their personal-use conditions.
+- Do not redistribute the installer, portable folder, model weights, or model-derived outputs.
+
+Latest application source
+- Commit: 1368cc58ebadcfaf88fd735e8fe45d2f026ba100
+- Current main branch also contains documentation-only commits after this source commit.
+- Focused NBP tests: passed.
+- Full regression suite: passed.
+- Ruff lint: passed.
+- Regression run: https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601445
+
+Windows package validation
+- Run: https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601555
+- At last status check: in progress; package artifacts not uploaded yet.
+- Do not use an older installer as though it contains this source commit.
+- Publish the installer and portable package only after this exact source commit's Windows workflow succeeds.
+
+Remaining acceptance gates
+1. Install and launch the package on the owner's Windows 11 computer without Python or developer tools.
+2. Run the built-in synthetic practice workflow and verify import, extraction, review, approval, save, backup and recovery.
+3. Test with the owner's actual Excel template and representative English/Urdu AOF PDFs locally. Do not upload or commit customer records.
+4. Confirm workbook fidelity, formulas, VBA, shapes, print areas, page setup, selected-form export and PDF output on the actual template.
+5. Record any extraction mismatches and fix them with regression tests before calling the app final.
+6. Held-out accuracy claims require an independently prepared representative gold set; no accuracy percentage is certified by synthetic tests.
+
+Safety and workflow guarantees
+- Source PDFs and source workbooks must remain unchanged.
+- Extracted values remain candidates until the operator reviews and approves them.
+- Low-confidence, ambiguous, conflicting, or invalid values must not be silently saved.
+- Customer data stays local; no cloud OCR, telemetry, or automatic update service is part of the runtime.
+- Learning rules store mappings, not customer values or screenshots.
+- Backups and restore must remain available; failed saves must preserve recovery data.
+
+Release naming
+- Keep this file as a validation record until every acceptance gate above has been completed.
+- Only then rename the build/release status to FINAL VERSION and attach verified Windows installer and portable artifacts.
