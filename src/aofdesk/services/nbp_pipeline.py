@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 import time
+import unicodedata
 
 import fitz
 
@@ -275,7 +276,7 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
         # detection, while preserving the original evidence in the field.
         normalized = unicodedata.normalize("NFKC", str(value or "")).strip()
         normalized = re.sub(
-            r"\s*[([]\s*[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF][^)]*[)]]\s*$",
+            r"\s*(?:\(|\[)\s*[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF][^)]*(?:\)|\])\s*$",
             "",
             normalized,
         )
