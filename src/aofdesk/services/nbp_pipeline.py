@@ -63,7 +63,7 @@ def _split_address_line_candidates(candidates: list[dict]) -> None:
     # the city (for example, "MALAYYAH" with city "LAYYAH").
     if city:
         suffix = re.search(
-            rf"(?i)(?:[\\s,;:/\\-]+){re.escape(city)}\\s*$",
+            rf"(?i)(?:[\s,;:/\-]+){re.escape(city)}\s*$",
             line1,
         )
         if suffix:
