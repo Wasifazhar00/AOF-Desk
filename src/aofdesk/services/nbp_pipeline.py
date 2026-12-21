@@ -117,7 +117,9 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         (field, normalize_label(field.get("english_label", "")), source_key(field))
         for field in fields
     ]
-    indexed_fields.sort(key=lambda entry: entry[2])
+    indexed_fields.sort(key=lambda entry: (
+        int(entry[0].get("page", 0)), tuple(entry[0].get("row_bbox") or ())
+    ))
 
     def matches_for(item):
         labels = [str(item.get("field", "")).strip(),
