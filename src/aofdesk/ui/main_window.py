@@ -1435,7 +1435,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             if (
                 workbook_path
                 and Path(pdf_path).suffix.casefold() == ".pdf"
-                and (is_nbp_aof_pdf(pdf_path) or ocr_urdu_labels)
+                and (is_nbp_aof_pdf(pdf_path, workbook_path) or ocr_urdu_labels)
             ):
                 result = run_nbp_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
