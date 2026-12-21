@@ -145,6 +145,23 @@ def test_mojibake_urdu_parenthetical_does_not_create_false_recovery_conflict():
     assert fields[0]["value"] == "Current(\ufffd\ufffd \ufffd)"
 
 
+
+def test_unrequested_pdf_fields_are_reported_without_customer_values():
+    from aofdesk.services.nbp_pipeline import _unrequested_pdf_fields
+
+    fields = [
+        {"english_label": "Account Type", "value": "Current", "page": 1},
+        {"english_label": "Branch Code", "value": "1234", "page": 2},
+        {"english_label": "Branch Name", "value": "", "page": 2},
+    ]
+    schema = [{"field": "Account Type", "pdf_label": "Account Type"}]
+    found = _unrequested_pdf_fields(fields, schema, {})
+
+    assert [item["label"] for item in found] == ["Branch Code", "Branch Name"]
+    assert [item["value_present"] for item in found] == [True, False]
+    assert all("value" not in item for item in found)
+
+
 def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill

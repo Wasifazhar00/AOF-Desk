@@ -2515,6 +2515,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             "bounding-box crops; mixed image regions are handled separately. Review every value "
             "against its page, provenance and source coordinates before approval."
         )
+        unrequested = result.get("diagnostics", {}).get("unrequested_pdf_fields", [])
+        if unrequested:
+            labels = "; ".join(
+                f"{item['label']} (page {item['page']})" for item in unrequested[:12]
+            )
+            summary += (
+                "\n\nFOUND BUT NOT IN DATA SCHEMA — " + labels
+                + ". Add a Data destination if these fields should be extracted."
+            )
         if self.identity_reconciliation and self.identity_reconciliation.get("blocked"):
             summary += "\n\nIDENTITY MISMATCH — " + self.identity_reconciliation.get(
                 "reason", "Customer identity could not be reconciled."
@@ -2624,6 +2633,16 @@ class MainWindow(MainWindowPages, QMainWindow):
                         + "\n\nCorrect the value and try Update again."
                     )
                     return
+                if validation.get("warnings"):
+                    answer = QMessageBox.question(
+                        self, "Future account-opening date",
+                        f"{candidate['field']}: " + " ".join(validation["warnings"])
+                        + "\n\nVerify the date against the source document. Continue?",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if answer != QMessageBox.StandardButton.Yes:
+                        return
                 corrected_value = validation["normalized"]
             if decision == "update" and contains_urdu(corrected_value):
                 QMessageBox.warning(

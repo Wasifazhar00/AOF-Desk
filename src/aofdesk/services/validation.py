@@ -45,10 +45,11 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     label = re.sub(r"[^a-z0-9]+", " ", str(field or "").casefold()).strip()
     kind = str(value_type or "").casefold()
     issues: list[str] = []
+    warnings: list[str] = []
     normalized = text
 
     if not text:
-        return {"valid": False, "issues": ["Value is empty."], "normalized": ""}
+        return {"valid": False, "issues": ["Value is empty."], "warnings": [], "normalized": ""}
 
     if (("cnic" in label and not any(token in label for token in ("issue", "expiry", "name")))
             or "identity number" in label or "identity no" in label
@@ -116,11 +117,26 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         elif "expiry" in label and parsed < date.today():
             issues.append("Expiry date is in the past; verify it against the document.")
         elif "expiry" not in label and parsed > date.today():
-            issues.append("Date cannot be in the future.")
+            opening_date = (
+                "account opening date" in label
+                or "date of account opening" in label
+                or label == "opening date"
+                or "scheduled opening date" in label
+            )
+            if opening_date:
+                warnings.append(
+                    "Future account-opening date; confirm that this is a scheduled opening."
+                )
+                normalized = parsed.strftime("%d/%m/%Y")
+            else:
+                issues.append("Date cannot be in the future.")
         else:
             normalized = parsed.strftime("%d/%m/%Y")
 
-    return {"valid": not issues, "issues": issues, "normalized": normalized}
+    return {
+        "valid": not issues, "issues": issues, "warnings": warnings,
+        "normalized": normalized,
+    }
 
 
 def validate_related_values(values: dict[str, str], today: date | None = None) -> list[str]:

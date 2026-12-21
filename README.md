@@ -10,8 +10,8 @@ Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX d
 - OCR performance defaults: scanned pages use 300-DPI mixed-language OCR plus two targeted fallback passes; automatic embedded-image OCR uses a bounded fast pass. The full six-pass 360-DPI fallback is disabled by default and can be enabled with `AOF_OCR_THOROUGH=1`. Indra's heavier multilingual second opinion is also disabled by default and requires explicit opt-in with `AOF_INDRA_SECOND_OPINION=1`.
 - Native PyMuPDF table detection is the default. LynxTSR is bundled as an optional structure-only second opinion but remains disabled by default until held-out AOF benchmarks pass; explicit opt-in is `AOF_LYNXTSR_ENABLED=1`. Repeated small embedded images are skipped as likely logos/watermarks, and repeated larger images are OCRed at most once per document.
 - Corrupted embedded-font text is excluded from field matching when the visible page is being OCR-processed, so symbol-like PDF text cannot silently outrank readable OCR candidates.
-- Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service.
-- **Data-first extraction:** every labelled destination in the workbook's `Data` sheet defines a field to search, including blank destination cells. `PDF_Extractor` supplies matching hints and value types only; it can never silently replace the Data field list.
+- Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service. The NBP pipeline separately OCRs partial embedded-image regions; generic legacy PDFs with only a partial scan may require the manual Read selected PDF area recovery action.
+- **Data-first extraction:** every labelled destination in the workbook's `Data` sheet defines a field to search, including blank destination cells. `PDF_Extractor` supplies matching hints and value types only; it can never silently replace the Data field list. Additional PDF labels that are not mapped to Data are reported by label and page in the review summary; their customer values are not copied or approved automatically.
 - The supplied AOF workbook layout is detected across its D/E, G/H, and J/K label/value blocks (46 labelled destinations in the supplied template).
 - Exact labels can be found in the middle of a line, supporting two-column PDF rows.
 - English synonyms and Urdu printed labels are read from the workbook.
@@ -35,7 +35,7 @@ Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX d
 
 ## Important preview limitation
 
-The built-in HTML preview and optional approximate PDF fallback preserve cell text and basic styling but are not guaranteed to be pixel-identical to Excel. The preferred PDF export opens the reviewed workbook read-only in installed Microsoft Excel and uses Excel's own print engine and original worksheet print settings. If Excel is unavailable, AOF Desk asks before creating an approximate PDF; do not use that fallback as a pixel-perfect bank form.
+The built-in HTML preview and optional approximate PDF fallback preserve cell text and basic styling but are not guaranteed to be pixel-identical to Excel. Formula results containing Urdu-script text are intentionally suppressed in the HTML preview because the browser renderer cannot reliably shape the RTL text; inspect those cells in Excel. The preferred PDF export opens the reviewed workbook read-only in installed Microsoft Excel and uses Excel's own print engine and original worksheet print settings. If Excel is unavailable, AOF Desk asks before creating an approximate PDF; do not use that fallback as a pixel-perfect bank form.
 
 ## Release status
 

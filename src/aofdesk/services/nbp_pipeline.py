@@ -80,6 +80,44 @@ def is_nbp_aof_pdf(pdf_path: str | Path,
     return len(found) >= 3
 
 
+
+def _unrequested_pdf_fields(fields: list[dict], schema: list[dict],
+                            catalog: dict[str, list[str]],
+                            mapped_candidates: list[dict] | None = None) -> list[dict]:
+    """Summarize extracted PDF labels that have no Data or verify-only destination."""
+    from aofdesk.services.learning import normalize_label
+
+    requested = set()
+    for item in schema:
+        labels = [
+            str(item.get("field", "")).strip(),
+            str(item.get("pdf_label", "")).strip(),
+        ]
+        for label in tuple(labels):
+            labels.extend(catalog.get(label, []))
+        requested.update(
+            normalize_label(label) for label in labels if normalize_label(label)
+        )
+    for candidate in mapped_candidates or []:
+        mapped_label = normalize_label(candidate.get("source_label", ""))
+        if mapped_label:
+            requested.add(mapped_label)
+
+    found = {}
+    for item in fields:
+        label = str(item.get("english_label") or item.get("urdu_label") or "").strip()
+        key = normalize_label(label)
+        if not key or key in requested:
+            continue
+        page = item.get("page", "—")
+        found.setdefault((key, str(page)), {
+            "label": label,
+            "page": page,
+            "value_present": bool(str(item.get("value") or "").strip()),
+        })
+    return sorted(found.values(), key=lambda item: (str(item["page"]), item["label"].casefold()))
+
+
 def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
     """Drop PDF labels that are not part of this workbook/form workflow."""
     from aofdesk.services.learning import normalize_label
@@ -480,6 +518,10 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     fields = _merge_recovered_fields(fields, recovered_fields)
     diagnostics["schema_guided_recovery_fields"] = len(recovered_fields)
     diagnostics["paired_field_count_after_recovery"] = len(fields)
+    review_schema = schema + [
+        item for item in configured
+        if "verify only" in str(item.get("target_cell", "")).casefold()
+    ]
     fields = _exclude_unrequested_fields(fields)
     stage_timings["schema_guided_recovery_seconds"] = round(
         time.perf_counter() - stage_started, 4
@@ -490,6 +532,9 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     mapping_started = time.perf_counter()
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
+    )
+    diagnostics["unrequested_pdf_fields"] = _unrequested_pdf_fields(
+        fields, review_schema, catalog, candidates
     )
     _split_address_line_candidates(candidates)
     review_only = _review_only_candidates(fields, configured, catalog, schema)

@@ -26,6 +26,15 @@ def test_dates_are_validated_and_normalized():
     assert not validate_candidate_value("Date of Birth", "31/02/2000")["valid"]
 
 
+
+def test_future_account_opening_date_is_warning_but_future_birth_date_is_invalid():
+    opening = validate_candidate_value("Account Opening Date", "31/12/2099")
+    assert opening["valid"]
+    assert opening["normalized"] == "31/12/2099"
+    assert opening["warnings"]
+    assert not validate_candidate_value("Date of Birth", "31/12/2099")["valid"]
+
+
 def test_iban_validation_checks_length_country_and_mod97():
     assert validate_candidate_value("IBAN", "PK36 SCBL 0000 0011 2345 6702")["valid"]
     invalid = validate_candidate_value("IBAN", "PK00 0000 0000 0000 0000 0000")
