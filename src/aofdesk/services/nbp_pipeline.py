@@ -469,7 +469,12 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
     structure["revision_match"] = revision
     structure["revision_learning_required"] = revision.get("status") != "approved"
     diagnostics["aof_structure"] = structure
-    stage_timings["schema_mapping_seconds"] = round(time.perf_counter() - stage_started, 4)
+    stage_timings["schema_mapping_seconds"] = round(
+        stage_timings.get("schema_guided_recovery_seconds", 0.0)
+        + stage_timings.get("candidate_mapping_seconds", 0.0)
+        + stage_timings.get("structure_analysis_seconds", 0.0), 4
+    )
+    stage_timings["total_seconds"] = round(time.perf_counter() - pipeline_started, 4)
     diagnostics["candidate_count"] = len(candidates)
     diagnostics["review_only_candidate_count"] = len(review_only)
     diagnostics["paired_field_count"] = len(fields)
