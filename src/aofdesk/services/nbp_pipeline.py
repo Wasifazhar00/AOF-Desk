@@ -269,7 +269,17 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
     from aofdesk.services.learning import normalize_label
 
     def value_key(value):
-        return re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+        # A bilingual PDF can append an Urdu translation in parentheses to
+        # an otherwise English value (for example, "Current(جاری)"). Treat
+        # that annotation as equivalent to the English value for conflict
+        # detection, while preserving the original evidence in the field.
+        normalized = unicodedata.normalize("NFKC", str(value or "")).strip()
+        normalized = re.sub(
+            r"\s*[([]\s*[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF][^)]*[)]]\s*$",
+            "",
+            normalized,
+        )
+        return re.sub(r"\s+", " ", normalized).strip().casefold()
 
     def label_key(field):
         return (

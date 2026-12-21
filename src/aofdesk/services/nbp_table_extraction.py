@@ -292,7 +292,7 @@ def _rows_from_word_boxes(words: list[tuple]) -> list[list[tuple[str, tuple]]]:
     else:
         variation = 0.0
     overlap_threshold = max(0.30, min(0.46, 0.38 - 0.08 * variation))
-    center_tolerance_factor = max(0.50, min(0.68, 0.55 + 0.13 * variation))
+    center_tolerance_factor = max(0.62, min(0.70, 0.62 + 0.08 * variation))
     visual_rows: list[list[tuple]] = []
     for word in sorted(words, key=lambda item: ((item[1] + item[3]) / 2, item[0])):
         _x0, y0, _x1, y1, _text = word[:5]
