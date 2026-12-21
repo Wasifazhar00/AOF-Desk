@@ -266,8 +266,8 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
 def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
-                       ocr_urdu_labels: bool = False) -> dict:
-    """Read native English text, map conservatively, and avoid OCR unless explicitly enabled."""
+                       ocr_urdu_labels: bool = True) -> dict:
+    """Read native English text and selectively OCR Urdu labels when native text is missing or suspect."""
     pdf_path = Path(pdf_path).expanduser().resolve()
     workbook_path = Path(workbook_path).expanduser().resolve()
     pipeline_started = time.perf_counter()
@@ -551,8 +551,8 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
 def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
-                       ocr_urdu_labels: bool = False) -> dict:
-    """OCR image-only pages into a temporary searchable copy, then extract normally.
+                       ocr_urdu_labels: bool = True) -> dict:
+    """OCR image-only pages into a temporary searchable copy, then selectively retry weak Urdu labels.
 
     Native-text pages remain untouched. OCR-derived candidates are explicitly
     marked for operator review; the user's original PDF is never overwritten.

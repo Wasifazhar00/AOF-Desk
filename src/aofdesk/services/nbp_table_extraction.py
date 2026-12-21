@@ -696,9 +696,12 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
         urdu_alternates = []
         urdu_diagnostics = {}
         source_urdu = source if source != "text" and urdu else ("text" if urdu else "none")
-        if parts.urdu_bbox and ocr_reader:
+        # Run the slower Urdu pass only when the native Urdu run is absent
+        # or likely corrupted. Clean native Urdu stays untouched and avoids
+        # unnecessary Tesseract passes.
+        if _needs_urdu_ocr(parts, ocr_reader):
             ocr_text, ocr_conf, urdu_disagreement, urdu_alternates, urdu_diagnostics = _ocr_label(
-                ocr_reader, page_number, parts.urdu_bbox
+                ocr_reader, page_number, parts.urdu_bbox, parts.urdu
             )
             if ocr_text:
                 urdu = ocr_text
@@ -866,10 +869,10 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             if ocr_reader is not None:
                 for candidate_row in rows:
                     candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
-                    if len(candidate_cells) == 2:
-                        label_indexes = [0]
-                    elif len(candidate_cells) >= 3:
-                        label_indexes = [0, 2]
+                    if len(candidate_cells) >= 2:
+                        # Every alternating pair starts with a label, including
+                        # third/fourth/etc. pairs in wide NBP rows.
+                        label_indexes = list(range(0, len(candidate_cells), 2))
                     elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
                         label_indexes = [0]
                     else:

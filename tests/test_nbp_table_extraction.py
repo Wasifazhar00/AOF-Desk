@@ -1056,3 +1056,56 @@ def test_geometry_row_assignment_prefers_strongest_overlap_for_tall_glyph():
     assert len(rows) == 2
     assert [text for text, _bbox in rows[0]] == ["First"]
     assert [text for text, _bbox in rows[1]] == ["Second", "TallGlyph"]
+
+
+
+def test_selective_urdu_ocr_skips_clean_native_label_and_retries_garbled_label(monkeypatch):
+    from aofdesk.services.nbp_table_extraction import (
+        CellParts, pair_table_row,
+    )
+
+    calls = []
+    parts = CellParts(
+        english="Account Number",
+        urdu="اکاؤنٹ نمبر",
+        urdu_bbox=(10, 0, 90, 20),
+    )
+    monkeypatch.setattr(
+        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        lambda *_args, **_kwargs: parts,
+    )
+    clean = pair_table_row(
+        None, 1,
+        [("Account Number اکاؤنٹ نمبر", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
+        (0, 0, 200, 20),
+        ocr_reader=lambda *_args: calls.append("unexpected") or {"text": "اکاؤنٹ نمبر", "confidence": 90},
+    )
+    assert clean[0]["urdu_label"] == "اکاؤنٹ نمبر"
+    assert calls == []
+
+    garbled = CellParts(
+        english="Account Number",
+        urdu="έΑϣϧ",
+        urdu_bbox=(10, 0, 90, 20),
+    )
+    monkeypatch.setattr(
+        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        lambda *_args, **_kwargs: garbled,
+    )
+    recovered = pair_table_row(
+        None, 1,
+        [("Account Number έΑϣϧ", (0, 0, 100, 20)), ("1234567890", (100, 0, 200, 20))],
+        (0, 0, 200, 20),
+        ocr_reader=lambda *_args: calls.append("retry") or {
+            "text": "اکاؤنٹ نمبر", "confidence": 88, "disagreement": False,
+        },
+    )
+    assert recovered[0]["urdu_label"] == "اکاؤنٹ نمبر"
+    assert calls == ["retry"]
+
+
+def test_default_nbp_extraction_enables_selective_urdu_retry():
+    import inspect
+    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+
+    assert inspect.signature(run_nbp_extraction).parameters["ocr_urdu_labels"].default is True
