@@ -1179,7 +1179,7 @@ def _schema_label_tokens(value: str) -> list[str]:
     """Tokenize English and Urdu labels without dropping Arabic-script words."""
     normalized = unicodedata.normalize("NFKC", str(value or "")).casefold()
     return re.findall(
-        r"[a-z0-9]+|[\\u0600-\\u06FF\\u0750-\\u077F\\uFB50-\\uFDFF\\uFE70-\\uFEFF]+",
+        r"[a-z0-9]+|[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+",
         normalized,
     )
 
