@@ -207,6 +207,7 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
     worksheet XML, formulas, VBA, drawings, controls, print settings and other
     workbook parts are copied byte-for-byte; only AOF_Extraction is replaced.
     """
+    import math
     import os
     import posixpath
     import re
@@ -381,15 +382,26 @@ def write_extraction_candidates(path: str | Path, candidates: list[dict]) -> Non
             result = chr(65 + remainder) + result
         return result
 
+    def cell_xml(reference: str, value) -> str:
+        # Keep numeric provenance fields numeric for Excel and existing review
+        # tools; extracted account values remain strings to preserve leading zeros.
+        if isinstance(value, bool):
+            return f'<c r="{reference}" t="b"><v>{1 if value else 0}</v></c>'
+        if isinstance(value, int):
+            return f'<c r="{reference}"><v>{value}</v></c>'
+        if isinstance(value, float) and math.isfinite(value):
+            return f'<c r="{reference}"><v>{value:.15g}</v></c>'
+        return (
+            f'<c r="{reference}" t="inlineStr"><is><t xml:space="preserve">'
+            f'{xml_text(value)}</t></is></c>'
+        )
+
     sheet_rows = []
     for row_number, values in enumerate(rows, start=1):
         cells = []
         for column_number, value in enumerate(values, start=1):
             reference = f"{column_name(column_number)}{row_number}"
-            cells.append(
-                f'<c r="{reference}" t="inlineStr"><is><t xml:space="preserve">'
-                f'{xml_text(value)}</t></is></c>'
-            )
+            cells.append(cell_xml(reference, value))
         sheet_rows.append(f'<row r="{row_number}">{"".join(cells)}</row>')
     last_row = len(rows)
     widths = [28, 20, 18, 28, 36, 12, 20, 14, 18, 36, 30, 18, 24, 14, 18, 14]
