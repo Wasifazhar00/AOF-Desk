@@ -48,6 +48,24 @@ def test_declaration_heading_outranks_branch_manager_footer():
     assert confidence > 0.6
 
 
+
+def test_declaration_continuation_with_branch_use_footer_is_skipped():
+    text = (
+        "6. I/We hereby declare and confirm that I/We have received a copy of: "
+        "Terms & Conditions of the account. "
+        "I/We confirm that I/We have read and accept the terms & conditions. "
+        "FOR BRANCH USE "
+        "Account Opening Officer "
+        "Branch Manager"
+    )
+    role, found, _confidence = _page_role(text)
+    config = load_aof_structure_config()
+
+    assert role == "declaration"
+    assert "branch_verification" in found
+    assert role in config["skip_roles"]
+
+
 def test_cross_page_primary_echo_conflict_and_missing_specimen_echo(tmp_path):
     path = tmp_path / "aof.pdf"
     texts = [
