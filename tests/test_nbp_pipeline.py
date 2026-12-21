@@ -26,6 +26,41 @@ def test_other_four_page_pdf_does_not_enter_nbp_pipeline(tmp_path):
 
 
 
+
+def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from scripts.generate_nbp_fixtures import generate_fixtures
+    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+
+    fixture = generate_fixtures(tmp_path / "pdfs")[-1]
+    workbook_path = tmp_path / "master.xlsx"
+    workbook = Workbook()
+    data = workbook.active
+    data.title = "Data"
+    labels = ("Account Number", "CIF Number", "Mandate of Account",
+              "Gender", "Address Line 1", "Address Line 2")
+    for row, label in enumerate(labels, start=1):
+        data.cell(row, 4, label).fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
+        data.cell(row, 5).fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
+    catalog = workbook.create_sheet("Labels")
+    catalog.append(["Canonical", "Aliases", "Signature", "Urdu"])
+    catalog.append(["CIF Number", "CIF No", "", ""])
+    catalog.append(["Address Line 2", "City", "", ""])
+    workbook.save(workbook_path)
+    workbook.close()
+
+    result = run_nbp_extraction(fixture, workbook_path)
+    candidates = {item["field"]: item for item in result["candidates"]}
+    assert candidates["Account Number"]["value"] == "1234567890"
+    assert candidates["CIF Number"]["value"] == "98765432"
+    assert candidates["Mandate of Account"]["value"] == "INDIVIDUAL"
+    assert candidates["Gender"]["value"] == "FEMALE"
+    assert candidates["Address Line 1"]["value"] == "HOUSE 12 MODEL TOWN"
+    assert candidates["Address Line 2"]["value"] == "LAYYAH"
+    assert all(item["needs_review"] for item in candidates.values())
+
+
 def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill

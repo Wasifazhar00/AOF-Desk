@@ -62,6 +62,33 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
         doc.close()
         created.append(path)
 
+
+    # Pattern E: NBP's real four-column layout (two independent
+    # label/value pairs in one ruled row). All customer values are synthetic.
+    doc = fitz.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((40, 35), "National Bank of Pakistan - Account Opening Form", fontsize=10)
+    xs, ys = [40, 150, 275, 390, 555], [90, 135, 180, 225]
+    for y in ys:
+        _line(page, xs[0], y, xs[-1], y)
+    for x in xs:
+        _line(page, x, ys[0], x, ys[-1])
+    sample_rows = [
+        ("Account Number", "1234567890", "CIF No", "98765432"),
+        ("Customer Type", "INDIVIDUAL", "Gender", "FEMALE"),
+        ("Present Address", "HOUSE 12 MODEL TOWN", "City", "LAYYAH"),
+    ]
+    for row_index, values in enumerate(sample_rows):
+        baseline = ys[row_index] + 28
+        for col_index, value in enumerate(values):
+            page.insert_text((xs[col_index] + 4, baseline), value, fontsize=7.5)
+    for _ in range(3):
+        doc.new_page(width=595, height=842)
+    path = root / "nbp_pattern_E_four_column_real_layout.pdf"
+    doc.save(path, deflate=True)
+    doc.close()
+    created.append(path)
+
     return created
 
 
