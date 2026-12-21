@@ -313,3 +313,5 @@ Beginner-mode usability follow-up — 21 December 2026
 - Build the installer and portable package from the exact current main-branch head.
 
 Performance update (2026-12-21): workbook import now uses an exact-copy fast path without launching Excel; workbook metadata inspection is optimized; extraction review worksheet creation is deferred until first use; learning tables refresh in batches to reduce GUI stalls.
+
+Performance and document-input update (2026-12-21): fast native-text-first extraction; Urdu label OCR is an explicit retry; heavyweight Indra second opinion is opt-in; workbook import and review-sheet sync avoid launching Excel; learning usage writes and rule-table refresh are batched; PDF row grouping and review-only matching are optimized; PDF/DOCX/TXT/image source ingestion and monotonic stage progress are included. CI regression suite and Ruff pass on the current source before packaging.
