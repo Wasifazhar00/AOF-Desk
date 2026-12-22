@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QFileDialog, QAbstractItemView
+from PySide6.QtWidgets import QApplication, QFrame, QPushButton, QFileDialog, QAbstractItemView, QMenu
 
 from aofdesk.ui.help_dialog import HelpCenterDialog
 from aofdesk.ui.main_window import MainWindow
@@ -68,7 +68,8 @@ def test_dashboard_has_clear_workflow_and_safe_file_actions(qapp):
 
 def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     window = MainWindow()
-    assert window.candidate_table.columnCount() == 12
+    assert window.candidate_table.columnCount() == 13
+    assert window.candidate_table.horizontalHeaderItem(12).text() == "Excel comparison"
     assert window.candidate_table.horizontalHeaderItem(0).text() == "English field"
     assert window.candidate_table.horizontalHeaderItem(8).text() == "Source bbox"
     assert any(
