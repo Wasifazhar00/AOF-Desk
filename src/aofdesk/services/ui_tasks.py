@@ -260,6 +260,19 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             candidates = extract_from_workbook_schema(
                 pages, schema, catalog, learning_store, effective_scope
             )
+            # Snapshot the existing Data values before review. The comparison is
+            # read-only and later updates still require explicit operator approval.
+            existing_by_target = {
+                (str(item.get("target_sheet") or "Data").casefold(),
+                 str(item.get("target_cell") or "").replace("$", "").upper()): item.get("data_value")
+                for item in schema if item.get("target_cell")
+            }
+            for candidate in candidates:
+                key = (
+                    str(candidate.get("target_sheet") or "Data").casefold(),
+                    str(candidate.get("target_cell") or "").replace("$", "").upper(),
+                )
+                candidate["existing_excel_value"] = existing_by_target.get(key)
         else:
             effective_scope = selected_scope
             candidates = extract_labeled_candidates(pages, learning_store, effective_scope)
