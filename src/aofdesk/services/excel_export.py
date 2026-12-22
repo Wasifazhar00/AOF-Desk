@@ -143,7 +143,7 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
                     raise RuntimeError(
                         f'Excel could not export sheet "{name}". Check its saved '
                         "print area, page setup and print settings. The source "
-                        "workbook was not changed. Technical detail: " + str(exc)
+                        "workbook was not changed. Technical detail: " + _excel_error_detail(exc)
                     ) from exc
                 pdf_parts.append(part)
 
