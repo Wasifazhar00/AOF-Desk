@@ -103,12 +103,19 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
         if not rows or not any(str(row.get("value") or "").strip() and
                                not row.get("not_found") for row in rows):
             completeness.append(name)
-    flagged = [r for r in candidates if r.get("validation_error") or
-               r.get("ambiguous") or r.get("suspicious_value") or r.get("not_found")]
-    passed_count = sum(1 for r in candidates if not (
-        r.get("validation_error") or r.get("ambiguous")
-        or r.get("suspicious_value") or r.get("not_found")
-    ))
+    def unresolved(item: dict) -> bool:
+        missing_value = (
+            not item.get("review_only") and not item.get("not_applicable")
+            and not str(item.get("value") or "").strip()
+        )
+        return bool(
+            item.get("validation_error") or item.get("ambiguous")
+            or item.get("suspicious_value") or item.get("not_found")
+            or item.get("value_missing") or missing_value
+        )
+
+    flagged = [item for item in candidates if unresolved(item)]
+    passed_count = sum(1 for item in candidates if not unresolved(item))
     conflicting_duplicates = [
         item for item in duplicates if item.get("type") == "conflicting duplicate"
     ]
@@ -131,7 +138,9 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
         "flagged": [{"field": r.get("field", ""), "page": r.get("page", ""),
                      "issues": r.get("validation_error") or
                      ("Ambiguous match" if r.get("ambiguous") else
-                      "Not found" if r.get("not_found") else "Suspicious value")}
+                      "Not found" if r.get("not_found") else
+                      "Value not recognized" if r.get("value_missing") or not str(r.get("value") or "").strip()
+                      else "Suspicious value")}
                     for r in flagged],
     }
 
