@@ -373,6 +373,18 @@ class MainWindowPages:
         box.addLayout(export_row)
 
         decision_row = QHBoxLayout()
+        self.undo_review_button = QPushButton("Undo")
+        self.undo_review_button.setToolTip(
+            "Undo the last candidate value, PDF-label or row-decision change in this review session."
+        )
+        self.undo_review_button.setEnabled(False)
+        self.undo_review_button.clicked.connect(self.undo_review_change)
+        self.redo_review_button = QPushButton("Redo")
+        self.redo_review_button.setToolTip(
+            "Redo the last review change that was undone."
+        )
+        self.redo_review_button.setEnabled(False)
+        self.redo_review_button.clicked.connect(self.redo_review_change)
         learning = QPushButton("Remember selected mapping")
         learning.clicked.connect(lambda: approve_selected_learning(self))
         keep = QPushButton("Keep all")
@@ -386,7 +398,8 @@ class MainWindowPages:
         approval = QPushButton("Review proposed changes  →")
         approval.setObjectName("primaryButton")
         approval.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
-        for button in (learning, keep, update, clear, forms):
+        for button in (self.undo_review_button, self.redo_review_button,
+                       learning, keep, update, clear, forms):
             decision_row.addWidget(button)
             self.advanced_extraction_widgets.append(button)
         decision_row.addStretch()

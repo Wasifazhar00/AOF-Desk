@@ -71,6 +71,10 @@ If a sheet named `AOF_Extraction` already exists but has a different layout, AOF
 
 All PDF processing is local. OCR confidence is a review signal, not a guarantee that a value is correct.
 
+### Undo and redo during review
+
+The extraction review page includes **Undo** and **Redo** for candidate-value edits, PDF-label edits and Keep/Update/Clear decisions. The in-session history is limited to the most recent 250 changes and resets when a new extraction or customer session replaces the review. It does not modify the original PDF or source workbook. Use **Learning → History / Backups** to restore a previously saved working-copy version.
+
 ### Optional OCR and table engines
 
 Open **Learning → OCR & Engines** to control the bundled local engines:

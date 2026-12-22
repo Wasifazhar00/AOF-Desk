@@ -510,6 +510,51 @@ def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
         settings.remove(key)
 
 
+def test_review_edits_and_row_decisions_support_undo_redo(qapp):
+    window = MainWindow()
+    window._loading_candidates = True
+    window.candidates = [{
+        "field": "Customer Name", "value": "Original Name",
+        "source": "Native PDF text", "confidence": 99,
+        "low_confidence_words": 0, "source_label": "",
+        "manual_verified": False, "target_cell": "E5",
+    }]
+    window.candidate_table.setRowCount(1)
+    for column in range(window.candidate_table.columnCount()):
+        item = QTableWidgetItem("")
+        if column not in (1, 7, 9):
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        window.candidate_table.setItem(0, column, item)
+    window.candidate_table.item(0, 1).setText("Original Name")
+    window.candidate_table.item(0, 3).setText("Native PDF text")
+    window.candidate_table.item(0, 4).setText("99%")
+    window._install_decision_buttons(0, "Keep")
+    window._loading_candidates = False
+    window._reset_review_history()
+
+    window.candidate_table.item(0, 1).setText("Corrected Name")
+    assert window.candidates[0]["value"] == "Corrected Name"
+    assert window.candidates[0]["manual_verified"] is True
+    assert window.undo_review_button.isEnabled()
+
+    assert window.undo_review_change()
+    assert window.candidates[0]["value"] == "Original Name"
+    assert window.candidates[0]["manual_verified"] is False
+    assert window.candidate_table.item(0, 1).text() == "Original Name"
+
+    assert window.redo_review_change()
+    assert window.candidates[0]["value"] == "Corrected Name"
+    assert window.candidates[0]["manual_verified"] is True
+
+    window._set_row_decision(0, "Update")
+    assert window._row_decision(0) == "Update"
+    assert window.undo_review_change()
+    assert window._row_decision(0) == "Keep"
+    assert window.redo_review_change()
+    assert window._row_decision(0) == "Update"
+    window.close()
+
+
 def test_learning_advanced_region_preview_and_merge_controls_exist(qapp):
     window = MainWindow()
     assert window.learning_region_preview_table.columnCount() == 5

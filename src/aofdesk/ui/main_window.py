@@ -1,4 +1,5 @@
 from pathlib import Path
+import copy
 import os
 import sys
 
@@ -207,6 +208,10 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.pdf_path = None
         self.pages = []
         self.candidates = []
+        self._review_history = []
+        self._review_history_index = 0
+        self._review_history_snapshot = []
+        self._review_history_replaying = False
         self.schema = []
         self.form_field_discovery = None
         self.customer_identity_baseline = None
@@ -733,7 +738,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if getattr(self, "_loading_candidates", False) or item is None:
             return
         row = item.row()
-        if row >= len(self.candidates):
+        if row < 0 or row >= len(self.candidates):
             return
         candidate = self.candidates[row]
         if item.column() == 7:
@@ -765,6 +770,113 @@ class MainWindow(MainWindowPages, QMainWindow):
                 if table_item is not None:
                     table_item.setText(display)
             self._offer_learning_suggestion(row)
+        if item.column() in (1, 7, 9):
+            self._record_review_change(row)
+
+    def _capture_review_row(self, row):
+        candidate = copy.deepcopy(self.candidates[row])
+        cells = []
+        for column in range(self.candidate_table.columnCount()):
+            item = self.candidate_table.item(row, column)
+            cells.append(item.text() if item is not None else None)
+        return {"candidate": candidate, "cells": cells}
+
+    def _reset_review_history(self):
+        self._review_history = []
+        self._review_history_index = 0
+        self._review_history_snapshot = [
+            self._capture_review_row(row)
+            for row in range(min(len(self.candidates), self.candidate_table.rowCount()))
+        ]
+        self._update_review_history_controls()
+
+    def _record_review_change(self, row):
+        if (
+            getattr(self, "_review_history_replaying", False)
+            or row < 0
+            or row >= len(self._review_history_snapshot)
+            or row >= len(self.candidates)
+        ):
+            return
+        before = self._review_history_snapshot[row]
+        after = self._capture_review_row(row)
+        if before == after:
+            return
+        del self._review_history[self._review_history_index:]
+        self._review_history.append({
+            "row": row,
+            "before": copy.deepcopy(before),
+            "after": copy.deepcopy(after),
+        })
+        if len(self._review_history) > 250:
+            self._review_history.pop(0)
+        self._review_history_index = len(self._review_history)
+        self._review_history_snapshot[row] = copy.deepcopy(after)
+        self._update_review_history_controls()
+
+    def _apply_review_history_state(self, row, state):
+        if row < 0 or row >= len(self.candidates) or row >= self.candidate_table.rowCount():
+            return False
+        previous_loading = getattr(self, "_loading_candidates", False)
+        self._loading_candidates = True
+        self._review_history_replaying = True
+        self.candidate_table.setUpdatesEnabled(False)
+        try:
+            self.candidates[row] = copy.deepcopy(state["candidate"])
+            for column, value in enumerate(state["cells"]):
+                if column >= self.candidate_table.columnCount():
+                    break
+                item = self.candidate_table.item(row, column)
+                if value is None:
+                    if item is not None:
+                        self.candidate_table.takeItem(row, column)
+                    continue
+                if item is None:
+                    item = QTableWidgetItem(str(value))
+                    if column not in (1, 7, 9):
+                        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    self.candidate_table.setItem(row, column, item)
+                else:
+                    item.setText(str(value))
+            self._review_history_snapshot[row] = copy.deepcopy(state)
+        finally:
+            self._review_history_replaying = False
+            self._loading_candidates = previous_loading
+            self.candidate_table.setUpdatesEnabled(True)
+            self.candidate_table.viewport().update()
+        if hasattr(self, "approval_table"):
+            self.refresh_approval()
+        return True
+
+    def _update_review_history_controls(self):
+        undo = getattr(self, "undo_review_button", None)
+        redo = getattr(self, "redo_review_button", None)
+        if undo is not None:
+            undo.setEnabled(self._review_history_index > 0)
+        if redo is not None:
+            redo.setEnabled(self._review_history_index < len(self._review_history))
+
+    def undo_review_change(self):
+        if self._review_history_index <= 0:
+            return False
+        command = self._review_history[self._review_history_index - 1]
+        if not self._apply_review_history_state(command["row"], command["before"]):
+            return False
+        self._review_history_index -= 1
+        self._update_review_history_controls()
+        self.status.setText("Last review change undone. The source PDF and workbook remain unchanged.")
+        return True
+
+    def redo_review_change(self):
+        if self._review_history_index >= len(self._review_history):
+            return False
+        command = self._review_history[self._review_history_index]
+        if not self._apply_review_history_state(command["row"], command["after"]):
+            return False
+        self._review_history_index += 1
+        self._update_review_history_controls()
+        self.status.setText("Review change restored. The source PDF and workbook remain unchanged.")
+        return True
 
     def _row_decision(self, row):
         item = self.candidate_table.item(row, 9)
@@ -1301,6 +1413,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.identity_reconciliation = None
         self.applicant_review = {}
         self.candidate_table.setRowCount(0)
+        self._reset_review_history()
         self.approval_table.setRowCount(0)
         self.pdf_summary.setText(
             "New customer session ready. Choose the new customer's completed PDF."
@@ -1795,6 +1908,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self._loading_candidates = True
                 self.candidate_table.setRowCount(0)
                 self._loading_candidates = False
+                self._reset_review_history()
                 self.pdf_summary.setText(
                     "NO DATA FIELD LABELS WERE RECOGNISED. Nothing has been changed. "
                     "Add English field labels beside their destination value cells in the Data sheet "
@@ -2647,6 +2761,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._loading_candidates = False
             self.candidate_table.setUpdatesEnabled(True)
             self.candidate_table.viewport().update()
+        self._reset_review_history()
         total_words = sum(page.word_count for page in self.pages)
         data_candidates = [item for item in self.candidates if not item.get("review_only")]
         found = sum(
