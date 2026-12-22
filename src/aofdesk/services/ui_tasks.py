@@ -468,6 +468,15 @@ def make_region_anchor_preview_task(pdf_path, form, rules):
         from .learning import LabelLearningStore
 
         cancel_token.raise_if_cancelled()
+        rules_by_fingerprint = {}
+        for rule in rule_snapshot:
+            anchor = rule.get("region_anchor") or {}
+            fingerprint = str(anchor.get("template_fingerprint") or "")
+            if (not fingerprint or not rule.get("enabled", True)
+                    or rule.get("form", "*") not in ("*", selected_form)):
+                continue
+            rules_by_fingerprint.setdefault(fingerprint, []).append(rule)
+
         matches = []
         with fitz.open(source) as document:
             total = max(len(document), 1)
@@ -477,13 +486,9 @@ def make_region_anchor_preview_task(pdf_path, form, rules):
                 fingerprint = LabelLearningStore.page_template_fingerprint(
                     page_size, page.get_text("text")
                 )
-                for rule in rule_snapshot:
+                for rule in rules_by_fingerprint.get(fingerprint, ()):
                     cancel_token.raise_if_cancelled()
                     anchor = rule.get("region_anchor") or {}
-                    if (not rule.get("enabled", True)
-                            or rule.get("form", "*") not in ("*", selected_form)
-                            or anchor.get("template_fingerprint") != fingerprint):
-                        continue
                     rect = anchor.get("rect") or []
                     if len(rect) != 4:
                         continue
