@@ -850,11 +850,18 @@ def test_tiny_ai_batch_mapping_requires_explicit_checked_approval(qapp, monkeypa
         "source_label": "Current Residence Address", "source_urdu_label": "موجودہ پتہ",
         "review_only": True, "manual_verified": False, "not_found": False,
     }]
-    window.candidate_table.setRowCount(1)
-    for column in range(window.candidate_table.columnCount()):
-        window.candidate_table.setItem(0, column, QTableWidgetItem(""))
-    window.candidate_table.item(0, 0).setText("Unmapped label")
-    window.candidate_table.item(0, 1).setText("Unverified sample")
+    # Populate the fixture without emitting user-edit signals. In particular,
+    # setting the value cell after insertion would correctly mark it as a
+    # manual correction and invalidate the test's initial-state assumption.
+    window.candidate_table.blockSignals(True)
+    try:
+        window.candidate_table.setRowCount(1)
+        for column in range(window.candidate_table.columnCount()):
+            window.candidate_table.setItem(0, column, QTableWidgetItem(""))
+        window.candidate_table.item(0, 0).setText("Unmapped label")
+        window.candidate_table.item(0, 1).setText("Unverified sample")
+    finally:
+        window.candidate_table.blockSignals(False)
     window._reset_review_history()
 
     def accept_with_first_mapping(dialog):
