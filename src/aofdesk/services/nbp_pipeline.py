@@ -589,6 +589,11 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         fields, review_schema, catalog, candidates
     )
     _split_address_line_candidates(candidates)
+    from aofdesk.services.field_semantics import enrich_business_nature
+    diagnostics["semantic_inferences"] = {
+        "business_nature_filled": enrich_business_nature(candidates),
+        "mode": "offline_rules",
+    }
     review_only = _review_only_candidates(fields, configured, catalog, schema)
     candidates.extend(review_only)
     stage_timings["candidate_mapping_seconds"] = round(
