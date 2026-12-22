@@ -457,6 +457,60 @@ def make_print_render_task(html, printer):
 
 
 
+def make_region_anchor_preview_task(pdf_path, form, rules):
+    """Find exact page-layout matches for saved region rules off the GUI thread."""
+    source = str(Path(pdf_path).expanduser().resolve())
+    selected_form = str(form or "*")
+    rule_snapshot = [dict(rule) for rule in (rules or []) if isinstance(rule, dict)]
+
+    def task(progress, cancel_token):
+        import fitz
+        from .learning import LabelLearningStore
+
+        cancel_token.raise_if_cancelled()
+        matches = []
+        with fitz.open(source) as document:
+            total = max(len(document), 1)
+            for page_index, page in enumerate(document):
+                cancel_token.raise_if_cancelled()
+                page_size = [float(page.rect.width), float(page.rect.height)]
+                fingerprint = LabelLearningStore.page_template_fingerprint(
+                    page_size, page.get_text("text")
+                )
+                for rule in rule_snapshot:
+                    cancel_token.raise_if_cancelled()
+                    anchor = rule.get("region_anchor") or {}
+                    if (not rule.get("enabled", True)
+                            or rule.get("form", "*") not in ("*", selected_form)
+                            or anchor.get("template_fingerprint") != fingerprint):
+                        continue
+                    rect = anchor.get("rect") or []
+                    if len(rect) != 4:
+                        continue
+                    try:
+                        normalized_rect = [float(value) for value in rect]
+                    except (TypeError, ValueError):
+                        continue
+                    matches.append({
+                        "page_index": page_index, "rect": normalized_rect,
+                        "page_size": page_size, "template_fingerprint": fingerprint,
+                        "alias": str(rule.get("alias", "")),
+                        "field": str(rule.get("field", "")),
+                        "target_sheet": str(rule.get("target_sheet") or "Data"),
+                        "target_cell": str(rule.get("target_cell", "")),
+                        "form": str(rule.get("form") or "*"),
+                    })
+                progress(
+                    "Saved region scan", page_index + 1, total, None,
+                    f"Checked page {page_index + 1} of {len(document)} for exact saved-layout matches.",
+                )
+        cancel_token.raise_if_cancelled()
+        return {"mode": "region_anchor_preview", "source": source,
+                "form": selected_form, "matches": matches}
+
+    return task
+
+
 def make_startup_asset_check_task(*, frozen=False):
     """Verify bundled assets and offline OCR readiness without blocking startup."""
     check_manifest = bool(frozen)
