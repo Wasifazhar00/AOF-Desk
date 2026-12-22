@@ -69,13 +69,14 @@ def rank_field_suggestions(label: str, fields: list[dict], *, limit: int = 5) ->
             union = query_tokens | candidate_tokens
             overlap = len(query_tokens & candidate_tokens) / len(union) if union else 0.0
             spelling = SequenceMatcher(None, query, candidate).ratio()
+            reason = "token and spelling similarity"
             score = 0.68 * overlap + 0.32 * spelling
             if query == candidate:
-                score, best_reason = 1.0, "exact normalized label"
+                score, reason = 1.0, "exact normalized label"
             elif overlap >= 0.5:
-                best_reason = "shared bilingual meaning"
+                reason = "shared bilingual meaning"
             if score > best_score:
-                best_score = score
+                best_score, best_reason = score, reason
         if best_score >= 0.28:
             ranked.append({
                 "field": name,
