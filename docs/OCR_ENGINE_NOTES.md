@@ -16,13 +16,23 @@
 - UrduLens: https://github.com/abdullahbinmasood702/urdulens — useful public Urdu OCR benchmark project. Its published comparison reports better character error rate for EasyOCR than Tesseract on its synthetic 350-line test set, while also documenting weak results for Nastaliq and degraded scans. These synthetic results are a warning, not proof of performance on AOF PDFs.
 - OCRmyPDF: https://github.com/ocrmypdf/OCRmyPDF — useful open-source OCR/PDF text-layer workflow, but it adds packaging components that are not needed for AOF Desk's interactive field-level extraction.
 
-## Coordinated default execution\n\nThe normal workflow enables thorough local Tesseract fallback passes and Indra second opinions automatically when confidence is weak or independent readings disagree. Every usable Urdu label crop is checked; readable native Urdu remains primary. LynxTSR is compared against every detected native table, but is accepted only when native text is preserved and pairing structure improves. The fast OCR path and model-disable environment variables are emergency troubleshooting overrides, not normal operator choices.\n\n## Why EasyOCR and RapidOCR are not in the core bundle
+## Coordinated execution and operator controls
+
+The default workflow prefers native PDF text and coordinates, then uses bundled Tesseract for scanned pages and selected regions. The fast fallback path is the default. In **Learning → OCR & Engines**, operators can explicitly enable:
+
+- Thorough Tesseract fallback (360 DPI and a six-pass English/Urdu fallback matrix) for weak scans.
+- Indra multilingual second opinion when primary OCR confidence is weak. Indra remains separate review evidence and never replaces Tesseract/native text.
+- LynxTSR table-structure refinement for weak native table grids only. Strong native grids are skipped; candidate grids must preserve native text and improve pairable structure before use.
+
+All three options are local and off by default where they add significant runtime or experimental behavior. Urdu label-crop OCR is a separate explicit **Retry with Urdu OCR (slower)** action. The operator can also select a PDF area and correct a value manually. No OCR result is auto-approved.
+
+## Why EasyOCR and RapidOCR are not in the core bundle
 
 EasyOCR has Urdu language support but adds PyTorch and model-weight overhead that conflicts with the lightweight portable requirement. RapidOCR is attractive for speed and CPU deployment, but Urdu recognition support is not established by its default model documentation. Neither should be bundled as a required engine until it passes a representative Urdu/English AOF benchmark and its full offline model/runtime size is measured.
 
 ## Current implementation direction
 
-Native PDF text and coordinates -> PyMuPDF/LynxTSR table-structure comparison -> Urdu crop verification -> thorough Tesseract fallbacks -> automatic Indra second opinion on weak/disagreeing OCR -> schema-guided recovery -> conflict-aware human review and explicit approval. Keep OCR assets local; no external OCR endpoint, cloud processing, AI mode, or update checker.
+Native PDF text and coordinates -> PyMuPDF table extraction -> optional LynxTSR structure refinement on weak grids -> optional Urdu label-crop verification -> fast or operator-enabled thorough Tesseract fallback -> optional Indra second opinion on weak OCR -> schema-guided recovery -> conflict-aware human review and explicit approval. Keep OCR assets local; no external OCR endpoint, cloud processing, AI mode, or update checker.
 
 ## Required validation before release
 
@@ -42,7 +52,8 @@ Benchmark clean digital PDFs, scanned PDFs, low-resolution scans, Urdu Naskh, Ur
   personal use only. The complete licence is bundled beside the weights.
   Indra never replaces Tesseract/native PDF text or writes values to the Data
   worksheet automatically; candidates require operator review.
-- Tesseract remains the bundled Urdu/English fallback. Redacted diagnostics
-  report installed versions, model-file presence, whether each runtime has
-  loaded, and successful use counts. Runtime model loading is local-only; no
-  first-run model download occurs.
+- Tesseract remains the bundled Urdu/English fallback. The Learning → OCR & Engines
+  tab exposes persistent controls for thorough OCR, Indra, LynxTSR and local model
+  folder overrides. Redacted diagnostics report installed versions, model-file
+  presence, whether each runtime has loaded, and successful use counts. Runtime
+  model loading is local-only; no first-run model download occurs.

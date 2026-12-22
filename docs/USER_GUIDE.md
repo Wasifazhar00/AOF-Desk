@@ -71,6 +71,18 @@ If a sheet named `AOF_Extraction` already exists but has a different layout, AOF
 
 All PDF processing is local. OCR confidence is a review signal, not a guarantee that a value is correct.
 
+### Optional OCR and table engines
+
+Open **Learning → OCR & Engines** to control the bundled local engines:
+
+- **Thorough Tesseract fallback:** enables a slower 360-DPI retry with six language/layout passes when the first OCR pass is weak. Leave it off for routine digital PDFs; turn it on for difficult scans.
+- **Indra second opinion:** runs the bundled multilingual model locally only when primary OCR confidence is weak. Its output is shown as a separate review-only result and never replaces the primary reading. The model is licensed for personal/research use under its modified OpenRAIL-M terms; keep use within the project's personal-use boundary.
+- **LynxTSR table structure:** optionally asks the local model for cell geometry on weak native table grids. PyMuPDF text remains authoritative, and a model grid is accepted only when it preserves native text and improves pairing structure. It is experimental; leave it off unless testing on copies.
+- Model folder overrides are optional. Leave them blank to use the packaged local model files. No model is downloaded and no customer document is sent online.
+- Use **Refresh engine status** to check local executable, package and model-file availability. Apply settings before starting a new extraction; changing them does not rewrite existing files or approve any candidate.
+
+The normal safe defaults keep Indra and LynxTSR disabled and use the fast Tesseract fallback. Every OCR-derived value still requires human review.
+
 ## 6. Choose the PDF label profile
 
 The PDF label profile helps AOF Desk select form-specific aliases and learning rules. It does not select which Excel form sheets will be exported.

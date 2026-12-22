@@ -92,6 +92,35 @@ def test_lynxtsr_can_be_explicitly_disabled(monkeypatch):
     assert diagnostics["lynxtsr_status"] == "disabled"
 
 
+def test_strong_native_table_skips_lynxtsr_even_when_enabled(monkeypatch, tmp_path):
+    from aofdesk.services import nbp_table_extraction as extraction
+
+    source = tmp_path / "strong-grid.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((20, 20), "Account Number 123456")
+    document.save(source)
+    document.close()
+
+    strong_rows = [
+        [("Account Number", (1, 1, 20, 10)), ("123456", (21, 1, 40, 10))],
+        [("CNIC", (1, 12, 20, 21)), ("12345", (21, 12, 40, 21))],
+        [("City", (1, 23, 20, 32)), ("Layyah", (21, 23, 40, 32))],
+        [("Branch", (1, 34, 20, 43)), ("Main", (21, 34, 40, 43))],
+    ]
+    monkeypatch.setenv("AOF_LYNXTSR_ENABLED", "1")
+    monkeypatch.setattr(extraction, "_table_rows", lambda *_args, **_kwargs: strong_rows)
+    calls = []
+    monkeypatch.setattr(
+        extraction, "_lynxtsr_table_rows",
+        lambda *_args, **_kwargs: calls.append(True) or None,
+    )
+
+    extraction.extract_nbp_table_fields(str(source))
+
+    assert calls == []
+
+
 def test_lynxtsr_refinement_is_reserved_for_weak_native_table_grids():
     from aofdesk.services.nbp_table_extraction import _needs_lynxtsr_refinement
 
