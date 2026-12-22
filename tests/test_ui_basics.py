@@ -511,6 +511,8 @@ def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
 
 
 def test_review_edits_and_row_decisions_support_undo_redo(qapp):
+    from PySide6.QtWidgets import QTableWidgetItem
+
     window = MainWindow()
     window._loading_candidates = True
     window.candidates = [{
@@ -521,10 +523,7 @@ def test_review_edits_and_row_decisions_support_undo_redo(qapp):
     }]
     window.candidate_table.setRowCount(1)
     for column in range(window.candidate_table.columnCount()):
-        item = QTableWidgetItem("")
-        if column not in (1, 7, 9):
-            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-        window.candidate_table.setItem(0, column, item)
+        window.candidate_table.setItem(0, column, QTableWidgetItem(""))
     window.candidate_table.item(0, 1).setText("Original Name")
     window.candidate_table.item(0, 3).setText("Native PDF text")
     window.candidate_table.item(0, 4).setText("99%")
