@@ -5,7 +5,7 @@ import sys
 
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QInputDialog,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox, QStackedWidget,
     QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar, QMenu
 )
@@ -714,6 +714,48 @@ class MainWindow(MainWindowPages, QMainWindow):
     def _install_decision_buttons(self, row, selected="Keep"):
         """Install a compact tri-state checkbox instead of a hard-to-edit text cell."""
         self._set_row_decision(row, selected)
+
+    def correct_selected_candidate(self):
+        """Open an obvious, beginner-friendly editor for the selected review value."""
+        row = self.candidate_table.currentRow()
+        if row < 0 or row >= len(self.candidates):
+            QMessageBox.information(
+                self, "Select a field",
+                "Click the row of the field you want to correct, then choose Correct selected field.",
+            )
+            return
+        candidate = self.candidates[row]
+        current = str(candidate.get("value") or "")
+        value, accepted = QInputDialog.getMultiLineText(
+            self, "Correct extracted field",
+            f"Field: {candidate.get('field', 'Unknown')}\n"
+            f"Destination: {candidate.get('target_sheet', 'Data')}!{candidate.get('target_cell', '—')}\n"
+            "Enter the verified value exactly as it appears in the source document:",
+            current,
+        )
+        if not accepted:
+            return
+        item = self.candidate_table.item(row, 1)
+        if item is None:
+            from PySide6.QtWidgets import QTableWidgetItem
+            item = QTableWidgetItem("")
+            self.candidate_table.setItem(row, 1, item)
+        item.setText(value.strip())
+        self.status.setText(
+            "Manual correction is pending review. Verify the source and approve Update to write it."
+        )
+
+    def open_ai_tools(self):
+        """Take the operator directly to local AI/OCR controls and their health report."""
+        self.nav.setCurrentRow(5)
+        tabs = getattr(self, "learning_tabs", None)
+        if tabs is not None:
+            for index in range(tabs.count()):
+                if tabs.tabText(index) == "OCR & Engines":
+                    tabs.setCurrentIndex(index)
+                    break
+        if hasattr(self, "engine_status_label"):
+            self.refresh_engine_status()
 
     def _show_candidate_learning_menu(self, position):
         row = self.candidate_table.rowAt(position.y())
