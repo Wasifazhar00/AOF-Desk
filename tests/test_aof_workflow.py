@@ -59,10 +59,12 @@ def test_duplicate_and_required_field_checks():
         {"field": "Account Number", "value": "0987654321", "page": 2},
         {"field": "Customer Name", "value": "Test Person", "page": 1},
         {"field": "CNIC", "value": "", "page": 2, "not_found": True},
+        {"field": "Employer Name", "value": "", "page": "—", "not_applicable": True},
     ]
-    schema = [{"field": "Account Number"}, {"field": "Customer Name"}, {"field": "CNIC"}]
+    schema = [{"field": "Account Number"}, {"field": "Customer Name"},
+              {"field": "CNIC"}, {"field": "Employer Name"}]
     result = analyze_aof_candidates(candidates, schema,
-                                    ["Account Number", "Customer Name", "CNIC"])
+                                    ["Account Number", "Customer Name", "CNIC", "Employer Name"])
     assert result["duplicate_fields"][0]["type"] == "conflicting duplicate"
     assert result["missing_required"] == ["CNIC"]
     assert result["flagged_count"] == 1
