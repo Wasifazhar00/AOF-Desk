@@ -44,3 +44,19 @@ Use the **Show** filter to view one status, or choose **More tools → Update on
 ## Native Excel PDF speed
 
 The native export worker suppresses screen updates, events, link prompts and automatic recalculation for its read-only export session. It still uses Excel's saved print areas and page setup. Large workbooks, complex formulas, embedded images and Excel's own PDF renderer can still take time; AOF Desk does not bypass the native renderer with an approximate PDF when exact layout is required.
+
+## Address handling
+
+When the PDF has a single complete address line but the Data sheet has Address Line 1 and Address Line 2, AOF Desk preserves the original full address and divides it at a natural punctuation boundary near the midpoint (or at a word boundary when there is no punctuation). If a separate City/Tehsil value exists, it takes precedence and only the matching separated suffix is removed from Address Line 1. Both generated parts remain marked for review; no address text is discarded.
+
+## Offline business and account understanding
+
+The built-in semantic helper recognizes common alternate labels for Account Type (such as Type of Account, Account Category and Nature of Account) and related business/source-of-funds fields. If a business name ends with a clearly recognized trade phrase, such as **Asif Karyana Store**, it can suggest **Karyana Store** as Nature of Business. This is a local deterministic rule, not a cloud AI call. The suggested value is explicitly marked as an inference and remains below the automatic-accept threshold so it must be checked before saving.
+
+## Grouped review
+
+Use **Data group** to focus on Personal details, Business / Employment, Account details, Emergency contact / Next of Kin, Fund provider / Source of funds, or Other details. The separate **PDF section** filter remains available for the document's original page/section structure.
+
+## Multi-sheet PDF export reliability
+
+For multiple selected forms, AOF Desk exports each selected worksheet individually with Excel's native `ExportAsFixedFormat` method, then merges the resulting pages locally with PyMuPDF in the same order as the selection. This avoids Excel's fragile `Worksheets(array).Select()` COM operation while preserving each worksheet's saved print area and page setup. The final combined PDF is validated and atomically published only after every sheet succeeds; the original workbook is opened read-only and never saved.
