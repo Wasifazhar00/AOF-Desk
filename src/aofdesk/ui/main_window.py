@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import sys
 
 from PySide6.QtWidgets import (
@@ -221,6 +222,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_root))
         self.settings = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "AOFDesk", "AOFDesk")
         self._learning_suppressed_fields = set(self.settings.value("learning/suppressed_fields", [], type=list))
+        self._apply_saved_engine_settings()
         self.setStyleSheet(STYLE)
 
         root = QWidget()
@@ -370,6 +372,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             "Refresh preview": "Rebuild the preview using the latest selected workbook and form sheets.",
             "Remove selected rule": "Delete the selected reusable label mapping from this portable app.",
             "Restore backup": "Restore the chosen backup after making a safety copy of the current workbook.",
+            "Apply engine settings": "Save local OCR and optional recognition-engine choices for the next extraction.",
+            "Refresh engine status": "Check bundled Tesseract, Indra and LynxTSR files without opening customer documents.",
         }
         for button in root.findChildren(QPushButton):
             if not button.toolTip().strip():
@@ -501,6 +505,116 @@ class MainWindow(MainWindowPages, QMainWindow):
             for column in (3, 5, 6, 7, 8, 10, 11):
                 self.candidate_table.setColumnHidden(column, not advanced)
         self._update_step_navigation(self.nav.currentRow())
+
+    @staticmethod
+    def _environment_flag(name: str) -> bool:
+        return os.environ.get(name, "0").strip().casefold() in {"1", "true", "yes", "on"}
+
+    def _engine_setting_bool(self, key: str, environment_name: str) -> bool:
+        return bool(self.settings.value(key, self._environment_flag(environment_name), type=bool))
+
+    def _apply_saved_engine_settings(self):
+        """Apply persisted local engine preferences before any worker can start."""
+        options = {
+            "AOF_OCR_THOROUGH": self._engine_setting_bool("engine/thorough_ocr", "AOF_OCR_THOROUGH"),
+            "AOF_INDRA_SECOND_OPINION": self._engine_setting_bool("engine/indra_second_opinion", "AOF_INDRA_SECOND_OPINION"),
+            "AOF_LYNXTSR_ENABLED": self._engine_setting_bool("engine/lynxtsr_enabled", "AOF_LYNXTSR_ENABLED"),
+        }
+        for name, enabled in options.items():
+            os.environ[name] = "1" if enabled else "0"
+        for key, environment_name in (
+            ("engine/indra_model_dir", "AOF_INDRA_MODEL_DIR"),
+            ("engine/lynxtsr_weights", "AOF_LYNXTSR_WEIGHTS"),
+        ):
+            configured = str(self.settings.value(key, os.environ.get(environment_name, "")) or "").strip()
+            if configured:
+                os.environ[environment_name] = str(Path(configured).expanduser())
+            else:
+                os.environ.pop(environment_name, None)
+
+    def apply_engine_settings(self, *, show_confirmation: bool = True):
+        """Persist the engine controls and apply them to future extraction workers."""
+        indra_dir = self.indra_model_dir_input.text().strip()
+        lynx_dir = self.lynxtsr_weights_input.text().strip()
+        for label, value in (("Indra model", indra_dir), ("LynxTSR weights", lynx_dir)):
+            if value and not Path(value).expanduser().is_dir():
+                QMessageBox.warning(
+                    self, "Model folder not found",
+                    f"The selected {label} folder does not exist. Choose a local folder or leave it blank to use the bundled assets.",
+                )
+                return False
+
+        self.settings.setValue("engine/thorough_ocr", self.thorough_ocr_checkbox.isChecked())
+        self.settings.setValue("engine/indra_second_opinion", self.indra_second_opinion_checkbox.isChecked())
+        self.settings.setValue("engine/lynxtsr_enabled", self.lynxtsr_enabled_checkbox.isChecked())
+        self.settings.setValue("engine/indra_model_dir", indra_dir)
+        self.settings.setValue("engine/lynxtsr_weights", lynx_dir)
+        self.settings.sync()
+        self._apply_saved_engine_settings()
+        self.refresh_engine_status()
+        if show_confirmation:
+            QMessageBox.information(
+                self, "Engine settings saved",
+                "Your local engine preferences have been saved. They apply to the next extraction. "
+                "The current PDF, workbook and customer data are not changed by this setting.",
+            )
+        return True
+
+    def browse_indra_model_dir(self):
+        selected = QFileDialog.getExistingDirectory(
+            self, "Select local Indra model folder", self.indra_model_dir_input.text().strip()
+        )
+        if selected:
+            self.indra_model_dir_input.setText(selected)
+
+    def browse_lynxtsr_weights(self):
+        selected = QFileDialog.getExistingDirectory(
+            self, "Select local LynxTSR weights folder", self.lynxtsr_weights_input.text().strip()
+        )
+        if selected:
+            self.lynxtsr_weights_input.setText(selected)
+
+    def refresh_engine_status(self):
+        """Show local engine and model availability without reading customer files."""
+        if not hasattr(self, "engine_status_label"):
+            return
+        try:
+            from aofdesk.services.ocr import bundled_tesseract, validate_bundled_ocr_assets
+            from aofdesk.services.indra_runtime import indra_status
+            from aofdesk.services.lynxtsr_runtime import runtime_status
+
+            binary = bundled_tesseract()
+            ocr_warnings = validate_bundled_ocr_assets()
+            indra = indra_status()
+            lynx = runtime_status()
+            lines = [
+                "Tesseract: " + (
+                    "available · English and Urdu models verified"
+                    if binary and not ocr_warnings else
+                    "needs attention · " + ("; ".join(ocr_warnings) or "executable missing")
+                ),
+                "Thorough OCR: " + ("enabled" if self._environment_flag("AOF_OCR_THOROUGH") else "disabled"),
+                "Indra: " + (
+                    f"ready · package {indra.get('package_version')} · multilingual model files present"
+                    if indra.get("package_version") and indra.get("model_files_found") else
+                    "unavailable · package/model assets incomplete"
+                ) + f" · second opinion {'enabled' if self._environment_flag('AOF_INDRA_SECOND_OPINION') else 'disabled'}",
+                "LynxTSR: " + (
+                    f"ready · package {lynx.get('package_version')} · structure weights present"
+                    if lynx.get("package_version") and lynx.get("model_files_found") else
+                    "unavailable · package/model assets incomplete"
+                ) + f" · structure refinement {'enabled' if self._environment_flag('AOF_LYNXTSR_ENABLED') else 'disabled'}",
+            ]
+            if indra.get("missing_model_files"):
+                lines.append("Indra missing: " + ", ".join(indra["missing_model_files"]))
+            if not lynx.get("model_files_found"):
+                lines.append("LynxTSR: verify eyes_splitter.onnx and head.onnx in the selected weights folder.")
+            lines.append("All engines run locally. Model output remains review-only; no customer value is auto-approved.")
+            self.engine_status_label.setText("\n".join(lines))
+        except Exception as exc:
+            self.engine_status_label.setText(
+                f"Engine status check failed: {type(exc).__name__}: {str(exc)[:240]}"
+            )
 
     def offer_first_run_tour(self):
         # A delayed first-run callback must never open a modal dialog after the
@@ -1405,6 +1519,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.critical(self, "PDF error", explain_error(exc, "PDF selection"))
 
     def run_extraction(self, *, ocr_urdu_labels: bool = False):
+        self._apply_saved_engine_settings()
         if not self.pdf_path:
             QMessageBox.information(self, "Select document", "Choose a source document first.")
             return

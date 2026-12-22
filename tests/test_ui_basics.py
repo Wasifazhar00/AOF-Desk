@@ -358,6 +358,7 @@ def test_approximate_pdf_render_task_produces_pdf(qapp, tmp_path):
 
 def test_manual_pdf_region_preview_renders_without_blocking_dialog(qapp, qtbot, tmp_path):
     import fitz
+import os
     from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 
     source = tmp_path / "region-preview.pdf"
@@ -418,14 +419,45 @@ def test_learning_workspace_has_visible_subtabs_and_editable_rule_table(qapp):
     QSettings("AOFDesk", "AOFDesk").remove("ui_mode")
     window = MainWindow()
     assert not window.nav.isRowHidden(5)
-    assert window.learning_tabs.count() == 6
+    assert window.learning_tabs.count() == 7
     assert [window.learning_tabs.tabText(i) for i in range(window.learning_tabs.count())] == [
-        "Rules", "Suggestions", "Conflicts", "Region anchors", "Import / Export", "History / Backups"
+        "Rules", "Suggestions", "Conflicts", "Region anchors", "Import / Export",
+        "OCR & Engines", "History / Backups"
     ]
     assert window.rules_table.columnCount() == 11
     assert window.rules_table.selectionMode() == QAbstractItemView.SelectionMode.ExtendedSelection
     window.close()
 
+
+
+def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
+    settings = QSettings("AOFDesk", "AOFDesk")
+    keys = (
+        "engine/thorough_ocr", "engine/indra_second_opinion",
+        "engine/lynxtsr_enabled", "engine/indra_model_dir", "engine/lynxtsr_weights",
+    )
+    for key in keys:
+        settings.remove(key)
+    monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
+    monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
+    monkeypatch.delenv("AOF_LYNXTSR_ENABLED", raising=False)
+    window = MainWindow()
+    assert window.thorough_ocr_checkbox.isChecked() is False
+    assert window.indra_second_opinion_checkbox.isChecked() is False
+    assert window.lynxtsr_enabled_checkbox.isChecked() is False
+    window.thorough_ocr_checkbox.setChecked(True)
+    window.indra_second_opinion_checkbox.setChecked(True)
+    window.lynxtsr_enabled_checkbox.setChecked(True)
+    assert window.apply_engine_settings(show_confirmation=False) is True
+    assert settings.value("engine/thorough_ocr", False, type=bool) is True
+    assert settings.value("engine/indra_second_opinion", False, type=bool) is True
+    assert settings.value("engine/lynxtsr_enabled", False, type=bool) is True
+    assert os.environ["AOF_OCR_THOROUGH"] == "1"
+    assert os.environ["AOF_INDRA_SECOND_OPINION"] == "1"
+    assert os.environ["AOF_LYNXTSR_ENABLED"] == "1"
+    window.close()
+    for key in keys:
+        settings.remove(key)
 
 
 def test_learning_advanced_region_preview_and_merge_controls_exist(qapp):

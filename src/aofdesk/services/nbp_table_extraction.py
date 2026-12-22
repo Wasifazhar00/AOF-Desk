@@ -956,9 +956,9 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
             if rows:
                 page_table_engine = "pymupdf_find_tables"
                 native_metrics = _table_structure_metrics(rows)
-                # Compare every non-empty native table; weak-grid scoring is
-                # retained as a diagnostic, not used to skip the second opinion.
-                if rows:
+                # Run the optional model only when the native grid is weak.
+                # This keeps strong digital forms fast even when LynxTSR is enabled.
+                if _needs_lynxtsr_refinement(rows):
                     model_rows = _lynxtsr_table_rows(
                         page, diagnostics, found_tables=found_tables
                     )
@@ -999,6 +999,9 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                             })
                     elif diagnostics is not None and "lynxtsr_status" not in diagnostics:
                         diagnostics["lynxtsr_status"] = "attempted_fallback_to_native"
+                elif diagnostics is not None:
+                    diagnostics.setdefault("lynxtsr_skipped_strong_grid_pages", []).append(page_no)
+                    diagnostics.setdefault("lynxtsr_status", "skipped_strong_native_grid")
             else:
                 rows = _geometry_table_rows(page)
                 page_table_engine = "geometry_fallback" if rows else "native_inline_blocks"

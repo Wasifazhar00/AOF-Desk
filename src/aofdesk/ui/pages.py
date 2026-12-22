@@ -1,4 +1,7 @@
 """Composable workflow page builders for the AOF Desk main window."""
+
+import os
+from PySide6.QtCore import Qt
 from aofdesk.ui.extraction_actions import (
     select_pdf_region, load_sheet_corrections, approve_selected_learning,
 )
@@ -564,6 +567,98 @@ class MainWindowPages:
         import_box.addLayout(import_actions)
         tabs.addTab(import_tab, "Import / Export")
 
+        engines_tab = QWidget()
+        engines_box = QVBoxLayout(engines_tab)
+        engines_box.addWidget(QLabel(
+            "Choose which local recognition engines AOF Desk may use. Native PDF text and "
+            "Tesseract remain the primary path. Optional engines provide second opinions only; "
+            "they never approve or write customer values."
+        ))
+
+        self.thorough_ocr_checkbox = QCheckBox(
+            "Thorough Tesseract fallback · slower, higher-resolution retry"
+        )
+        self.thorough_ocr_checkbox.setChecked(
+            self._engine_setting_bool("engine/thorough_ocr", "AOF_OCR_THOROUGH")
+        )
+        engines_box.addWidget(self.thorough_ocr_checkbox)
+        engines_box.addWidget(QLabel(
+            "When the first OCR pass is weak, use a 360-DPI six-pass English/Urdu fallback "
+            "instead of the faster two-pass fallback. This can take longer and use more memory."
+        ))
+
+        self.indra_second_opinion_checkbox = QCheckBox(
+            "Enable Indra multilingual second opinion for weak OCR"
+        )
+        self.indra_second_opinion_checkbox.setChecked(
+            self._engine_setting_bool("engine/indra_second_opinion", "AOF_INDRA_SECOND_OPINION")
+        )
+        engines_box.addWidget(self.indra_second_opinion_checkbox)
+        engines_box.addWidget(QLabel(
+            "Indra runs locally only when primary Tesseract confidence is weak. Its output is "
+            "a separate review-only candidate and never replaces the primary reading. "
+            "The bundled model has a modified OpenRAIL-M personal/research-use licence; "
+            "keep this option within the documented personal-use boundary."
+        ))
+
+        indra_path_row = QHBoxLayout()
+        self.indra_model_dir_input = QLineEdit(
+            str(self.settings.value("engine/indra_model_dir", os.environ.get("AOF_INDRA_MODEL_DIR", "")) or "")
+        )
+        self.indra_model_dir_input.setPlaceholderText(
+            "Indra model folder override · blank uses bundled model"
+        )
+        indra_browse = QPushButton("Browse…")
+        indra_browse.clicked.connect(self.browse_indra_model_dir)
+        indra_path_row.addWidget(self.indra_model_dir_input, 1)
+        indra_path_row.addWidget(indra_browse)
+        engines_box.addLayout(indra_path_row)
+
+        self.lynxtsr_enabled_checkbox = QCheckBox(
+            "Enable LynxTSR experimental table-structure second opinion"
+        )
+        self.lynxtsr_enabled_checkbox.setChecked(
+            self._engine_setting_bool("engine/lynxtsr_enabled", "AOF_LYNXTSR_ENABLED")
+        )
+        engines_box.addWidget(self.lynxtsr_enabled_checkbox)
+        engines_box.addWidget(QLabel(
+            "LynxTSR predicts table cell geometry only. PyMuPDF supplies the actual text. "
+            "A model grid is accepted only if it preserves at least 98% of native text tokens "
+            "and improves the row structure. Strong native grids are skipped. Keep this off "
+            "unless you want to test it on a copy of your documents."
+        ))
+
+        lynx_path_row = QHBoxLayout()
+        self.lynxtsr_weights_input = QLineEdit(
+            str(self.settings.value("engine/lynxtsr_weights", os.environ.get("AOF_LYNXTSR_WEIGHTS", "")) or "")
+        )
+        self.lynxtsr_weights_input.setPlaceholderText(
+            "LynxTSR weights folder override · blank uses bundled weights"
+        )
+        lynx_browse = QPushButton("Browse…")
+        lynx_browse.clicked.connect(self.browse_lynxtsr_weights)
+        lynx_path_row.addWidget(self.lynxtsr_weights_input, 1)
+        lynx_path_row.addWidget(lynx_browse)
+        engines_box.addLayout(lynx_path_row)
+
+        engine_actions = QHBoxLayout()
+        apply_engines = QPushButton("Apply engine settings")
+        apply_engines.setObjectName("primaryButton")
+        apply_engines.clicked.connect(self.apply_engine_settings)
+        refresh_engines = QPushButton("Refresh engine status")
+        refresh_engines.clicked.connect(self.refresh_engine_status)
+        engine_actions.addWidget(apply_engines)
+        engine_actions.addWidget(refresh_engines)
+        engine_actions.addStretch()
+        engines_box.addLayout(engine_actions)
+
+        self.engine_status_label = QLabel("Engine availability has not been checked yet.")
+        self.engine_status_label.setWordWrap(True)
+        self.engine_status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        engines_box.addWidget(self.engine_status_label)
+        engines_box.addStretch()
+        tabs.addTab(engines_tab, "OCR & Engines")
+
         history_tab = QWidget()
         history_box = QVBoxLayout(history_tab)
         history_box.addWidget(QLabel("Latest 20 local rule backups. Restore replaces the current rules after making a safety backup."))
@@ -589,6 +684,7 @@ class MainWindowPages:
         box.addWidget(tabs, 1)
         self.refresh_rules_list()
         self.refresh_learning_history()
+        self.refresh_engine_status()
         return page
 
 
