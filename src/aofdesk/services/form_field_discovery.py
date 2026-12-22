@@ -28,6 +28,7 @@ def find_data_fields_used_by_sheets(workbook_path: str | Path, selected_sheets: 
             raise ValueError("Selected form sheet(s) no longer exist: " + ", ".join(missing))
         targets: set[str] = set()
         formula_count = 0
+        unresolved_ranges = []
         for sheet_name in selected_sheets:
             for row in wb[sheet_name].iter_rows():
                 for cell in row:
@@ -35,31 +36,57 @@ def find_data_fields_used_by_sheets(workbook_path: str | Path, selected_sheets: 
                     if not isinstance(formula, str) or not formula.startswith('='):
                         continue
                     formula_count += 1
-                    for match in _RANGE_REF.finditer(formula):
+                    ranges = list(_RANGE_REF.finditer(formula))
+                    for match in ranges:
                         c1, r1, c2, r2 = match.groups()
                         min_col, max_col = sorted((_column_number(c1), _column_number(c2)))
                         min_row, max_row = sorted((int(r1), int(r2)))
-                        if (max_col - min_col + 1) * (max_row - min_row + 1) <= 10000:
-                            for row_index in range(min_row, max_row + 1):
-                                for col_index in range(min_col, max_col + 1):
-                                    targets.add(f'{get_column_letter(col_index)}{row_index}')
+                        area = (max_col - min_col + 1) * (max_row - min_row + 1)
+                        if area > 10000:
+                            unresolved_ranges.append(match.group(0))
+                            continue
+                        for row_index in range(min_row, max_row + 1):
+                            for col_index in range(min_col, max_col + 1):
+                                targets.add(f'{get_column_letter(col_index)}{row_index}')
+                    # A range expression also contains a cell-shaped prefix.
+                    # Do not accidentally treat only its first cell as the
+                    # complete dependency when the range exceeds our safe cap.
                     for match in _CELL_REF.finditer(formula):
+                        if any(item.start() <= match.start() < item.end() for item in ranges):
+                            continue
                         targets.add(f'{match.group(1).upper()}{int(match.group(2))}')
         fields = []
         matched = set()
         for item in schema:
-            target = str(item.get('target_cell', '')).replace('$', '').upper()
+            target = str(item.get('target_cell', '')).replace('    finally:
+        wb.close()
+, '').upper()
             if target and target in targets:
                 fields.append(dict(item))
                 matched.add(target)
+        full_schema_fallback = bool(unresolved_ranges)
+        if full_schema_fallback:
+            # Never silently narrow the Data schema from a truncated range scan.
+            fields = [dict(item) for item in schema]
+            matched = {
+                str(item.get('target_cell', '')).replace('    finally:
+        wb.close()
+, '').upper()
+                for item in fields if item.get('target_cell')
+            }
         return {
             'selected_sheets': list(selected_sheets), 'fields': fields,
             'all_fields': len(schema), 'matched_fields': len(fields),
             'unmatched_data_references': sorted(targets - matched),
-            'formula_count': formula_count, 'has_direct_links': bool(targets),
-            'unresolved_reason': '' if targets else (
-                'No direct Data cell formulas were found. This template may use named ranges, VBA, '
-                'external links, or fixed values; keep the complete Data field list.'),
+            'unresolved_ranges': sorted(set(unresolved_ranges)),
+            'used_full_schema_fallback': full_schema_fallback,
+            'formula_count': formula_count, 'has_direct_links': bool(targets or unresolved_ranges),
+            'unresolved_reason': (
+                'A formula references a range larger than the safe expansion limit; the complete Data schema is retained.'
+                if full_schema_fallback else '' if targets else (
+                    'No direct Data cell formulas were found. This template may use named ranges, VBA, '
+                    'external links, or fixed values; keep the complete Data field list.')
+            ),
         }
     finally:
         wb.close()
