@@ -474,7 +474,7 @@ class MainWindowPages:
             "This teaches which Data field that printed label means.\n"
             "2. If the value is in an unusual place, select its row and use "
             "Select PDF text / area for field. Drag over the value and verify the result.\n"
-            "3. To remember a different printed label, choose Remember mapping after correction. 
+            "3. To remember a different printed label, choose Remember mapping after correction. "
             "It only proposes choices; you must verify and Save learning rule.\n"
             "4. Use Test against current PDF to check a rule without changing Excel. "
             "Learning never stores the customer's extracted value."
