@@ -469,7 +469,7 @@ class MainWindowPages:
         box.addWidget(intro)
 
         beginner_guide = QLabel(
-            "TEACH AOF DESK — SIMPLE STEPS\n"
+            "THE SIMPLE WAY TO TEACH AOF DESK\n"
             "1. In Extract & Review, select a field and correct its value or PDF label. "
             "This teaches which Data field that printed label means.\n"
             "2. If the value is in an unusual place, select its row and use "
