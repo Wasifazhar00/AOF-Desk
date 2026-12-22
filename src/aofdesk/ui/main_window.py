@@ -1207,7 +1207,17 @@ class MainWindow(MainWindowPages, QMainWindow):
         pdf_path, _ = QFileDialog.getSaveFileName(self, "Save generated form PDF", str(default_pdf), "PDF files (*.pdf)")
         if not pdf_path:
             return
-        self._single_form_generation = {"form": form_name, "pdf_path": str(Path(pdf_path).resolve())}
+        selected_pdf_output = Path(pdf_path).expanduser().resolve()
+        protected_inputs = {Path(self.pdf_path).expanduser().resolve(), source.resolve()}
+        if self.workbook_path:
+            protected_inputs.add(Path(self.workbook_path).expanduser().resolve())
+        if selected_pdf_output in protected_inputs:
+            QMessageBox.warning(
+                self, "Choose a new PDF filename",
+                "The generated PDF must be saved to a new file. The original PDF and Excel workbook are protected."
+            )
+            return
+        self._single_form_generation = {"form": form_name, "pdf_path": str(selected_pdf_output)}
         self.save_reviewed_workbook()
         if self._pending_save is None and self._background_mode != "save":
             self._single_form_generation = None
