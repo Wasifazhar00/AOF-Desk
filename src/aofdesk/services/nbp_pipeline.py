@@ -729,9 +729,25 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
 
     from aofdesk.services.ocr_layer import make_searchable
     from aofdesk.services.ocr import bundled_tesseract
+    from aofdesk.services.engine_coordinator import (
+        collect_engine_inventory, summarize_page_runs,
+    )
 
     source = Path(pdf_path).expanduser().resolve()
     workbook = Path(workbook_path).expanduser().resolve()
+    coordinator_diagnostics = {
+        "mode": "coordinated_local",
+        "inventory": collect_engine_inventory(),
+        "ocr_page_runs": [],
+        "policies": {
+            "native_pdf_text": "primary source whenever selectable text exists",
+            "tesseract": "mixed Urdu/English OCR with quality-triggered alternate passes",
+            "indra": "independent second opinion on every scanned page when enabled and available",
+            "lynxtsr": "table geometry refinement only where native table structure needs it",
+            "learning_and_tiny_ai": "mapping assistance only; never auto-approves values",
+            "excel_write": "review and explicit approval remain mandatory",
+        },
+    }
     binary = bundled_tesseract()
     tesseract = str(binary) if binary else (shutil.which("tesseract") or "tesseract")
 
@@ -740,6 +756,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         scanned_indexes = make_searchable(
             str(source), str(searchable_copy), tesseract,
             progress_cb=progress_cb, cancel_token=cancel_token,
+            engine_diagnostics=coordinator_diagnostics,
         )
         if cancel_token and cancel_token.is_cancelled():
             return {"cancelled": True}
@@ -757,6 +774,17 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
             return result
 
         scanned_pages = {index + 1 for index in scanned_indexes}
+        coordinator_diagnostics["ocr_summary"] = summarize_page_runs(
+            coordinator_diagnostics["ocr_page_runs"]
+        )
+        coordinator_diagnostics["scanned_pages"] = sorted(scanned_pages)
+        coordinator_diagnostics["engines_used"] = {
+            "tesseract_pages": coordinator_diagnostics["ocr_summary"]["tesseract_pages"],
+            "indra_pages": coordinator_diagnostics["ocr_summary"]["indra_pages"],
+            "indra_unavailable_pages": coordinator_diagnostics["ocr_summary"]["indra_unavailable_pages"],
+            "ocr_disagreement_pages": coordinator_diagnostics["ocr_summary"]["disagreement_pages"],
+        }
+        result.setdefault("diagnostics", {})["engine_coordinator"] = coordinator_diagnostics
         if scanned_pages:
             for page in result.get("pages", []):
                 if page.page_number in scanned_pages:
