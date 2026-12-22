@@ -218,17 +218,15 @@ $PortableFiles = Get-ChildItem "dist\AOF-Desk" -File -Recurse
 $PortableBytes = ($PortableFiles | Measure-Object -Property Length -Sum).Sum
 $InstallerBytes = (Get-Item "dist\installer\AOF-Desk-Setup-x64.exe").Length
 $PortableRoot = (Resolve-Path "dist\AOF-Desk").Path
-$GroupReport = @()
-foreach ($Group in @(
-    @{ Name = "Tesseract runtime and English/Urdu data"; Path = (Join-Path $PortableRoot "tesseract") },
-    @{ Name = "Offline AI models"; Path = (Join-Path $PortableRoot "_internal\models") },
-    @{ Name = "Remaining Python/Qt runtime"; Path = (Join-Path $PortableRoot "_internal") }
-)) {
-    if (Test-Path $Group.Path) {
-        $GroupBytes = (Get-ChildItem $Group.Path -File -Recurse | Measure-Object -Property Length -Sum).Sum
-        $GroupReport += "$($Group.Name): $GroupBytes bytes ($([math]::Round($GroupBytes / 1MB, 2)) MiB)"
-    }
-}
+$TesseractBytes = (Get-ChildItem (Join-Path $PortableRoot "tesseract") -File -Recurse | Measure-Object -Property Length -Sum).Sum
+$ModelBytes = (Get-ChildItem (Join-Path $PortableRoot "_internal\models") -File -Recurse | Measure-Object -Property Length -Sum).Sum
+$RuntimeBytes = $PortableBytes - $TesseractBytes
+$RuntimeBytes -= $ModelBytes
+$GroupReport = @(
+    "Tesseract runtime and English/Urdu data: $TesseractBytes bytes ($([math]::Round($TesseractBytes / 1MB, 2)) MiB)",
+    "Offline AI models: $ModelBytes bytes ($([math]::Round($ModelBytes / 1MB, 2)) MiB)",
+    "Remaining Python/Qt runtime: $RuntimeBytes bytes ($([math]::Round($RuntimeBytes / 1MB, 2)) MiB)"
+)
 $LargestFiles = $PortableFiles | Sort-Object Length -Descending | Select-Object -First 25 | ForEach-Object {
     $RelativePath = $_.FullName.Substring($PortableRoot.Length).TrimStart([char]92)
     "$RelativePath : $([math]::Round($_.Length / 1MB, 2)) MiB"
