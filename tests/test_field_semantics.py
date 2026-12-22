@@ -49,3 +49,12 @@ def test_review_groups_cover_personal_business_nok_and_funds():
     assert review_group_for_field("Next of Kin Contact Number") == "Emergency contact / Next of Kin"
     assert review_group_for_field("Source of Funds") == "Fund provider / Source of funds"
     assert review_group_for_field("Account Type") == "Account details"
+
+
+def test_business_trade_name_label_is_supported():
+    candidates = [
+        {"field": "Business / Trade Name", "value": "Asif Karyana Store"},
+        {"field": "Nature of Business", "value": "", "not_found": True},
+    ]
+    assert enrich_business_nature(candidates) == 1
+    assert candidates[1]["value"] == "Karyana Store"
