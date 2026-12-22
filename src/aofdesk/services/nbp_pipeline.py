@@ -585,6 +585,20 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     candidates = map_nbp_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
+    # Carry the actual Data-sheet baseline into each candidate. A missing key
+    # means comparison is unavailable; an explicit None means the Excel cell
+    # was read successfully and is blank.
+    existing_values = {
+        (str(item.get("target_sheet") or "Data"), str(item.get("target_cell") or "").upper()): item.get("data_value")
+        for item in schema
+        if item.get("target_cell")
+    }
+    for candidate in candidates:
+        target = str(candidate.get("target_cell") or "").upper()
+        sheet = str(candidate.get("target_sheet") or "Data")
+        key = (sheet, target)
+        if target and key in existing_values:
+            candidate["existing_excel_value"] = existing_values[key]
     diagnostics["unrequested_pdf_fields"] = _unrequested_pdf_fields(
         fields, review_schema, catalog, candidates
     )
