@@ -79,11 +79,17 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
         if not workbook.ReadOnly:
             raise RuntimeError("Excel did not open the source workbook read-only.")
 
-        available = {
-            str(workbook.Worksheets(index).Name)
-            for index in range(1, workbook.Worksheets.Count + 1)
-        }
-        missing = [name for name in names if name not in available]
+        # Validate only requested sheets. Enumerating every worksheet via COM
+        # adds avoidable round trips in large templates with many hidden sheets.
+        missing = []
+        for name in names:
+            try:
+                actual_name = str(workbook.Worksheets(name).Name)
+            except Exception:
+                missing.append(name)
+                continue
+            if actual_name != name:
+                missing.append(name)
         if missing:
             raise ValueError("Selected form sheet(s) no longer exist: " + ", ".join(missing))
 
