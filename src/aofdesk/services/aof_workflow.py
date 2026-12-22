@@ -13,6 +13,9 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from xml.sax.saxutils import escape
+
+from .excel_safety import csv_safe_value, set_openpyxl_literal_value
 
 
 AOF_PAGE_COUNTS = {3, 4, 5}
@@ -161,7 +164,10 @@ def export_candidates(path: str | Path, candidates: list[dict], *, format_name: 
         with target.open("w", newline="", encoding="utf-8-sig") as handle:
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
-            writer.writerows(records)
+            writer.writerows([
+                {key: csv_safe_value(value) for key, value in record.items()}
+                for record in records
+            ])
     else:
         raise ValueError("Export format must be CSV or JSON.")
     return target
@@ -175,7 +181,7 @@ def write_reconciliation_report(path: str | Path, analysis: dict,
                             leftMargin=36, topMargin=36, bottomMargin=36)
     styles = getSampleStyleSheet()
     story = [Paragraph("AOF Desk — Reconciliation Report", styles["Title"]),
-             Paragraph(document_name, styles["Heading2"]),
+             Paragraph(escape(str(document_name)), styles["Heading2"]),
              Paragraph("Generated locally: " + datetime.now().astimezone().isoformat(timespec="minutes"),
                        styles["Normal"]), Spacer(1, 12)]
     summary = [["Measure", "Count"],
@@ -327,16 +333,16 @@ def append_batch_register(workbook_path: str | Path, candidates: list[dict],
         if not headers or all(value is None for value in headers):
             headers = list(record)
             for col, name in enumerate(headers, start=1):
-                ws.cell(1, col, name)
+                set_openpyxl_literal_value(ws.cell(1, col), name)
         else:
             headers = [str(value) for value in headers if value is not None]
             for name in record:
                 if name not in headers:
                     headers.append(name)
-                    ws.cell(1, len(headers), name)
+                    set_openpyxl_literal_value(ws.cell(1, len(headers)), name)
         row = ws.max_row + 1
         for col, name in enumerate(headers, start=1):
-            ws.cell(row, col, record.get(name, ""))
+            set_openpyxl_literal_value(ws.cell(row, col), record.get(name, ""))
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = ws.dimensions
         wb.save(temporary)
@@ -374,7 +380,7 @@ def export_learning_audit(path: str | Path, audit: list[dict],
         for event in audit:
             row = {key: event.get(key, "") for key in columns}
             row["record_type"] = "learning_audit"
-            writer.writerow(row)
+            writer.writerow({key: csv_safe_value(value) for key, value in row.items()})
         for item in candidates or []:
             writer.writerow({"record_type": "extraction_provenance",
                              "field": item.get("field", ""),

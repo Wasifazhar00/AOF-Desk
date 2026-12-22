@@ -413,7 +413,7 @@ def write_extraction_candidates_with_excel(path: str | Path,
             else:
                 status = "Needs review"
             target_cell = str(item.get("target_cell", "")).strip().upper()
-            rows.append((
+            row_values = (
                 item.get("field", ""), item.get("target_sheet", "Data"),
                 item.get("target_cell", ""), item.get("source_label", ""),
                 item.get("value", ""), item.get("page", ""),
@@ -427,7 +427,8 @@ def write_extraction_candidates_with_excel(path: str | Path,
                 item.get("holder_index", 1),
                 item.get("occurrence_role", "primary"),
                 item.get("primary_page", item.get("page", "")),
-            ))
+            )
+            rows.append(tuple(excel_com_literal_value(value) for value in row_values))
         if rows:
             ws.Range(f"A2:P{len(rows) + 1}").Value = tuple(rows)
         workbook.ForceFullCalculation = True

@@ -27,3 +27,10 @@ def excel_com_literal_value(value: object) -> object:
     if is_formula_like_text(value):
         return "'" + value
     return value
+
+
+def csv_safe_value(value: object) -> object:
+    """Prevent spreadsheet formula execution when a CSV is opened in Excel."""
+    if is_formula_like_text(value):
+        return "'" + value
+    return value

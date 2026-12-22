@@ -142,6 +142,32 @@ def test_csv_json_exports_and_one_page_report(tmp_path):
     assert report.stat().st_size > 500
 
 
+def test_batch_register_formula_like_values_are_written_as_text(tmp_path):
+    target = tmp_path / "formula-safe-register.xlsx"
+    append_batch_register(target, [{
+        "field": "Free-text note", "value": "=HYPERLINK(\"https://example.invalid\",\"open\")",
+        "target_cell": "E7", "_operator_approved": True,
+    }], "sample.pdf")
+    wb = load_workbook(target, data_only=False)
+    try:
+        cell = wb["AOF_Batch_Register"]["C2"]
+        assert cell.value == "=HYPERLINK(\"https://example.invalid\",\"open\")"
+        assert cell.data_type == "s"
+    finally:
+        wb.close()
+
+
+def test_csv_exports_prefix_formula_like_values(tmp_path):
+    path = export_candidates(tmp_path / "safe.csv", [{
+        "field": "=1+1", "value": "+SUM(1,2)", "source_label": "@name",
+    }])
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        row = next(csv.DictReader(handle))
+    assert row["field"] == "'=1+1"
+    assert row["value"] == "'+SUM(1,2)"
+    assert row["source_label"] == "'@name"
+
+
 def test_append_register_preserves_data_and_existing_records(tmp_path):
     path = tmp_path / "master.xlsx"
     wb = Workbook()

@@ -123,6 +123,25 @@ def test_native_prepare_preserves_source_and_validates_review_sheet(tmp_path, mo
     assert not excel.recalculated and excel.quit
 
 
+def test_native_review_sheet_writer_prefixes_formula_like_extracted_text(tmp_path, monkeypatch):
+    source = tmp_path / "working.xlsx"
+    source.write_bytes(b"working workbook")
+    review_sheet = FakeSheet("AOF_Extraction", (HEADERS,))
+    workbook = FakeWorkbook({"Data": FakeSheet("Data"), "AOF_Extraction": review_sheet})
+    install_fake_excel(monkeypatch, FakeExcel(workbook))
+
+    write_extraction_candidates_with_excel(source, [{
+        "field": "Test field", "target_sheet": "Data", "target_cell": "E6",
+        "source_label": "=FORMULA", "value": "=HYPERLINK(\"https://example.invalid\",\"open\")",
+        "page": 1, "source": "Native PDF text", "confidence": 99.0,
+    }])
+
+    row = review_sheet.data_range.Value[0]
+    assert row[3] == "'=FORMULA"
+    assert row[4] == "'=HYPERLINK(\"https://example.invalid\",\"open\")"
+    assert workbook.saved and workbook.closed
+
+
 def test_native_review_sheet_write_preserves_operator_corrections(tmp_path, monkeypatch):
     source = tmp_path / "working.xlsx"
     source.write_bytes(b"working workbook")
