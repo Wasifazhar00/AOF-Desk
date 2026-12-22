@@ -1,5 +1,6 @@
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -105,9 +106,6 @@ def install_fake_excel(monkeypatch, excel):
     package.client = client
     monkeypatch.setitem(sys.modules, "win32com", package)
     monkeypatch.setitem(sys.modules, "win32com.client", client)
-
-
-from pathlib import importlib
 
 
 def test_native_export_uses_selected_sheet_and_keeps_print_area(tmp_path, monkeypatch):
