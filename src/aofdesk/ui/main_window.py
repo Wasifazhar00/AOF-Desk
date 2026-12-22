@@ -2669,12 +2669,17 @@ class MainWindow(MainWindowPages, QMainWindow):
         section = self.section_filter.currentText() if hasattr(self, "section_filter") else "All sections"
         for row, candidate in enumerate(getattr(self, "candidates", [])):
             extra = bool(candidate.get("review_only"))
-            if view == "Extra PDF detections":
-                visible = extra
+            ignored = bool(candidate.get("ignored_by_operator"))
+            if view == "Ignored detections":
+                visible = extra and ignored
+            elif view == "Extra PDF detections":
+                visible = extra and not ignored
             elif view == "All fields":
-                visible = True
+                visible = not ignored
             else:
-                visible = not extra
+                visible = not extra and not ignored
+                if view == "Fields used by selected forms":
+                    visible = visible and bool(candidate.get("selected_form_relevant"))
                 if view == "Needs attention":
                     confidence = candidate.get("confidence")
                     threshold = candidate.get("confidence_threshold")
@@ -2693,6 +2698,30 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )).casefold()
                 visible = visible and query in searchable
             self.candidate_table.setRowHidden(row, not visible)
+    def ignore_selected_extra_detections(self):
+        """Hide selected unmapped PDF detections without deleting source evidence."""
+        rows = sorted({index.row() for index in self.candidate_table.selectionModel().selectedRows()})
+        changed = 0
+        for row in rows:
+            if 0 <= row < len(self.candidates) and self.candidates[row].get("review_only"):
+                self.candidates[row]["ignored_by_operator"] = True
+                changed += 1
+        self.candidate_view_combo.setCurrentText("Extra PDF detections")
+        self.filter_review_candidates()
+        self.status.setText(
+            f"Ignored {changed} extra PDF detection(s). They cannot update Excel and can be restored."
+        )
+
+    def restore_ignored_extra_detections(self):
+        """Restore every extra PDF detection hidden by the operator."""
+        changed = 0
+        for candidate in self.candidates:
+            if candidate.get("review_only") and candidate.pop("ignored_by_operator", False):
+                changed += 1
+        self.candidate_view_combo.setCurrentText("Extra PDF detections")
+        self.filter_review_candidates()
+        self.status.setText(f"Restored {changed} ignored PDF detection(s).")
+
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]

@@ -307,7 +307,7 @@ class MainWindowPages:
         self.candidate_search_input.textChanged.connect(self.filter_review_candidates)
         self.candidate_view_combo = QComboBox()
         self.candidate_view_combo.addItems([
-            "Required Excel fields", "Needs attention", "All fields", "Extra PDF detections",
+            "Required Excel fields", "Fields used by selected forms", "Needs attention", "All fields", "Extra PDF detections", "Ignored detections",
         ])
         self.candidate_view_combo.setToolTip(
             "Start with fields from your Excel Data sheet. Extra PDF detections are optional "
@@ -396,6 +396,10 @@ class MainWindowPages:
         menu.addAction("Apply safe high-confidence suggestions", self.apply_confidence_auto_accept)
         menu.addAction("Confirm this PDF form revision", self.approve_current_aof_revision)
         menu.addAction("Remember selected PDF label mapping", lambda: approve_selected_learning(self))
+        menu.addAction("Find fields used by the selected Excel forms", self.discover_form_fields)
+        menu.addSeparator()
+        menu.addAction("Remove selected extra PDF detections from this review", self.ignore_selected_extra_detections)
+        menu.addAction("Restore ignored PDF detections", self.restore_ignored_extra_detections)
         menu.addSeparator()
         menu.addAction("Keep all Excel fields unchanged", lambda: self.set_all_decisions("Keep"))
         menu.addAction("Mark all detected Excel fields for update", lambda: self.set_all_decisions("Update"))
