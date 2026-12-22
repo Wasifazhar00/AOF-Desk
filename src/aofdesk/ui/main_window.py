@@ -2809,6 +2809,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             if hasattr(self, "candidate_view_combo") else "Required Excel fields"
         )
         section = self.section_filter.currentText() if hasattr(self, "section_filter") else "All sections"
+        group = self.group_filter.currentText() if hasattr(self, "group_filter") else "All groups"
         selected_label_keys = None
         if hasattr(self, "pdf_label_list") and self.pdf_label_list.count():
             selected_label_keys = {
@@ -2850,6 +2851,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                     visible = visible and candidate_label_key in selected_label_keys
             if section != "All sections":
                 visible = visible and str(candidate.get("section") or "Unassigned") == section
+            if group != "All groups":
+                visible = visible and str(candidate.get("display_group") or "Other details") == group
             if query:
                 searchable = " ".join(str(candidate.get(key) or "") for key in (
                     "field", "value", "source_label", "source_urdu_label",
@@ -2917,6 +2920,11 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.pages = result["pages"]
         self.schema = result["schema"]
         self.candidates = result["candidates"]
+        from aofdesk.services.field_semantics import review_group_for_field
+        for candidate in self.candidates:
+            candidate["display_group"] = review_group_for_field(
+                candidate.get("field", ""), candidate.get("source_label", "")
+            )
         if hasattr(self, "pdf_label_list"):
             self.pdf_label_list.blockSignals(True)
             self.pdf_label_list.clear()
@@ -2943,6 +2951,14 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.section_filter.addItem(section)
             self.section_filter.setCurrentIndex(0)
             self.section_filter.blockSignals(False)
+        if hasattr(self, "group_filter"):
+            self.group_filter.blockSignals(True)
+            self.group_filter.clear()
+            self.group_filter.addItem("All groups")
+            for group in sorted({str(item.get("display_group") or "Other details") for item in self.candidates}):
+                self.group_filter.addItem(group)
+            self.group_filter.setCurrentIndex(0)
+            self.group_filter.blockSignals(False)
         quality = analyze_aof_candidates(self.candidates, self.schema)
         duplicate_by_field = {item["field"]: item for item in quality.get("duplicate_fields", [])}
         for candidate in self.candidates:
@@ -3112,7 +3128,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                             table_item.flags() & ~Qt.ItemFlag.ItemIsEditable
                         )
                     self.candidate_table.setItem(row, col, table_item)
-                self.candidate_table.setItem(row, 10, QTableWidgetItem(str(item.get("section") or "Unassigned")))
+                group_item = QTableWidgetItem(str(item.get("display_group") or "Other details"))
+                group_item.setToolTip("PDF section: " + str(item.get("section") or "Unassigned"))
+                group_item.setFlags(group_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.candidate_table.setItem(row, 10, group_item)
                 holder_display = f"Holder {item.get('holder_index', 1)} · {item.get('occurrence_role', '—')}"
                 self.candidate_table.setItem(row, 11, QTableWidgetItem(holder_display))
                 status_item = QTableWidgetItem(status_display)
