@@ -65,13 +65,23 @@ def test_page_and_region_ocr_caches_include_indra_setting(tmp_path, monkeypatch)
     monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "1")
     second_page = ocr.ocr_pdf_page_data(source, 0)
     second_region = ocr.ocr_pdf_region_data(source, 0, (0.1, 0.1, 0.9, 0.9))
+    monkeypatch.setenv("AOF_INDRA_MODEL_DIR", str(tmp_path / "model-a"))
+    third_page = ocr.ocr_pdf_page_data(source, 0)
+    third_region = ocr.ocr_pdf_region_data(source, 0, (0.1, 0.1, 0.9, 0.9))
+    monkeypatch.setenv("AOF_INDRA_MODEL_DIR", str(tmp_path / "model-b"))
+    fourth_page = ocr.ocr_pdf_page_data(source, 0)
+    fourth_region = ocr.ocr_pdf_region_data(source, 0, (0.1, 0.1, 0.9, 0.9))
 
     assert first_page["indra_enabled"] is False
     assert second_page["indra_enabled"] is True
+    assert third_page["indra_enabled"] is True
+    assert fourth_page["indra_enabled"] is True
     assert first_region["indra_enabled"] is False
     assert second_region["indra_enabled"] is True
-    assert page_calls == [False, True]
-    assert region_calls == [False, True]
+    assert third_region["indra_enabled"] is True
+    assert fourth_region["indra_enabled"] is True
+    assert page_calls == [False, True, True, True]
+    assert region_calls == [False, True, True, True]
     ocr._cached_page_ocr.cache_clear()
     ocr._cached_region_ocr.cache_clear()
 

@@ -390,6 +390,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.setCentralWidget(root)
         self.nav.setCurrentRow(0)
         self.set_ui_mode(self.mode_combo.currentText())
+        QTimer.singleShot(0, self.refresh_engine_status)
         QTimer.singleShot(650, self.offer_first_run_tour)
 
 
