@@ -619,42 +619,30 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.lynxtsr_weights_input.setText(selected)
 
     def refresh_engine_status(self):
-        """Show local engine and model availability without reading customer files."""
+        """Show every local extraction module and its truthful availability state."""
         if not hasattr(self, "engine_status_label"):
             return
         try:
-            from aofdesk.services.ocr import bundled_tesseract, validate_bundled_ocr_assets
-            from aofdesk.services.indra_runtime import indra_status
-            from aofdesk.services.lynxtsr_runtime import runtime_status
+            from aofdesk.services.engine_coordinator import collect_engine_inventory
 
-            binary = bundled_tesseract()
-            ocr_warnings = validate_bundled_ocr_assets()
-            indra = indra_status()
-            lynx = runtime_status()
+            inventory = collect_engine_inventory()
             lines = [
-                "Tesseract: " + (
-                    "available · English and Urdu models verified"
-                    if binary and not ocr_warnings else
-                    "needs attention · " + ("; ".join(ocr_warnings) or "executable missing")
-                ),
+                "COORDINATED LOCAL EXTRACTION · live module inventory",
                 "Thorough OCR: " + ("enabled" if self._environment_flag("AOF_OCR_THOROUGH") else "disabled"),
-                "Urdu label verification: " + ("enabled" if self._environment_flag("AOF_URDU_LABEL_OCR") else "disabled"),
-                "Indra: " + (
-                    f"ready · package {indra.get('package_version')} · multilingual model files present"
-                    if indra.get("package_version") and indra.get("model_files_found") else
-                    "unavailable · package/model assets incomplete"
-                ) + f" · second opinion {'enabled' if self._environment_flag('AOF_INDRA_SECOND_OPINION') else 'disabled'}",
-                "LynxTSR: " + (
-                    f"ready · package {lynx.get('package_version')} · structure weights present"
-                    if lynx.get("package_version") and lynx.get("model_files_found") else
-                    "unavailable · package/model assets incomplete"
-                ) + f" · structure refinement {'enabled' if self._environment_flag('AOF_LYNXTSR_ENABLED') else 'disabled'}",
             ]
-            if indra.get("missing_model_files"):
-                lines.append("Indra missing: " + ", ".join(indra["missing_model_files"]))
-            if not lynx.get("model_files_found"):
-                lines.append("LynxTSR: verify eyes_splitter.onnx and head.onnx in the selected weights folder.")
-            lines.append("All engines run locally. Model output remains review-only; no customer value is auto-approved.")
+            for engine in inventory:
+                state = str(engine.get("state") or "unknown").replace("_", " ").upper()
+                enabled = "enabled" if engine.get("enabled") else "disabled"
+                lines.append(
+                    f"{engine['name']}: {state} · {enabled}\n  {engine.get('role', '')}"
+                )
+                reason = str(engine.get("reason") or "").strip()
+                if reason:
+                    lines.append("  Attention: " + reason)
+            lines.append(
+                "All processing is local. Independent model output is evidence only; "
+                "no uncertain value is auto-approved or written to Excel."
+            )
             self.engine_status_label.setText("\n".join(lines))
         except Exception as exc:
             self.engine_status_label.setText(
@@ -2515,6 +2503,30 @@ class MainWindow(MainWindowPages, QMainWindow):
                 summary += "\n\nAPPLICANT STRUCTURE NEEDS ATTENTION — " + " ".join(self.applicant_review["issues"])
             if result.get("rule_warnings"):
                 summary += "\nSaved region rule warnings: " + "; ".join(result["rule_warnings"][:3])
+            extraction_diagnostics = result.get("diagnostics") or {}
+            coordinator = extraction_diagnostics.get("engine_coordinator") or {}
+            inventory = coordinator.get("inventory") or []
+            if inventory:
+                summary += "\n\nCOORDINATED ENGINE RUN"
+                for engine in inventory:
+                    summary += (
+                        f"\n{engine.get('name')}: "
+                        + str(engine.get("state", "unknown")).replace("_", " ")
+                    )
+                ocr_summary = coordinator.get("ocr_summary") or {}
+                if ocr_summary.get("pages_processed"):
+                    summary += (
+                        f"\nScanned pages: {ocr_summary['pages_processed']} · "
+                        f"Tesseract: {ocr_summary['tesseract_pages']} · "
+                        f"Indra independent reads: {ocr_summary['indra_pages']} · "
+                        f"Indra unavailable: {ocr_summary['indra_unavailable_pages']} · "
+                        f"OCR disagreements: {ocr_summary['disagreement_pages']}"
+                    )
+                tiny_ai_count = extraction_diagnostics.get("tiny_ai_suggestion_count", 0)
+                summary += (
+                    f"\nTiny AI: {tiny_ai_count} unmapped label(s) have suggested destinations "
+                    "(suggestions only; review required)."
+                )
             self.pdf_summary.setText(summary)
             self.status.setText("PDF extraction complete · review extracted values before updating Data")
             if not candidates:
