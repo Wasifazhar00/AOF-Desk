@@ -737,3 +737,27 @@ def test_extra_pdf_detections_can_be_ignored_and_restored(qapp):
     assert "ignored_by_operator" not in window.candidates[0]
     assert not window.candidate_table.isRowHidden(0)
     window.close()
+
+
+def test_learning_page_explains_simple_training_and_each_action(qapp):
+    from PySide6.QtWidgets import QLabel
+    window = MainWindow()
+    learning_page = window.stack.widget(5).widget()
+    buttons = {b.text(): b for b in learning_page.findChildren(QPushButton)}
+    assert "not saved until you verify" in buttons["Suggest field meaning · offline"].toolTip()
+    assert "verified" in buttons["Save learning rule"].toolTip()
+    assert any(
+        "THE SIMPLE WAY TO TEACH AOF DESK" in label.text()
+        for label in learning_page.findChildren(QLabel)
+    )
+    window.close()
+
+
+def test_help_centre_explains_all_learning_methods(qapp):
+    dialog = HelpCenterDialog()
+    dialog.search.setText("dry run")
+    assert any(
+        dialog.topics.item(i).text() == "What each learning tool does"
+        for i in range(dialog.topics.count())
+    )
+    dialog.close()
