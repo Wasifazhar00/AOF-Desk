@@ -543,7 +543,7 @@ class MainWindowPages:
 
         actions = QHBoxLayout()
         action_help = {
-            "Suggest field meaning · offline": "Step 1 · Get possible English Data fields for the printed label. Suggestions are not saved until you verify and save.",
+            "Tiny AI · suggest field meaning": "Step 1 · Get possible English Data fields for the printed label. Suggestions are not saved until you verify and save.",
             "Save learning rule": "Step 2 · Save the verified printed-label → Data-field mapping for the selected form profile.",
             "Remove selected": "Delete the selected local rule. This does not change the PDF or Excel workbook.",
             "Test against current PDF": "Dry run only · check whether this rule matches the current PDF. It does not write to Excel or change the rule.",
