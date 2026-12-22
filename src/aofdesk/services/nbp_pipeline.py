@@ -162,7 +162,7 @@ def _split_address_line_candidates(candidates: list[dict]) -> None:
     # First choice: the PDF supplied a separately labelled City/Tehsil.
     if second_line:
         suffix = re.search(
-            rf"(?i)(?:[\\s,;:/\\-]+){re.escape(second_line)}\\s*$",
+            rf"(?i)(?:[\s,;:/\-]+){re.escape(second_line)}\s*$",
             full_line,
         )
         if suffix:
@@ -184,7 +184,7 @@ def _split_address_line_candidates(candidates: list[dict]) -> None:
         if usable:
             split_at = min(usable, key=lambda match: abs(match.start() - midpoint)).end()
     if split_at is None:
-        boundaries = [match.end() for match in re.finditer(r"\\s+", full_line)
+        boundaries = [match.end() for match in re.finditer(r"\s+", full_line)
                       if match.start() > 0 and match.end() < len(full_line)]
         if boundaries:
             split_at = min(boundaries, key=lambda point: abs(point - midpoint))
