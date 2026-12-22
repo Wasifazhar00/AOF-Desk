@@ -60,6 +60,8 @@ class FakeSheets:
         self.selection = None
 
     def __call__(self, key):
+        if isinstance(key, int):
+            return list(self.items.values())[key - 1]
         self.selection = key
         if isinstance(key, tuple):
             return FakeSheetGroup([self.items[name] for name in key])
