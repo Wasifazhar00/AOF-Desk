@@ -9,6 +9,7 @@ on:
       - "src/aofdesk/services/nbp_table_extraction.py"
       - "src/aofdesk/services/pdf_reader.py"
       - "src/aofdesk/services/field_extract.py"
+      - "tests/test_field_extract.py"
       - "src/aofdesk/services/nbp_pipeline.py"
       - "src/aofdesk/services/aof_workflow.py"
       - "tests/test_aof_workflow.py"
