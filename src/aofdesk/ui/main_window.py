@@ -1091,6 +1091,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.form_discovery_table.setUpdatesEnabled(True)
             self.candidate_table.viewport().update()
             self.form_discovery_table.viewport().update()
+        # Refresh the review filter now that form-linked Data destinations are known.
+        self.filter_review_candidates()
         if result["has_direct_links"]:
             detail = (
                 f"Found {result['matched_fields']} of {result['all_fields']} Data fields directly "
