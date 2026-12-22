@@ -2828,11 +2828,11 @@ class MainWindow(MainWindowPages, QMainWindow):
                 if view == "Fields used by selected forms":
                     visible = visible and bool(candidate.get("selected_form_relevant"))
                 if view in ("Updated values", "Same values", "Not found", "Needs correction"):
-                visible = visible and candidate.get("review_status") == {
-                    "Updated values": "Updated", "Same values": "Same",
-                    "Not found": "Not found", "Needs correction": "Needs correction",
-                }[view]
-            if view == "Needs attention":
+                    visible = visible and candidate.get("review_status") == {
+                        "Updated values": "Updated", "Same values": "Same",
+                        "Not found": "Not found", "Needs correction": "Needs correction",
+                    }[view]
+                if view == "Needs attention":
                     confidence = candidate.get("confidence")
                     threshold = candidate.get("confidence_threshold")
                     visible = visible and bool(
