@@ -90,6 +90,14 @@ def test_save_rejects_formula_cells_ranges_and_duplicate_destinations(tmp_path):
         save_cell_updates(source, tmp_path / "range.xlsx", [
             {"sheet": "Data", "cell": "A2:B3", "decision": "update", "value": "replace"}
         ])
+    with pytest.raises(ValueError, match="outside the Excel worksheet"):
+        save_cell_updates(source, tmp_path / "out-of-bounds.xlsx", [
+            {"sheet": "Data", "cell": "XFE1", "decision": "update", "value": "replace"}
+        ])
+    with pytest.raises(ValueError, match="outside the Excel worksheet"):
+        save_cell_updates(source, tmp_path / "out-of-bounds-row.xlsx", [
+            {"sheet": "Data", "cell": "A1048577", "decision": "update", "value": "replace"}
+        ])
     with pytest.raises(ValueError, match="Multiple approved changes"):
         save_cell_updates(source, tmp_path / "duplicate.xlsx", [
             {"sheet": "Data", "cell": "A2", "decision": "update", "value": "first"},

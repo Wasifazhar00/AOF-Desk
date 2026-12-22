@@ -542,11 +542,7 @@ def clear_customer_values_ooxml(path: str | Path, cells: list[str]) -> Path:
     import xml.etree.ElementTree as ET
 
     target = Path(path).expanduser().resolve()
-    unique_cells = list(dict.fromkeys(
-        str(cell).strip().upper() for cell in cells if str(cell).strip()
-    ))
-    if any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell) for cell in unique_cells):
-        raise ValueError("A customer reset contains an invalid Data destination cell.")
+    unique_cells = list(dict.fromkeys(normalize_single_cell_address(cell) for cell in cells))
     if not unique_cells:
         return target
 
@@ -643,11 +639,8 @@ def clear_customer_values_ooxml(path: str | Path, cells: list[str]) -> Path:
 
 def clear_customer_values_compat(path: str | Path, cells: list[str]) -> Path:
     """Clear only the supplied Data value cells in an app-owned compatibility copy."""
-    import re
     target = Path(path).expanduser().resolve()
-    unique_cells = list(dict.fromkeys(str(cell).strip().upper() for cell in cells if str(cell).strip()))
-    if any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell) for cell in unique_cells):
-        raise ValueError("A customer reset contains an invalid Data destination cell.")
+    unique_cells = list(dict.fromkeys(normalize_single_cell_address(cell) for cell in cells))
     wb = load_workbook(target, keep_vba=target.suffix.casefold() == ".xlsm")
     try:
         if "Data" not in wb.sheetnames:
