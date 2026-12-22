@@ -475,3 +475,48 @@ def test_scanned_aof_routing_rejects_substantial_unrelated_native_text(monkeypat
         {"field": "Mobile No", "pdf_label": "Mobile No"},
     ])
     assert not pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")
+
+
+def test_complete_one_line_address_is_split_across_two_data_fields_without_loss():
+    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+
+    candidates = [
+        {"field": "Address Line 1", "value": "HOUSE 12, MODEL TOWN, LAYYAH",
+         "source_label": "Present Address", "page": 1, "confidence": 98},
+        {"field": "Address Line 2", "value": "", "not_found": True},
+    ]
+    _split_address_line_candidates(candidates)
+
+    assert candidates[0]["value"] == "HOUSE 12,"
+    assert candidates[1]["value"] == "MODEL TOWN, LAYYAH"
+    assert candidates[0]["address_original_value"] == "HOUSE 12, MODEL TOWN, LAYYAH"
+    assert candidates[1]["address_original_value"] == "HOUSE 12, MODEL TOWN, LAYYAH"
+    assert candidates[1]["not_found"] is False
+    assert candidates[1]["source"] == "Split from complete PDF address"
+    assert (candidates[0]["value"] + " " + candidates[1]["value"]).replace(" ", " ") == "HOUSE 12, MODEL TOWN, LAYYAH"
+
+
+def test_one_line_address_without_punctuation_splits_at_word_boundary():
+    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+
+    candidates = [
+        {"field": "Address Line 1", "value": "HOUSE 12 MODEL TOWN NEAR MAIN ROAD"},
+        {"field": "Address Line 2", "value": "", "not_found": True},
+    ]
+    _split_address_line_candidates(candidates)
+    assert candidates[0]["value"] and candidates[1]["value"]
+    assert " ".join((candidates[0]["value"] + " " + candidates[1]["value"]).split()) == (
+        "HOUSE 12 MODEL TOWN NEAR MAIN ROAD"
+    )
+
+
+def test_address_split_does_not_overwrite_an_existing_separate_city():
+    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+
+    candidates = [
+        {"field": "Address Line 1", "value": "HOUSE 12, MODEL TOWN, LAYYAH"},
+        {"field": "Address Line 2", "value": "LAYYAH"},
+    ]
+    _split_address_line_candidates(candidates)
+    assert candidates[0]["value"] == "HOUSE 12, MODEL TOWN"
+    assert candidates[1]["value"] == "LAYYAH"
