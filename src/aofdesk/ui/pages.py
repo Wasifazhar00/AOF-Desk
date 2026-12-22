@@ -460,6 +460,24 @@ class MainWindowPages:
         intro.setWordWrap(True)
         box.addWidget(intro)
 
+        beginner_guide = QLabel(
+            "THE SIMPLE WAY TO TEACH AOF DESK\n"
+            "1. Correct a wrong PDF label in Extract & Review, then choose Remember mapping. "
+            "This teaches which Data field that printed label means.\n"
+            "2. If the value is in an unusual place, select the review row and use "
+            "Read a selected PDF area. Check the OCR result, then approve the reusable region.\n"
+            "3. If AOF Desk is unsure what a label means, use Suggest field meaning · offline. "
+            "It only proposes choices; you must verify and Save learning rule.\n"
+            "4. Use Test against current PDF to check a rule without changing Excel. "
+            "Learning never stores the customer's extracted value."
+        )
+        beginner_guide.setWordWrap(True)
+        beginner_guide.setObjectName("actionCard")
+        beginner_guide.setStyleSheet(
+            "background:#edf4ff;border:1px solid #d6e4f8;border-radius:10px;padding:12px;"
+        )
+        box.addWidget(beginner_guide)
+
         tabs = QTabWidget()
         self.learning_tabs = tabs
 
@@ -490,14 +508,33 @@ class MainWindowPages:
         self.operator_input.setPlaceholderText("Operator name (optional, local audit only)")
         self.field_type_input = QLineEdit()
         self.field_type_input.setPlaceholderText("Format hint (optional: CNIC, phone, date, IBAN…)")
+        field_help = {
+            self.alias_input: "The exact wording printed beside the value on the PDF. Example: Client Full Name.",
+            self.urdu_alias_input: "Optional Urdu wording for the same printed label. It points to the same Data field.",
+            self.field_input: "Choose the exact English field name from the Excel Data sheet. Do not enter the customer's value here.",
+            self.form_input: "The PDF form profile. Keep the detected profile; avoid global rules unless the meaning is identical on every form.",
+            self.sheet_input: "Learning is limited to the Data master sheet.",
+            self.cell_input: "Optional exact Data cell. Use this when the same printed label appears for different fields.",
+            self.field_type_input: "Optional format hint such as CNIC, phone, date or IBAN. It helps validation; it does not teach OCR.",
+            self.operator_input: "Optional local audit label. No customer information is stored here.",
+        }
         for widget in (self.alias_input, self.urdu_alias_input, self.field_input,
                        self.form_input, self.sheet_input, self.cell_input,
                        self.field_type_input, self.operator_input):
+            widget.setToolTip(field_help[widget])
             editor.addWidget(widget)
         rules_box.addLayout(editor)
         rules_box.addWidget(self.allow_global_rule)
 
         actions = QHBoxLayout()
+        action_help = {
+            "Suggest field meaning · offline": "Step 1 · Get possible English Data fields for the printed label. Suggestions are not saved until you verify and save.",
+            "Save learning rule": "Step 2 · Save the verified printed-label → Data-field mapping for the selected form profile.",
+            "Remove selected": "Delete the selected local rule. This does not change the PDF or Excel workbook.",
+            "Test against current PDF": "Dry run only · check whether this rule matches the current PDF. It does not write to Excel or change the rule.",
+            "Choose conflict winner": "Use only when one printed label points to multiple Data destinations. Select the correct rule first; competing rules are disabled, not deleted.",
+            "Merge selected · same destination only": "Combine alternate English/Urdu spellings only when they all mean the same Data field and target cell.",
+        }
         for label, callback in (
             ("Suggest field meaning · offline", self.suggest_field_meaning_offline),
             ("Save learning rule", self.teach_label),
@@ -507,6 +544,7 @@ class MainWindowPages:
             ("Merge selected · same destination only", self.merge_selected_learning_rules),
         ):
             button = QPushButton(label)
+            button.setToolTip(action_help[label])
             button.clicked.connect(callback)
             actions.addWidget(button)
         rules_box.addLayout(actions)
@@ -586,9 +624,15 @@ class MainWindowPages:
         advanced_box.addWidget(self.learning_region_table)
         region_preview_actions = QHBoxLayout()
         scan_anchors = QPushButton("Scan current PDF for matching anchors")
+        scan_anchors.setToolTip(
+            "Advanced · compare saved page regions with this PDF. The scan is read-only and only exact layout fingerprints qualify."
+        )
         scan_anchors.clicked.connect(self.preview_saved_region_anchors)
         region_preview_actions.addWidget(scan_anchors)
         apply_anchor = QPushButton("Apply selected anchor to selected review field")
+        apply_anchor.setToolTip(
+            "Advanced · reuse the selected saved region for the currently selected review field. Confirm the form and field before applying."
+        )
         apply_anchor.clicked.connect(self.apply_selected_region_anchor)
         region_preview_actions.addWidget(apply_anchor)
         advanced_box.addLayout(region_preview_actions)
