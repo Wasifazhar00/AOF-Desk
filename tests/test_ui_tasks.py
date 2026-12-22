@@ -12,6 +12,7 @@ from aofdesk.services.ui_tasks import (
     make_legacy_extraction_task,
     make_read_corrections_task,
     make_startup_asset_check_task,
+    make_region_anchor_preview_task,
 )
 
 
@@ -306,3 +307,41 @@ def test_new_customer_task_uses_ooxml_reset_without_starting_excel(tmp_path, mon
     assert working_check["Data"]["E1"].value is None
     assert working_check["Form"]["A1"].value == "=Data!E1"
     working_check.close()
+
+
+
+def test_region_anchor_preview_task_finds_only_exact_layout_matches(tmp_path):
+    import fitz
+    from aofdesk.services.learning import LabelLearningStore
+
+    pdf_path = tmp_path / "region-preview.pdf"
+    document = fitz.open()
+    page = document.new_page(width=612, height=792)
+    page.insert_text((72, 72), "Account Opening Form")
+    page.insert_text((72, 110), "Account Number")
+    page_text = page.get_text("text")
+    document.save(pdf_path)
+    document.close()
+
+    fingerprint = LabelLearningStore.page_template_fingerprint([612.0, 792.0], page_text)
+    rules = [
+        {
+            "enabled": True, "form": "AOF", "alias": "Account Number",
+            "field": "Account Number", "target_sheet": "Data", "target_cell": "D5",
+            "region_anchor": {
+                "template_fingerprint": fingerprint, "rect": [70, 95, 220, 125],
+            },
+        },
+        {
+            "enabled": True, "form": "AOF", "alias": "Wrong page",
+            "field": "Wrong", "target_cell": "D6",
+            "region_anchor": {
+                "template_fingerprint": "not-the-current-layout", "rect": [1, 1, 2, 2],
+            },
+        },
+    ]
+    task = make_region_anchor_preview_task(pdf_path, "AOF", rules)
+    result = task(lambda *args: None, _Token())
+    assert result["mode"] == "region_anchor_preview"
+    assert len(result["matches"]) == 1
+    assert result["matches"][0]["target_cell"] == "D5"
