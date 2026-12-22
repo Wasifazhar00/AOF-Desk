@@ -60,7 +60,8 @@ on:
       - "tests/test_nbp_table_extraction.py"
       - "scripts/benchmark_nbp.py"
       - "tests/test_benchmark_nbp.py"
-      - "benchmarks/README.md"
+      - "src/aofdesk/services/review_status.py"
+      - "tests/test_review_status.py"
       - ".github/workflows/nbp-p0-tests.yml"
   workflow_dispatch:
 
