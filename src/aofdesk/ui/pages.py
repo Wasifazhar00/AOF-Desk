@@ -388,13 +388,17 @@ class MainWindowPages:
         self.extract_button = QPushButton("Run extraction again")
         self.extract_button.setObjectName("primaryButton")
         self.extract_button.clicked.connect(self.run_extraction)
-        region = QPushButton("Read a selected PDF area")
+        correct = QPushButton("Correct selected field…")
+        correct.setToolTip("Edit the selected field value directly. The correction stays in review until you approve it.")
+        correct.clicked.connect(self.correct_selected_candidate)
+        region = QPushButton("Select PDF text / area for field")
         region.setToolTip(
             "Use this when a value is missing or unclear. Select the value on the PDF, "
             "then check the OCR suggestion before using it."
         )
         region.clicked.connect(lambda: select_pdf_region(self))
         action_row.addWidget(self.extract_button)
+        action_row.addWidget(correct)
         action_row.addWidget(region)
         self.undo_review_button = QPushButton("Undo")
         self.undo_review_button.setToolTip("Undo your last review change.")
@@ -407,6 +411,10 @@ class MainWindowPages:
         action_row.addWidget(self.undo_review_button)
         action_row.addWidget(self.redo_review_button)
 
+        ai_tools = QPushButton("AI & Urdu tools")
+        ai_tools.setToolTip("Open local AI/OCR engines, Urdu recognition settings and engine health.")
+        ai_tools.clicked.connect(self.open_ai_tools)
+        action_row.addWidget(ai_tools)
         more = QToolButton()
         more.setText("More tools ▾")
         more.setToolTip("Optional tools for difficult PDFs, exports, reports and advanced review.")
@@ -461,12 +469,12 @@ class MainWindowPages:
         box.addWidget(intro)
 
         beginner_guide = QLabel(
-            "THE SIMPLE WAY TO TEACH AOF DESK\n"
-            "1. Correct a wrong PDF label in Extract & Review, then choose Remember mapping. "
+            "TEACH AOF DESK — SIMPLE STEPS\n"
+            "1. In Extract & Review, select a field and correct its value or PDF label. "
             "This teaches which Data field that printed label means.\n"
-            "2. If the value is in an unusual place, select the review row and use "
-            "Read a selected PDF area. Check the OCR result, then approve the reusable region.\n"
-            "3. If AOF Desk is unsure what a label means, use Suggest field meaning · offline. "
+            "2. If the value is in an unusual place, select its row and use "
+            "Select PDF text / area for field. Drag over the value and verify the result.\n"
+            "3. To remember a different printed label, choose Remember mapping after correction. 
             "It only proposes choices; you must verify and Save learning rule.\n"
             "4. Use Test against current PDF to check a rule without changing Excel. "
             "Learning never stores the customer's extracted value."
