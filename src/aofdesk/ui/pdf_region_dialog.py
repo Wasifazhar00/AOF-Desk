@@ -109,8 +109,8 @@ class SelectionLabel(QLabel):
         return (
             rect.left() / width,
             rect.top() / height,
-            rect.right() / width,
-            rect.bottom() / height,
+            min(1.0, (rect.right() + 1) / width),
+            min(1.0, (rect.bottom() + 1) / height),
         )
 
 
@@ -130,8 +130,8 @@ class PDFRegionDialog(QDialog):
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
-            "Choose the page, then drag a rectangle around the field value. "
-            "Select the value only where possible; do not include nearby fields."
+            "Choose the page, click a recognized word or drag around the complete field value. "
+            "Use a tight selection and avoid nearby fields."
         ))
         page_row = QHBoxLayout()
         page_row.addWidget(QLabel("PDF page"))

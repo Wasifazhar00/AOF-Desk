@@ -919,10 +919,12 @@ class MainWindow(MainWindowPages, QMainWindow):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return 0
 
+        unresolved_indices = {index for index, _, _, _ in unresolved}
         occupied = {
             (str(item.get("target_sheet") or "Data").casefold(),
              str(item.get("target_cell") or "").replace("$", "").upper())
-            for item in self.candidates if str(item.get("target_cell") or "").strip()
+            for index, item in enumerate(self.candidates)
+            if index not in unresolved_indices and str(item.get("target_cell") or "").strip()
         }
         applied, conflicts = 0, []
         for row, (candidate_index, combo) in enumerate(choices):
