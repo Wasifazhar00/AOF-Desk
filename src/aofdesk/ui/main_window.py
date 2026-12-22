@@ -776,9 +776,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         return value
     def _candidate_item_changed(self, item):
         """Keep review edits pending; learning requires a separate approval action."""
-        if getattr(self, "_loading_candidates", False) or item is None:
+        if (getattr(self, "_loading_candidates", False)
+                or getattr(self, "_review_history_replaying", False) or item is None):
             return
         row = item.row()
+        previous_replaying = getattr(self, "_review_history_replaying", False)
+        manual_value_edit = item.column() == 1
+        if manual_value_edit:
+            # Suppress nested itemChanged signals caused by updating status,
+            # provenance and decision cells for this same manual correction.
+            self._review_history_replaying = True
         # Capture the pre-edit snapshot before any dependent status/decision
         # updates can emit additional table signals.
         manual_edit_before = None
@@ -858,6 +865,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                     table_item.setText(display)
             self._offer_learning_suggestion(row)
         if item.column() in (1, 7, 9):
+            if manual_value_edit:
+                self._review_history_replaying = previous_replaying
             self._record_review_change(row, before_state=manual_edit_before)
 
     def _capture_review_row(self, row):
