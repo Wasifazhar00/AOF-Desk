@@ -411,8 +411,15 @@ class MainWindowPages:
         action_row.addWidget(self.undo_review_button)
         action_row.addWidget(self.redo_review_button)
 
-        ai_tools = QPushButton("AI & Urdu tools")
-        ai_tools.setToolTip("Open local AI/OCR engines, Urdu recognition settings and engine health.")
+        tiny_ai = QPushButton("Tiny AI · suggest field mapping")
+        tiny_ai.setToolTip(
+            "Run the built-in offline bilingual field matcher on the selected PDF label. "
+            "It suggests a Data destination; you must verify and save the learning rule."
+        )
+        tiny_ai.clicked.connect(self.tiny_ai_suggest_selected_mapping)
+        action_row.addWidget(tiny_ai)
+        ai_tools = QPushButton("AI models & OCR status")
+        ai_tools.setToolTip("Open local OCR/model controls, model names, availability and health checks.")
         ai_tools.clicked.connect(self.open_ai_tools)
         action_row.addWidget(ai_tools)
         more = QToolButton()
@@ -544,7 +551,7 @@ class MainWindowPages:
             "Merge selected · same destination only": "Combine alternate English/Urdu spellings only when they all mean the same Data field and target cell.",
         }
         for label, callback in (
-            ("Suggest field meaning · offline", self.suggest_field_meaning_offline),
+            ("Tiny AI · suggest field meaning", self.suggest_field_meaning_offline),
             ("Save learning rule", self.teach_label),
             ("Remove selected", self.remove_selected_rule),
             ("Test against current PDF", self.test_learning_rule),
