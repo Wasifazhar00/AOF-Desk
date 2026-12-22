@@ -126,6 +126,9 @@ def test_native_export_uses_selected_sheet_and_keeps_print_area(tmp_path, monkey
     assert output.read_bytes().startswith(b"%PDF-")
     assert workbook.Worksheets.selection == "Application Form"
     assert workbook.ActiveSheet.export_args["IgnorePrintAreas"] is False
+    assert excel.Calculation == -4135
+    assert excel.CalculateBeforeSave is False
+    assert excel.AskToUpdateLinks is False
     assert workbook.closed and excel.quit
 
 
