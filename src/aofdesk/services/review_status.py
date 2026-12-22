@@ -27,7 +27,7 @@ def classify_candidate(candidate: dict, existing_value) -> tuple[str, str]:
         return "Needs correction", "Check the extraction warning before updating"
     confidence = candidate.get("confidence")
     threshold = candidate.get("confidence_threshold")
-    if confidence is None or (threshold is not None and confidence < threshold):
+    if not candidate.get("manual_verified") and (confidence is None or (threshold is not None and confidence < threshold)):
         return "Needs correction", "Confidence is below the field's acceptance threshold"
     if existing_value is None or not str(existing_value).strip():
         return "Updated", "PDF contains a value; Excel destination is blank"
