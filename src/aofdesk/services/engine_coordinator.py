@@ -139,12 +139,26 @@ def compare_ocr_text(primary: str, independent: str) -> dict:
             "reason": "One OCR engine returned no text.",
         }
     similarity = SequenceMatcher(None, left, right, autojunk=False).ratio()
+    # Character similarity alone is unsafe for banking identifiers: a single
+    # changed digit in a ten-digit account number can still score above 0.97.
+    # Compare digit-bearing tokens independently and always route a mismatch
+    # to review, even when the surrounding sentence is otherwise identical.
+    digit_token = re.compile(r"\\w*\\d\\w*", re.UNICODE)
+    primary_identifiers = digit_token.findall(left)
+    independent_identifiers = digit_token.findall(right)
+    identifier_mismatch = primary_identifiers != independent_identifiers
+    agrees = similarity >= 0.92 and not identifier_mismatch
     return {
-        "status": "agree" if similarity >= 0.92 else "review_disagreement",
+        "status": "agree" if agrees else "review_disagreement",
         "similarity": round(similarity, 4),
         "primary_characters": len(left),
         "independent_characters": len(right),
-        "reason": "" if similarity >= 0.92 else "Independent OCR outputs differ; retain both as review evidence.",
+        "identifier_mismatch": identifier_mismatch,
+        "reason": "" if agrees else (
+            "Numeric or alphanumeric identifier tokens differ; verify against the PDF."
+            if identifier_mismatch else
+            "Independent OCR outputs differ; retain both as review evidence."
+        ),
     }
 
 
