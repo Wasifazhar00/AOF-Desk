@@ -127,7 +127,18 @@ def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
             if progress_cb:
                 progress_cb("full-page OCR", completed - 1, len(scans), None,
                             f"Recognizing scanned page {index + 1} ({completed} of {len(scans)})…")
-            _, words, page_run = _ocr_one((str(source), index, tesseract))
+            ocr_result = _ocr_one((str(source), index, tesseract))
+            # Preserve compatibility with integrations/tests that provide the
+            # historical two-item OCR worker result.
+            if len(ocr_result) == 2:
+                _, words = ocr_result
+                page_run = {
+                    "page": index + 1,
+                    "tesseract": {"status": "candidate" if words else "empty"},
+                    "indra": {"status": "not_run", "reason": "No independent-engine report was supplied."},
+                }
+            else:
+                _, words, page_run = ocr_result
             if engine_diagnostics is not None:
                 engine_diagnostics.setdefault("ocr_page_runs", []).append(page_run)
             page = document[index]
