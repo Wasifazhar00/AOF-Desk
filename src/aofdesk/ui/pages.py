@@ -350,7 +350,7 @@ class MainWindowPages:
         self.candidate_table.setHorizontalHeaderLabels(
             ["English field", "Candidate value", "PDF page", "Provenance",
              "Confidence", "Target", "Mapping", "PDF label (editable)", "Source bbox", "Decision",
-             "Section", "Holder / echo", "Excel comparison"])
+             "Data group", "Holder / echo", "Excel comparison"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         self.candidate_table.setAlternatingRowColors(True)
         self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
