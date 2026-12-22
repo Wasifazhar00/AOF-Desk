@@ -7,6 +7,7 @@ handled by the dedicated Urdu-region pipeline, which has the correct shaping/fon
 from __future__ import annotations
 
 from pathlib import Path
+import os
 
 import pymupdf
 
@@ -45,11 +46,33 @@ def _is_scan(page: pymupdf.Page) -> bool:
 
 
 def _ocr_one(job):
-    """Return OCR word boxes in PDF points using the bundled application OCR."""
+    """Run primary OCR plus an independent Indra pass on every scanned page."""
     path, index, _tesseract = job
     from aofdesk.services.ocr import ocr_pdf_page_data
 
     data = ocr_pdf_page_data(path, index, languages="eng+urd")
+    indra = data.get("indra_second_opinion")
+    indra_enabled = os.environ.get("AOF_INDRA_SECOND_OPINION", "1").strip().casefold() not in {
+        "0", "false", "no", "off",
+    }
+    # Low-confidence OCR already invokes Indra. Strong Tesseract output still
+    # receives an independent pass so primary confidence cannot hide errors.
+    if indra is None and indra_enabled:
+        try:
+            from PIL import Image
+            from aofdesk.services.indra_runtime import run_indra_second_opinion
+            with pymupdf.open(path) as source_document:
+                page = source_document[index]
+                pixmap = page.get_pixmap(
+                    matrix=pymupdf.Matrix(300 / 72, 300 / 72), alpha=False
+                )
+                image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+            indra = run_indra_second_opinion(image, str(data.get("text") or ""))
+        except Exception as exc:
+            indra = {
+                "status": "error", "engine": "Indra multilingual OCR",
+                "reason": f"{type(exc).__name__}: {str(exc)[:240]}",
+            }
     words = []
     for box in data.get("word_boxes", []):
         x0, y0, x1, y1, word, confidence = box
@@ -61,11 +84,33 @@ def _ocr_one(job):
         if float(confidence or 0) < 25:
             continue
         words.append((float(x0), float(y0), float(x1), float(y1), word))
-    return index, words
+    from aofdesk.services.engine_coordinator import compare_ocr_text
+    primary_text = str(data.get("text") or "")
+    indra_text = str((indra or {}).get("text") or "")
+    page_run = {
+        "page": index + 1,
+        "tesseract": {
+            "status": "candidate" if primary_text.strip() else "empty",
+            "word_count": int(data.get("word_count") or len(words)),
+            "mean_confidence": data.get("mean_word_confidence"),
+            "engine": data.get("engine", "Tesseract"),
+        },
+        "indra": {
+            "status": (indra or {}).get("status", "not_run"),
+            "engine": (indra or {}).get("engine", "Indra multilingual OCR"),
+            "reason": (indra or {}).get("reason", ""),
+            "line_count": len((indra or {}).get("lines") or []),
+            "mean_confidence_raw": (indra or {}).get("mean_confidence_raw"),
+        },
+    }
+    if (indra or {}).get("status") == "candidate":
+        page_run["comparison"] = compare_ocr_text(primary_text, indra_text)
+    return index, words, page_run
 
 
 def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
-                   progress_cb=None, cancel_token=None) -> list[int]:
+                   progress_cb=None, cancel_token=None,
+                   engine_diagnostics: dict | None = None) -> list[int]:
     """Write a searchable copy and report OCR progress; never modify the source."""
     source = Path(src).expanduser().resolve()
     destination = Path(dst).expanduser().resolve()
@@ -82,7 +127,9 @@ def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
             if progress_cb:
                 progress_cb("full-page OCR", completed - 1, len(scans), None,
                             f"Recognizing scanned page {index + 1} ({completed} of {len(scans)})…")
-            _, words = _ocr_one((str(source), index, tesseract))
+            _, words, page_run = _ocr_one((str(source), index, tesseract))
+            if engine_diagnostics is not None:
+                engine_diagnostics.setdefault("ocr_page_runs", []).append(page_run)
             page = document[index]
             for x0, y0, x1, y1, word in words:
                 natural_width = pymupdf.get_text_length(word, fontsize=1) or 1
