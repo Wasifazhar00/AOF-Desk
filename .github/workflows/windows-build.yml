@@ -4,6 +4,19 @@ run-name: "AOF Desk — Windows x64 package validation"
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-build.yml"
+      - "pyproject.toml"
+      - "requirements-win.lock"
+      - "src/**"
+      - "tests/**"
+      - "scripts/**"
+      - "assets/**"
+      - "installer/**"
+      - "docs/INDRA_MODEL_LICENSE.txt"
+      - "docs/INDRA_PERSONAL_USE.md"
   push:
     branches: [main]
     paths:
