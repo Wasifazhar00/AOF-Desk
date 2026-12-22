@@ -2268,6 +2268,19 @@ class MainWindow(MainWindowPages, QMainWindow):
         if payload.get("mode") == "pdf_export":
             self._hide_background_progress()
             if payload.get("native_error"):
+                pending = self._pending_pdf_export or {}
+                if pending.get("strict_layout"):
+                    self._pending_pdf_export = None
+                    self._background_mode = None
+                    self.cancel_operation_button.show()
+                    QMessageBox.critical(
+                        self, "Exact form export unavailable",
+                        "AOF Desk could not export this form with Microsoft Excel's native print engine. "
+                        "No approximate PDF was created because it could change the form layout. "
+                        "Your generated workbook is saved safely at:\\n" + str(pending.get("source"))
+                        + "\\n\\nTechnical detail: " + str(payload["native_error"])
+                    )
+                    return
                 answer = QMessageBox.question(
                     self, "Native Excel export unavailable",
                     "AOF Desk could not use Microsoft Excel's native PDF export.\n\n"
