@@ -333,9 +333,13 @@ def test_manual_region_ocr_result_is_not_mistaken_for_typed_verification(qapp, t
         "target_cell": "E5", "source_label": "Customer Name",
     }]
     window.candidate_table.setRowCount(1)
-    for column, value in ((1, ""), (2, "1"), (3, "OCR text layer"),
-                          (4, "35%"), (6, "Needs review")):
-        window.candidate_table.setItem(0, column, QTableWidgetItem(value))
+    window._loading_candidates = True
+    try:
+        for column, value in ((1, ""), (2, "1"), (3, "OCR text layer"),
+                              (4, "35%"), (6, "Needs review")):
+            window.candidate_table.setItem(0, column, QTableWidgetItem(value))
+    finally:
+        window._loading_candidates = False
     window.active_workbook_path = lambda: None
     monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)

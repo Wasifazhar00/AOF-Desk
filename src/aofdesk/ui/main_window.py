@@ -756,9 +756,14 @@ class MainWindow(MainWindowPages, QMainWindow):
             candidate["source"] = "Operator-entered correction"
             candidate["confidence"] = None
             candidate["low_confidence_words"] = 0
-            self.candidate_table.item(row, 3).setText(candidate["source"])
-            self.candidate_table.item(row, 4).setText("Manually verified")
-            self.candidate_table.item(row, 6).setText("Manual correction · validate before Update")
+            for column, display in (
+                (3, candidate["source"]),
+                (4, "Manually verified"),
+                (6, "Manual correction · validate before Update"),
+            ):
+                table_item = self.candidate_table.item(row, column)
+                if table_item is not None:
+                    table_item.setText(display)
             self._offer_learning_suggestion(row)
 
     def _row_decision(self, row):
