@@ -324,6 +324,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
         target_sheet_name = item.get("target_sheet") or "Data"
         if learning_store:
             for rule in learning_store.rules:
+                if not rule.get("enabled", True):
+                    continue
                 rule_sheet = rule.get("target_sheet", "")
                 rule_cell = str(rule.get("target_cell", "")).strip().upper()
                 item_cell = str(item.get("target_cell", "")).strip().upper()
@@ -514,6 +516,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
     if learning_store:
         known_targets = {item.get("target_cell") for item in schema}
         for rule in learning_store.rules:
+            if not rule.get("enabled", True):
+                continue
             target_cell = rule.get("target_cell", "").strip()
             alias = rule.get("alias", "").strip()
             if (not target_cell or not alias or target_cell in known_targets
