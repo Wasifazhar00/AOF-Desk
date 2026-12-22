@@ -5,6 +5,22 @@ def test_normalization_ignores_case_and_extra_whitespace_only():
     assert normalize_comparison_value("  ABIDA   PARVEEN ") == "abida parveen"
 
 
+def test_unicode_urdu_and_arabic_indic_digits_compare_with_ascii_digits():
+    assert normalize_comparison_value("۳۵۲۰۲-۱۲۳۴۵۶۷-۱") == "35202-1234567-1"
+    assert normalize_comparison_value("٠٣٠٠١٢٣٤٥٦٧") == "03001234567"
+
+
+def test_numeric_zero_is_not_treated_as_an_empty_extraction_or_excel_cell():
+    assert classify_candidate(
+        {"value": 0, "confidence": 99, "confidence_threshold": 90,
+         "existing_excel_value": 0}, 0
+    ) == ("Same", "PDF and Excel values match")
+    assert classify_candidate(
+        {"value": 0, "confidence": 99, "confidence_threshold": 90,
+         "existing_excel_value": None}, None
+    )[0] == "Updated"
+
+
 def test_different_pdf_value_is_marked_updated():
     status, detail = classify_candidate(
         {"value": "New Name", "confidence": 99, "confidence_threshold": 90},
@@ -45,8 +61,6 @@ def test_manual_verified_correction_can_be_compared():
 
 
 def test_changed_values_are_safe_to_preselect_but_not_same_or_extra():
-    from aofdesk.services.review_status import classify_candidate
-
     changed = classify_candidate(
         {"value": "New", "confidence": 99, "confidence_threshold": 90}, "Old"
     )
