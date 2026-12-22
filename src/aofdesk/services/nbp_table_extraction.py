@@ -1645,6 +1645,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                 ])
             if value_type.replace(" ", "") == "addr2" or field_key.startswith("addressline2"):
                 aliases.extend(["City", "Tehsil", "City / Tehsil"])
+        from aofdesk.services.field_semantics import semantic_aliases_for_field
+        aliases.extend(semantic_aliases_for_field(item.get("field", ""), item.get("value_type", "")))
         for label in tuple(aliases):
             aliases.extend(catalog.get(label, []))
         if learning_store:
