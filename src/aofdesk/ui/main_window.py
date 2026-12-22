@@ -961,7 +961,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                 if item is None:
                     item = QTableWidgetItem()
                     self.candidate_table.setItem(candidate_index, 0, item)
-                item.setText(str(suggestion["field"]))
+                was_loading = getattr(self, "_loading_candidates", False)
+                self._loading_candidates = True
+                try:
+                    item.setText(str(suggestion["field"]))
+                finally:
+                    self._loading_candidates = was_loading
                 if before is not None:
                     self._record_review_change(candidate_index, before)
             occupied.add(destination)

@@ -246,8 +246,8 @@ class PDFRegionDialog(QDialog):
         self._apply_zoom()
         self.status_label.setText(
             f"Page {self.page_spin.value()} of {self.page_count} ready. "
-            ("Click a recognized word or drag around the complete value. "
-             if self._word_boxes else "Drag around the field value; word selection is unavailable.")
+            + ("Click a recognized word or drag around the complete value. "
+               if self._word_boxes else "Drag around the field value; word selection is unavailable.")
         )
 
     def _on_page_render_error(self, detail, request_id=None):
