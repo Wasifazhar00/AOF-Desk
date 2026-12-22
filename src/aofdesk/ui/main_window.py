@@ -813,6 +813,24 @@ class MainWindow(MainWindowPages, QMainWindow):
             candidate["source"] = "Operator-entered correction"
             candidate["confidence"] = None
             candidate["low_confidence_words"] = 0
+            from aofdesk.services.review_status import classify_candidate
+            status, explanation = classify_candidate(
+                candidate, candidate.get("existing_excel_value")
+            )
+            candidate["review_status"] = status
+            candidate["review_status_detail"] = explanation
+            status_item = self.candidate_table.item(row, 12)
+            if status_item is not None:
+                status_item.setText(status)
+                status_item.setToolTip(explanation)
+            for column in range(self.candidate_table.columnCount()):
+                cell = self.candidate_table.item(row, column)
+                if cell is not None:
+                    cell.setBackground({
+                        "Updated": QColor("#e2f3e8"), "Same": QColor("#edf1f6"),
+                        "Not found": QColor("#fff2d9"), "Needs correction": QColor("#fbe7e7"),
+                        "Extra field": QColor("#eee9f8"),
+                    }.get(status, QColor("#ffffff")))
             for column, display in (
                 (3, candidate["source"]),
                 (4, "Manually verified"),
