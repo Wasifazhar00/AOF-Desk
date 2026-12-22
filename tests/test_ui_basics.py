@@ -755,7 +755,7 @@ def test_learning_page_explains_simple_training_and_each_action(qapp):
 
 def test_help_centre_explains_all_learning_methods(qapp):
     dialog = HelpCenterDialog()
-    dialog.search.setText("dry run")
+    dialog.search.setText("dry-run")
     assert any(
         dialog.topics.item(i).text() == "What each learning tool does"
         for i in range(dialog.topics.count())
