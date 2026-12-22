@@ -3617,6 +3617,40 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._workflow_failed("Remove learning rule", exc, "Close any program using the local AOF Desk data folder, then retry.")
             QMessageBox.critical(self, "Remove rule error", explain_error(exc, "removing a learning rule"))
 
+    def suggest_field_meaning_offline(self):
+        """Rank likely Data fields locally; the operator must confirm the result."""
+        label = self.alias_input.text().strip() or self.urdu_alias_input.text().strip()
+        if not label:
+            QMessageBox.information(self, "Enter a PDF label", "Type the printed English or Urdu label first.")
+            return
+        try:
+            from aofdesk.services.offline_intelligence import rank_field_suggestions
+            suggestions = rank_field_suggestions(label, self.schema or [], limit=8)
+        except Exception as exc:
+            QMessageBox.warning(self, "Offline suggestion unavailable", explain_error(exc, "matching a PDF label"))
+            return
+        if not suggestions:
+            QMessageBox.information(self, "No close field found", "The local matcher found no useful field suggestion. Add the correct Data field manually or teach a verified mapping.")
+            return
+        options = [
+            f"{item['field']}  ·  {item['target']}  ·  {item['score']:.0%}  ·  {item['reason']}"
+            for item in suggestions
+        ]
+        from PySide6.QtWidgets import QInputDialog
+        choice, accepted = QInputDialog.getItem(
+            self, "Offline field suggestions",
+            "Possible meanings (similarity is a hint, not proof):", options, 0, False
+        )
+        if accepted and choice:
+            index = options.index(choice)
+            self.field_input.setText(suggestions[index]["field"])
+            self.cell_input.setText(str(suggestions[index]["target"]).split("!", 1)[-1])
+            self.sheet_input.setText(str(suggestions[index]["target"]).split("!", 1)[0])
+            QMessageBox.information(
+                self, "Suggestion selected",
+                "The field and destination were filled into the learning editor. Verify the PDF meaning and exact Excel destination, then click Save learning rule. Nothing was learned or written automatically."
+            )
+
     def teach_label(self):
         self._workflow_start("Save learning rule", "Validating and saving a reusable label mapping locally.")
         try:
