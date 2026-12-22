@@ -126,7 +126,7 @@ def compare_ocr_text(primary: str, independent: str) -> dict:
     # changed digit in a ten-digit account number can still score above 0.97.
     # Compare digit-bearing tokens independently and always route a mismatch
     # to review, even when the surrounding sentence is otherwise identical.
-    digit_token = re.compile(r"\\w*\\d\\w*", re.UNICODE)
+    digit_token = re.compile(r"\w*\d\w*", re.UNICODE)
     primary_identifiers = digit_token.findall(left)
     independent_identifiers = digit_token.findall(right)
     identifier_mismatch = primary_identifiers != independent_identifiers
