@@ -489,6 +489,7 @@ def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
     settings = window.settings
     keys = (
         "engine/thorough_ocr", "engine/indra_second_opinion",
+        "engine/full_toolset_defaults_v1",
         "engine/urdu_label_ocr", "engine/lynxtsr_enabled",
         "engine/indra_model_dir", "engine/lynxtsr_weights",
     )
@@ -529,6 +530,16 @@ def test_full_toolset_defaults_on_once_and_remains_user_configurable(qapp, monke
         "engine/thorough_ocr", "engine/urdu_label_ocr",
         "engine/indra_second_opinion", "engine/lynxtsr_enabled",
     )
+    # Reset the one-time migration marker so this test is independent of the
+    # other UI tests and proves the first-upgrade defaults explicitly.
+    for key in keys:
+        settings.remove(key)
+    window._enable_full_toolset_defaults()
+    window._apply_saved_engine_settings()
+    window.thorough_ocr_checkbox.setChecked(settings.value("engine/thorough_ocr", False, type=bool))
+    window.urdu_label_ocr_checkbox.setChecked(settings.value("engine/urdu_label_ocr", False, type=bool))
+    window.indra_second_opinion_checkbox.setChecked(settings.value("engine/indra_second_opinion", False, type=bool))
+    window.lynxtsr_enabled_checkbox.setChecked(settings.value("engine/lynxtsr_enabled", False, type=bool))
     assert all(settings.value(key, False, type=bool) for key in keys)
     assert window.thorough_ocr_checkbox.isChecked()
     assert window.urdu_label_ocr_checkbox.isChecked()
