@@ -73,6 +73,32 @@ def test_related_dob_age_and_cnic_dates():
     assert len(issues) == 3
 
 
+def test_zero_amount_is_not_mistaken_for_an_empty_value():
+    result = validate_candidate_value("Monthly Income", 0)
+    assert result["valid"]
+    assert result["normalized"] == "0"
+
+
+def test_numbered_applicant_date_checks_are_scoped_independently():
+    values = {
+        "Applicant 1 Date of Birth": "05/04/1990",
+        "Applicant 1 Age": "36",
+        "Applicant 1 CNIC Issue Date": "01/01/2008",
+        "Applicant 1 CNIC Expiry Date": "01/01/2030",
+        "Joint Applicant 2 Date of Birth": "05/04/2000",
+        "Joint Applicant 2 Age": "26",
+        "Joint Applicant 2 CNIC Issue Date": "01/01/2018",
+        "Joint Applicant 2 CNIC Expiry Date": "01/01/2035",
+    }
+    assert validate_related_values(values, today=date(2026, 12, 18)) == []
+
+    values["Joint Applicant 2 Age"] = "16"
+    values["Joint Applicant 2 CNIC Issue Date"] = "01/01/1998"
+    issues = validate_related_values(values, today=date(2026, 12, 18))
+    assert len(issues) == 2
+    assert all(issue.startswith("Joint Applicant 2:") for issue in issues)
+
+
 def test_low_ocr_confidence_requires_review():
     assert confidence_requires_review("Tesseract OCR", 61.5)
     assert confidence_requires_review("Tesseract OCR", None)

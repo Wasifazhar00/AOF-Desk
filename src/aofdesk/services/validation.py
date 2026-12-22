@@ -42,7 +42,7 @@ def _field_key(value: str) -> str:
 
 def validate_candidate_value(field: str, value, value_type: str | None = None) -> dict:
     """Validate common Pakistan banking fields without silently rewriting values."""
-    text = str(value or "").strip()
+    text = "" if value is None else str(value).strip()
     label = re.sub(r"[^a-z0-9]+", " ", str(field or "").casefold()).strip()
     kind = str(value_type or "").casefold()
     issues: list[str] = []
@@ -141,37 +141,59 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
 
 
 def validate_related_values(values: dict[str, str], today: date | None = None) -> list[str]:
-    """Check cross-field date relationships when the related values are approved together."""
+    """Validate DOB, age and CNIC dates within each applicant, never across applicants."""
     current = today or date.today()
-    normalized = {_field_key(key): str(value or "").strip() for key, value in values.items()}
+    groups: dict[str, dict[str, str]] = {}
+    patterns = {
+        "dob": ("date_of_birth", "birth_date", "dob"),
+        "age": ("age",),
+        "issue": ("cnic_issue_date", "identity_issue_date", "issue_date"),
+        "expiry": ("cnic_expiry_date", "identity_expiry_date", "expiry_date"),
+    }
+
+    for raw_key, raw_value in values.items():
+        key = _field_key(raw_key)
+        value = "" if raw_value is None else str(raw_value).strip()
+        for kind, tokens in patterns.items():
+            match = None
+            for token in tokens:
+                match = re.search(rf"(?:^|_){re.escape(token)}(?:_|$)", key)
+                if match:
+                    break
+            if not match:
+                continue
+            # Remove the field-type token to leave the applicant identifier.
+            # This supports both "Applicant 2 DOB" and "DOB for Applicant 2".
+            group = key[:match.start()] + key[match.end():]
+            group = re.sub(r"(?:^|_)(?:of|for|the)(?=_|$)", "_", group)
+            group = re.sub(r"_+", "_", group).strip("_")
+            groups.setdefault(group, {})[kind] = value
+            break
+
     issues = []
-    dob_value = next((value for key, value in normalized.items()
-                      if key in {"date_of_birth", "dob"} or key.endswith("_date_of_birth")), "")
-    age_value = next((value for key, value in normalized.items() if key == "age"), "")
-    issue_value = next((value for key, value in normalized.items()
-                        if "cnic_issue_date" in key or "identity_issue_date" in key), "")
-    expiry_value = next((value for key, value in normalized.items()
-                         if "cnic_expiry_date" in key or "identity_expiry_date" in key), "")
+    for group, fields in groups.items():
+        dob = _parse_date(fields.get("dob", "")) if fields.get("dob") else None
+        issue_date = _parse_date(fields.get("issue", "")) if fields.get("issue") else None
+        expiry_date = _parse_date(fields.get("expiry", "")) if fields.get("expiry") else None
+        age_value = fields.get("age", "")
+        prefix = f"{group.replace('_', ' ').title()}: " if group else ""
 
-    dob = _parse_date(dob_value) if dob_value else None
-    issue_date = _parse_date(issue_value) if issue_value else None
-    expiry_date = _parse_date(expiry_value) if expiry_value else None
-
-    if dob and age_value:
-        digits = _digits(age_value)
-        if digits:
-            age = int(digits)
-            expected_age = current.year - dob.year - (
-                (current.month, current.day) < (dob.month, dob.day)
-            )
-            if abs(age - expected_age) > 1:
-                issues.append(
-                    f"Age ({age}) does not agree with date of birth (approximately {expected_age})."
+        if dob and age_value:
+            digits = _digits(age_value)
+            if digits:
+                age = int(digits)
+                expected_age = current.year - dob.year - (
+                    (current.month, current.day) < (dob.month, dob.day)
                 )
-    if dob and issue_date and issue_date < dob:
-        issues.append("CNIC issue date cannot be earlier than date of birth.")
-    if issue_date and expiry_date and expiry_date <= issue_date:
-        issues.append("CNIC expiry date must be later than its issue date.")
+                if abs(age - expected_age) > 1:
+                    issues.append(
+                        prefix + f"Age ({age}) does not agree with date of birth "
+                        f"(approximately {expected_age})."
+                    )
+        if dob and issue_date and issue_date < dob:
+            issues.append(prefix + "CNIC issue date cannot be earlier than date of birth.")
+        if issue_date and expiry_date and expiry_date <= issue_date:
+            issues.append(prefix + "CNIC expiry date must be later than its issue date.")
     return issues
 
 
