@@ -50,7 +50,7 @@ def test_full_page_ocr_is_cached_for_unchanged_pdf_and_invalidated_on_change(tmp
     monkeypatch.setenv("AOF_OCR_THOROUGH", "0")
     calls = []
 
-    def fake_ocr(path, page_index, languages="eng+urd", thorough=False):
+    def fake_ocr(path, page_index, languages="eng+urd", thorough=False, indra_enabled=False):
         calls.append((str(path), page_index, languages, thorough))
         return {"text": "Account Number: 123", "mean_word_confidence": 90.0}
 
@@ -78,7 +78,7 @@ def test_region_ocr_cache_uses_selection_and_pdf_version(tmp_path, monkeypatch):
     pdf.write_bytes(b"first")
     calls = []
 
-    def fake_ocr(path, page_index, rect, languages="eng+urd", fast=False):
+    def fake_ocr(path, page_index, rect, languages="eng+urd", fast=False, indra_enabled=False):
         calls.append((page_index, rect, fast))
         return {"text": "Verified value", "page_index": page_index,
                 "normalized_rect": list(rect)}
