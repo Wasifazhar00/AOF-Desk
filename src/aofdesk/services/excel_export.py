@@ -59,6 +59,15 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
         excel.DisplayAlerts = False
         excel.ScreenUpdating = False
         excel.EnableEvents = False
+        # A read-only PDF job must not recalculate a large workbook or refresh links.
+        # Excel still uses the saved print areas, scaling and page setup.
+        try:
+            excel.Calculation = -4135  # xlCalculationManual
+            excel.CalculateBeforeSave = False
+            excel.AskToUpdateLinks = False
+            excel.DisplayStatusBar = False
+        except Exception:
+            pass
         try:
             excel.AutomationSecurity = 3  # msoAutomationSecurityForceDisable
         except Exception:
