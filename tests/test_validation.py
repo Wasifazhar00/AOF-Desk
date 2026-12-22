@@ -21,6 +21,15 @@ def test_pakistani_mobile_normalization():
     assert validate_candidate_value("Mobile", "12345")["valid"] is False
 
 
+def test_structured_numeric_fields_reject_ocr_noise_but_accept_urdu_digits():
+    assert validate_candidate_value("CNIC", "۳۵۲۰۲-۱۲۳۴۵۶۷-۱")["valid"]
+    assert not validate_candidate_value("CNIC", "CNIC 35202-1234567-1")["valid"]
+    assert not validate_candidate_value("Account Number", "A1234567890")["valid"]
+    assert validate_candidate_value("Mobile Number", "0300-123-4567")["valid"]
+    assert not validate_candidate_value("Mobile Number", "0300 123 4567 ext 2")["valid"]
+    assert not validate_candidate_value("Age", "36 years")["valid"]
+
+
 def test_dates_are_validated_and_normalized():
     assert validate_candidate_value("Date of Birth", "1990-04-05")["normalized"] == "05/04/1990"
     assert not validate_candidate_value("Date of Birth", "31/02/2000")["valid"]
