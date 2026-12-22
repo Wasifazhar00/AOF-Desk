@@ -7,7 +7,7 @@ from aofdesk.ui.extraction_actions import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
-    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget, QMenu, QToolButton,
+    QListWidget, QListWidgetItem, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget, QMenu, QToolButton,
 )
 
 
@@ -319,6 +319,26 @@ class MainWindowPages:
         review_controls.addWidget(QLabel("Show"))
         review_controls.addWidget(self.candidate_view_combo)
         box.addLayout(review_controls)
+
+        label_header = QHBoxLayout()
+        label_header.addWidget(QLabel("PDF labels to use"))
+        label_header.addStretch()
+        label_all = QPushButton("Select all labels")
+        label_none = QPushButton("Clear label selection")
+        label_all.clicked.connect(lambda: self.set_pdf_label_checks(True))
+        label_none.clicked.connect(lambda: self.set_pdf_label_checks(False))
+        label_header.addWidget(label_all)
+        label_header.addWidget(label_none)
+        box.addLayout(label_header)
+        self.pdf_label_list = QListWidget()
+        self.pdf_label_list.setMaximumHeight(112)
+        self.pdf_label_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.pdf_label_list.itemChanged.connect(self.filter_review_candidates)
+        box.addWidget(self.pdf_label_list)
+        label_help = QLabel("Untick a mistaken PDF label to hide its detections from review. This does not delete PDF evidence or change your Excel form.")
+        label_help.setObjectName("muted")
+        label_help.setWordWrap(True)
+        box.addWidget(label_help)
 
         self.candidate_table = QTableWidget(0, 12)
         self.candidate_table.setHorizontalHeaderLabels(
