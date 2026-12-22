@@ -1,20 +1,25 @@
-"""Native Excel PDF export for preserving the workbook's real print layout."""
+"""Native Excel PDF export that preserves each worksheet's configured print layout."""
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 
 def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
                          destination: str | Path) -> Path:
-    """Export selected sheets through installed desktop Excel.
+    """Export one or more selected worksheets with Excel's own PDF print engine.
 
-    This uses Excel's own print engine so page setup, print areas, page breaks,
-    headers/footers, shapes, images and formula rendering are not reconstructed
-    by an HTML approximation. Excel must be installed on this Windows PC.
+    The workbook is opened read-only with macros and external-link updates
+    disabled. Excel's saved print areas, page setup, scaling, page breaks,
+    headers/footers, merged cells, shapes and images remain authoritative.
+    The PDF is written to a temporary file and published only after validation.
     """
     source = Path(workbook_path).expanduser().resolve()
     target = Path(destination).expanduser().resolve()
-    names = [str(name).strip() for name in sheet_names if str(name).strip()]
+    names = list(dict.fromkeys(
+        str(name).strip() for name in sheet_names if str(name).strip()
+    ))
     if not source.is_file():
         raise FileNotFoundError(f"Workbook not found: {source}")
     if source.suffix.casefold() not in (".xlsx", ".xlsm"):
@@ -23,15 +28,28 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
         raise ValueError("Select at least one form sheet before exporting.")
     if target.suffix.casefold() != ".pdf":
         target = target.with_suffix(".pdf")
+    if target == source:
+        raise ValueError("The PDF destination cannot overwrite the Excel workbook.")
     target.parent.mkdir(parents=True, exist_ok=True)
 
     try:
         import win32com.client
     except ImportError as exc:
         raise RuntimeError(
-            "Native Excel PDF export requires Microsoft Excel and its Windows automation component. "
-            "Install/repair Microsoft Excel, or choose the clearly marked approximate PDF export."
+            "Native Excel PDF export needs desktop Microsoft Excel and pywin32. "
+            "Install or repair Excel, then retry. The approximate preview is not "
+            "a pixel-faithful substitute."
         ) from exc
+
+    handle = tempfile.NamedTemporaryFile(
+        prefix=f".{target.stem}.aofdesk-",
+        suffix=".pdf",
+        dir=target.parent,
+        delete=False,
+    )
+    temporary = Path(handle.name)
+    handle.close()
+    temporary.unlink(missing_ok=True)
 
     excel = None
     workbook = None
@@ -40,7 +58,7 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
         excel.Visible = False
         excel.DisplayAlerts = False
         excel.ScreenUpdating = False
-        # Do not run workbook macros while opening a customer document.
+        excel.EnableEvents = False
         try:
             excel.AutomationSecurity = 3  # msoAutomationSecurityForceDisable
         except Exception:
@@ -49,32 +67,53 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
             str(source), UpdateLinks=0, ReadOnly=True,
             IgnoreReadOnlyRecommended=True, AddToMru=False,
         )
-        # Recalculate linked Data-to-form formulas in Excel without saving
-        # any changes back to the reviewed workbook.
-        excel.CalculateFullRebuild()
-        available = {str(workbook.Worksheets(index).Name)
-                     for index in range(1, workbook.Worksheets.Count + 1)}
+        if not workbook.ReadOnly:
+            raise RuntimeError("Excel did not open the source workbook read-only.")
+
+        available = {
+            str(workbook.Worksheets(index).Name)
+            for index in range(1, workbook.Worksheets.Count + 1)
+        }
         missing = [name for name in names if name not in available]
         if missing:
             raise ValueError("Selected form sheet(s) no longer exist: " + ", ".join(missing))
-        # Selecting a worksheet array makes Excel export the selected sheets
-        # together while retaining each sheet's original page setup.
-        workbook.Worksheets(tuple(names)).Select()
+
+        # Excel's multi-sheet export requires the selected sheet group to be
+        # active. Pass a scalar for one sheet and a tuple for a group.
+        selection = names[0] if len(names) == 1 else tuple(names)
+        workbook.Worksheets(selection).Select()
         workbook.ActiveSheet.ExportAsFixedFormat(
-            Type=0, Filename=str(target), Quality=0,
-            IncludeDocProperties=True, IgnorePrintAreas=False,
+            Type=0,
+            Filename=str(temporary),
+            Quality=0,
+            IncludeDocProperties=True,
+            IgnorePrintAreas=False,
             OpenAfterPublish=False,
         )
-        if not target.is_file() or target.stat().st_size < 100:
-            raise RuntimeError("Excel did not create a valid PDF output file.")
+        if not temporary.is_file() or temporary.stat().st_size < 100:
+            raise RuntimeError(
+                "Excel returned without creating a usable PDF. Check the selected "
+                "sheets' print settings and that the Windows account can write to "
+                "the chosen output folder."
+            )
+        with temporary.open("rb") as pdf_file:
+            if pdf_file.read(5) != b"%PDF-":
+                raise RuntimeError("Excel created a file, but it is not a valid PDF.")
+        # Do not destroy a previous export unless the replacement is complete.
+        os.replace(temporary, target)
         return target
+    except (ValueError, FileNotFoundError):
+        raise
     except Exception as exc:
-        if isinstance(exc, (ValueError, FileNotFoundError, RuntimeError)):
-            raise
+        hresult = getattr(exc, "hresult", None)
+        code = f" (Excel error 0x{hresult & 0xFFFFFFFF:08X})" if isinstance(hresult, int) else ""
         raise RuntimeError(
-            "Microsoft Excel could not export the selected form sheets. "
-            "Check that Excel is installed, the workbook is closed in other windows, "
-            "and the selected sheets can be printed. Details: " + str(exc)
+            "Microsoft Excel could not export the selected form sheet(s)" + code +
+            ". AOF Desk kept the source workbook unchanged and did not publish a "
+            "partial PDF. Check that Excel is installed, the workbook is not "
+            "password-protected or blocked, the selected sheets have valid print "
+            "areas, and the destination folder is writable. Technical detail: " +
+            str(exc)
         ) from exc
     finally:
         if workbook is not None:
@@ -87,3 +126,4 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
                 excel.Quit()
             except Exception:
                 pass
+        temporary.unlink(missing_ok=True)
