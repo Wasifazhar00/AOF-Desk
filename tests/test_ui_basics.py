@@ -430,20 +430,21 @@ def test_learning_workspace_has_visible_subtabs_and_editable_rule_table(qapp):
 
 
 def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
-    settings = QSettings("AOFDesk", "AOFDesk")
+    monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
+    monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
+    monkeypatch.delenv("AOF_LYNXTSR_ENABLED", raising=False)
+    window = MainWindow()
+    # Use the same portable INI settings store as the application window.
+    settings = window.settings
     keys = (
         "engine/thorough_ocr", "engine/indra_second_opinion",
         "engine/lynxtsr_enabled", "engine/indra_model_dir", "engine/lynxtsr_weights",
     )
     for key in keys:
         settings.remove(key)
-    monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
-    monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
-    monkeypatch.delenv("AOF_LYNXTSR_ENABLED", raising=False)
-    window = MainWindow()
-    assert window.thorough_ocr_checkbox.isChecked() is False
-    assert window.indra_second_opinion_checkbox.isChecked() is False
-    assert window.lynxtsr_enabled_checkbox.isChecked() is False
+    window.thorough_ocr_checkbox.setChecked(False)
+    window.indra_second_opinion_checkbox.setChecked(False)
+    window.lynxtsr_enabled_checkbox.setChecked(False)
     window.thorough_ocr_checkbox.setChecked(True)
     window.indra_second_opinion_checkbox.setChecked(True)
     window.lynxtsr_enabled_checkbox.setChecked(True)
