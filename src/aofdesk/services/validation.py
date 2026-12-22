@@ -9,9 +9,19 @@ from datetime import date, datetime
 LOW_CONFIDENCE_THRESHOLD = 70.0
 
 
-def _digits(value: str) -> str:
+def _translated_digits(value: str) -> str:
+    """Normalize Urdu, Persian and Arabic-Indic digits before validation."""
     translation = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
-    return re.sub(r"\D", "", str(value).translate(translation))
+    return str(value).translate(translation)
+
+
+def _digits(value: str) -> str:
+    return re.sub(r"\\D", "", _translated_digits(value))
+
+
+def _matches_numeric_format(value: str, allowed: str = r"\\s-") -> bool:
+    """Reject alphabetic/OCR noise instead of silently extracting digits from it."""
+    return bool(re.fullmatch(rf"[0-9{allowed}]+", _translated_digits(value)))
 
 
 def _parse_date(value: str) -> date | None:
@@ -56,13 +66,17 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
             or "identity number" in label or "identity no" in label
             or "national identity" in label or kind == "cnic"):
         digits = _digits(text)
-        if len(digits) != 13:
+        if not _matches_numeric_format(text):
+            issues.append("CNIC may contain digits, spaces and hyphens only.")
+        elif len(digits) != 13:
             issues.append("CNIC must contain exactly 13 digits.")
         else:
             normalized = f"{digits[:5]}-{digits[5:12]}-{digits[12]}"
     elif "account number" in label or "account no" in label or kind == "account_number":
         digits = _digits(text)
-        if len(digits) != 10:
+        if not _matches_numeric_format(text):
+            issues.append("Account number may contain digits, spaces and hyphens only.")
+        elif len(digits) != 10:
             issues.append("NBP account number must contain exactly 10 digits.")
         else:
             normalized = digits
@@ -78,7 +92,9 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         "mobile", "cell number", "cell no", "contact number", "contact no", "phone"
     )) or kind in {"phone", "mobile"}:
         digits = _digits(text)
-        if digits.startswith("0092"):
+        if not _matches_numeric_format(text, r"\\s()+-"):
+            issues.append("Mobile number contains unsupported characters.")
+        elif digits.startswith("0092"):
             digits = "0" + digits[4:]
         elif digits.startswith("92") and len(digits) == 12:
             digits = "0" + digits[2:]
@@ -88,7 +104,9 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
             normalized = digits
     elif "age" in label or kind == "age":
         digits = _digits(text)
-        if not digits or len(digits) > 3 or not 1 <= int(digits) <= 120:
+        if not _matches_numeric_format(text, r"\\s"):
+            issues.append("Age may contain digits only.")
+        elif not digits or len(digits) > 3 or not 1 <= int(digits) <= 120:
             issues.append("Age must be a whole number between 1 and 120.")
         else:
             normalized = str(int(digits))
