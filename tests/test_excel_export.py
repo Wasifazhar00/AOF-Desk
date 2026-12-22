@@ -153,7 +153,7 @@ def test_missing_selected_sheet_is_reported_without_partial_output(tmp_path, mon
     excel = FakeExcel(workbook)
     install_fake_excel(monkeypatch, excel)
 
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ValueError, match="no longer exists"):
         export_sheets_to_pdf(source, ["Missing Form"], output)
 
     assert not output.exists()
