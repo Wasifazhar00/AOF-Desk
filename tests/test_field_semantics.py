@@ -12,6 +12,9 @@ def test_karyana_store_suffix_infers_business_nature_but_not_owner_name():
         'Matched explicit business-name suffix "karyana store".',
     )
     assert infer_business_nature("Asif") is None
+    assert infer_business_nature("  Asif   Karyana   Store  ") == (
+        "Karyana Store", 'Matched explicit business-name suffix "karyana store".',
+    )
 
 
 def test_business_nature_is_added_as_review_only_semantic_candidate():
