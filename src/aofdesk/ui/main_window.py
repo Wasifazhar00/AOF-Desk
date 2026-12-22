@@ -539,6 +539,13 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def apply_engine_settings(self, *, show_confirmation: bool = True):
         """Persist the engine controls and apply them to future extraction workers."""
+        if self.progress_controller.is_running:
+            QMessageBox.information(
+                self, "Extraction is running",
+                "Finish or cancel the current operation before applying engine settings. "
+                "Your current settings will remain active for that operation.",
+            )
+            return False
         indra_dir = self.indra_model_dir_input.text().strip()
         lynx_dir = self.lynxtsr_weights_input.text().strip()
         for label, value in (("Indra model", indra_dir), ("LynxTSR weights", lynx_dir)):

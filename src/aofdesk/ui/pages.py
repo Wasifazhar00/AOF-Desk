@@ -372,7 +372,7 @@ class MainWindowPages:
             self.advanced_extraction_widgets.append(button)
         box.addLayout(export_row)
 
-        decision_row = QHBoxLayout()
+        history_row = QHBoxLayout()
         self.undo_review_button = QPushButton("Undo")
         self.undo_review_button.setToolTip(
             "Undo the last candidate value, PDF-label or row-decision change in this review session."
@@ -385,6 +385,12 @@ class MainWindowPages:
         )
         self.redo_review_button.setEnabled(False)
         self.redo_review_button.clicked.connect(self.redo_review_change)
+        history_row.addWidget(self.undo_review_button)
+        history_row.addWidget(self.redo_review_button)
+        history_row.addStretch()
+        box.addLayout(history_row)
+
+        decision_row = QHBoxLayout()
         learning = QPushButton("Remember selected mapping")
         learning.clicked.connect(lambda: approve_selected_learning(self))
         keep = QPushButton("Keep all")
@@ -398,8 +404,7 @@ class MainWindowPages:
         approval = QPushButton("Review proposed changes  →")
         approval.setObjectName("primaryButton")
         approval.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
-        for button in (self.undo_review_button, self.redo_review_button,
-                       learning, keep, update, clear, forms):
+        for button in (learning, keep, update, clear, forms):
             decision_row.addWidget(button)
             self.advanced_extraction_widgets.append(button)
         decision_row.addStretch()
@@ -608,8 +613,8 @@ class MainWindowPages:
         )
         engines_box.addWidget(self.indra_second_opinion_checkbox)
         engines_box.addWidget(QLabel(
-            "Indra runs locally only when primary Tesseract confidence is weak. Its output is "
-            "a separate review-only candidate and never replaces the primary reading. "
+            "Indra is surfaced for weak-confidence Urdu-label retries and selected-area OCR. "
+            "Its output is a separate review-only candidate and never replaces the primary reading. "
             "The bundled model has a modified OpenRAIL-M personal/research-use licence; "
             "keep this option within the documented personal-use boundary."
         ))
@@ -657,7 +662,7 @@ class MainWindowPages:
         engine_actions = QHBoxLayout()
         apply_engines = QPushButton("Apply engine settings")
         apply_engines.setObjectName("primaryButton")
-        apply_engines.clicked.connect(self.apply_engine_settings)
+        apply_engines.clicked.connect(lambda: self.apply_engine_settings())
         refresh_engines = QPushButton("Refresh engine status")
         refresh_engines.clicked.connect(self.refresh_engine_status)
         engine_actions.addWidget(apply_engines)

@@ -152,7 +152,7 @@ def _table_rows(page: fitz.Page, found_tables=None):
 
 
 def _needs_lynxtsr_refinement(rows: list[list[tuple]]) -> bool:
-    """Identify weak native grids; the model second opinion runs for all tables."""
+    """Identify weak native grids that justify the optional model second opinion."""
     populated = [row for row in rows if row]
     if not populated:
         return False

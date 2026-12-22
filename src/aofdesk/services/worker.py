@@ -144,6 +144,11 @@ class ProgressController(QObject):
         self.pool.start(worker)
         return worker
 
+    @property
+    def is_running(self) -> bool:
+        """Whether a background task currently owns the worker slot."""
+        return self._worker is not None
+
     def cancel(self) -> None:
         if self._worker is not None:
             self._worker.cancel_token.cancel()
