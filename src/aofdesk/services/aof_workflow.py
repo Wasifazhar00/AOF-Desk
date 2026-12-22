@@ -100,8 +100,11 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
         if not name or _key(name) not in required:
             continue
         rows = by_field.get((_key(name), 1), [])
-        if not rows or not any(str(row.get("value") or "").strip() and
-                               not row.get("not_found") for row in rows):
+        if not rows or not any(
+            row.get("not_applicable")
+            or (str(row.get("value") or "").strip() and not row.get("not_found"))
+            for row in rows
+        ):
             completeness.append(name)
     def unresolved(item: dict) -> bool:
         missing_value = (
