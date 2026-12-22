@@ -2827,7 +2827,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                 visible = not extra and not ignored
                 if view == "Fields used by selected forms":
                     visible = visible and bool(candidate.get("selected_form_relevant"))
-                if view == "Needs attention":
+                if view in ("Updated values", "Same values", "Not found", "Needs correction"):
+                visible = visible and candidate.get("review_status") == {
+                    "Updated values": "Updated", "Same values": "Same",
+                    "Not found": "Not found", "Needs correction": "Needs correction",
+                }[view]
+            if view == "Needs attention":
                     confidence = candidate.get("confidence")
                     threshold = candidate.get("confidence_threshold")
                     visible = visible and bool(
@@ -2850,6 +2855,27 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )).casefold()
                 visible = visible and query in searchable
             self.candidate_table.setRowHidden(row, not visible)
+    def select_changed_values_for_update(self):
+        """Preselect only changed, validated and confidently extracted Data values."""
+        selected = 0
+        for row, candidate in enumerate(self.candidates):
+            eligible = (
+                candidate.get("review_status") == "Updated"
+                and not candidate.get("review_only")
+                and not candidate.get("not_found")
+                and not candidate.get("ambiguous")
+                and not candidate.get("validation_error")
+                and not candidate.get("recovery_conflict")
+                and not candidate.get("urdu_disagreement")
+                and not candidate.get("suspicious_value")
+            )
+            self._set_row_decision(row, "Update" if eligible else "Keep")
+            selected += int(eligible)
+        self.status.setText(
+            f"Selected {selected} changed, eligible value(s). Same, missing, extra and correction-needed rows remain unchanged."
+        )
+        self.filter_review_candidates()
+
     def set_pdf_label_checks(self, checked):
         """Select or clear all detected PDF labels used to filter review rows."""
         if not hasattr(self, "pdf_label_list"):
