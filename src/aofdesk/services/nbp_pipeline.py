@@ -137,30 +137,82 @@ def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
 
 
 def _split_address_line_candidates(candidates: list[dict]) -> None:
-    """Remove a separately mapped City/Tehsil suffix from Address Line 1."""
+    """Preserve the PDF's full address, then divide it across two Data fields.
+
+    If the PDF provides a separate City/Tehsil value, use it and remove only
+    that exact separated suffix from line 1. Otherwise split the complete
+    one-line address at a natural punctuation boundary near its midpoint;
+    if there is no punctuation, split at a word boundary. No characters are
+    discarded, and an existing independently extracted line 2 is never
+    overwritten.
+    """
     from aofdesk.services.learning import normalize_label
 
     address1 = next((item for item in candidates
                      if normalize_label(item.get("field", "")).startswith("address line 1")), None)
     address2 = next((item for item in candidates
                      if normalize_label(item.get("field", "")).startswith("address line 2")), None)
-    if not (address1 and address2 and address1.get("value") and address2.get("value")):
+    if not address1 or not address2:
         return
-    line1 = str(address1["value"]).rstrip()
-    city = str(address2["value"]).strip()
-    # Require a real separator before the city. A plain endswith() can
-    # corrupt a street/name token when its final letters happen to equal
-    # the city (for example, "MALAYYAH" with city "LAYYAH").
-    if city:
+    full_line = str(address1.get("value") or "").strip()
+    if not full_line:
+        return
+    second_line = str(address2.get("value") or "").strip()
+
+    # First choice: the PDF supplied a separately labelled City/Tehsil.
+    if second_line:
         suffix = re.search(
-            rf"(?i)(?:[\s,;:/\-]+){re.escape(city)}\s*$",
-            line1,
+            rf"(?i)(?:[\\s,;:/\\-]+){re.escape(second_line)}\\s*$",
+            full_line,
         )
         if suffix:
-            address1["value"] = line1[:suffix.start()].rstrip(" ,;:/-")
+            address1["value"] = full_line[:suffix.start()].rstrip(" ,;:/-")
             address1["source_line"] = (
                 f"{address1.get('source_label', '')}: {address1['value']}"
             )
+        return
+
+    # Second choice: the PDF has one complete address line but the workbook
+    # expects two. Prefer a comma/semicolon close to the midpoint, retaining
+    # the punctuation on line 1 so joining both lines reproduces the source.
+    separators = list(re.finditer(r"[,;]", full_line))
+    midpoint = len(full_line) / 2
+    split_at = None
+    if separators:
+        usable = [match for match in separators
+                  if match.start() >= 2 and match.start() < len(full_line) - 2]
+        if usable:
+            split_at = min(usable, key=lambda match: abs(match.start() - midpoint)).end()
+    if split_at is None:
+        boundaries = [match.end() for match in re.finditer(r"\\s+", full_line)
+                      if match.start() > 0 and match.end() < len(full_line)]
+        if boundaries:
+            split_at = min(boundaries, key=lambda point: abs(point - midpoint))
+    if split_at is None:
+        return
+
+    first = full_line[:split_at].strip()
+    second = full_line[split_at:].strip()
+    if not first or not second:
+        return
+    address1["value"] = first
+    address1["address_original_value"] = full_line
+    address1["address_split_method"] = "punctuation" if separators else "balanced_words"
+    address1["source_line"] = f"{address1.get('source_label', '')}: {full_line}"
+    address1["needs_review"] = True
+    address2["value"] = second
+    address2["not_found"] = False
+    address2["not_applicable"] = False
+    address2["source"] = "Split from complete PDF address"
+    address2["source_label"] = address1.get("source_label", "Address")
+    address2["source_line"] = f"{address1.get('source_label', '')}: {full_line}"
+    address2["page"] = address1.get("page", address2.get("page", "—"))
+    address2["confidence"] = address1.get("confidence")
+    address2["confidence_threshold"] = address1.get("confidence_threshold")
+    address2["needs_review"] = True
+    address2["address_original_value"] = full_line
+    address2["address_split_method"] = address1["address_split_method"]
+    address2["semantic_inference"] = True
 
 
 def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
