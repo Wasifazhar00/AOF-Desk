@@ -22,7 +22,7 @@ _CACHE = OrderedDict()
 _CACHE_LIMIT = 512
 _CACHE_HITS = 0
 _CACHE_MISSES = 0
-_FINGERPRINT_CACHE: dict[tuple[str, int, int], str] = {}
+_FINGERPRINT_CACHE: dict[tuple[str, int, int, int, int], str] = {}
 
 
 def _hint_key(hint: str) -> str:
@@ -31,7 +31,10 @@ def _hint_key(hint: str) -> str:
 
 def _pdf_fingerprint(path: Path) -> str:
     stat = path.stat()
-    cache_key = (str(path.resolve()), stat.st_size, stat.st_mtime_ns)
+    cache_key = (
+        str(path.resolve()), stat.st_size, stat.st_mtime_ns,
+        stat.st_ctime_ns, getattr(stat, "st_ino", 0),
+    )
     with _LOCK:
         cached = _FINGERPRINT_CACHE.get(cache_key)
         if cached:

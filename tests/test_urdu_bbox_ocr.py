@@ -64,6 +64,14 @@ def test_pdf_fingerprint_is_cached_until_file_metadata_changes(tmp_path, monkeyp
     assert third != first
     assert len(calls) == 2
 
+    stat = source.stat()
+    source.write_bytes(b"same-size new bytes")
+    import os
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    fourth = urdu_bbox_ocr._pdf_fingerprint(source)
+    assert fourth != third
+    assert len(calls) == 3
+
 
 def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     from PIL import Image
