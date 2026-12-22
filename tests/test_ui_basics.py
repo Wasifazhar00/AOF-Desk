@@ -358,7 +358,6 @@ def test_approximate_pdf_render_task_produces_pdf(qapp, tmp_path):
 
 def test_manual_pdf_region_preview_renders_without_blocking_dialog(qapp, qtbot, tmp_path):
     import fitz
-import os
     from aofdesk.ui.pdf_region_dialog import PDFRegionDialog
 
     source = tmp_path / "region-preview.pdf"
