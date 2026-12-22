@@ -16,7 +16,7 @@ def _comparison_text(value) -> str:
             normalized.append(str(unicodedata.decimal(char)))
         except (TypeError, ValueError):
             normalized.append(char)
-    return re.sub(r"\\s+", " ", "".join(normalized)).casefold()
+    return re.sub(r"\s+", " ", "".join(normalized)).casefold()
 
 
 def normalize_comparison_value(value) -> str:
