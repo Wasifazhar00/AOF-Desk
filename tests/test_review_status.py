@@ -42,3 +42,18 @@ def test_manual_verified_correction_can_be_compared():
     assert classify_candidate(
         {"value": "Corrected", "manual_verified": True}, "Previous"
     )[0] == "Updated"
+
+
+def test_changed_values_are_safe_to_preselect_but_not_same_or_extra():
+    from aofdesk.services.review_status import classify_candidate
+
+    changed = classify_candidate(
+        {"value": "New", "confidence": 99, "confidence_threshold": 90}, "Old"
+    )
+    same = classify_candidate(
+        {"value": "Same", "confidence": 99, "confidence_threshold": 90}, "Same"
+    )
+    extra = classify_candidate({"value": "Extra", "review_only": True}, None)
+    assert changed[0] == "Updated"
+    assert same[0] == "Same"
+    assert extra[0] == "Extra field"
