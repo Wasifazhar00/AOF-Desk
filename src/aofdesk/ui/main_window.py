@@ -819,6 +819,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             candidate["review_status"] = status
             candidate["review_status_detail"] = explanation
+            if status == "Updated":
+                self._set_row_decision(row, "Update")
             status_item = self.candidate_table.item(row, 12)
             if status_item is not None:
                 status_item.setText(status)
@@ -3110,7 +3112,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             and not item.get("validation_error")
         )
         review_only_count = sum(1 for item in self.candidates if item.get("review_only"))
+        status_counts = {
+            name: sum(1 for item in self.candidates if item.get("review_status") == name)
+            for name in ("Updated", "Same", "Not found", "Needs correction", "Extra field")
+        }
         summary = (
+            "COMPARISON — " + " · ".join(
+                f"{name}: {count}" for name, count in status_counts.items()
+            ) + "\\n\\n"
+        ) + (
             f"{len(self.pages)} pages · {total_words} native text words · "
             f"{len(result['fields'])} paired NBP fields · {found} matched / "
             f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
