@@ -7,7 +7,10 @@ import tempfile
 from pathlib import Path
 
 from .backup import backup_file
-from .excel_safety import excel_com_literal_value
+from .excel_safety import (
+    excel_com_literal_value, normalize_single_cell_address,
+    validate_unique_update_destinations,
+)
 
 
 class ExcelAutomationUnavailable(RuntimeError):
@@ -34,6 +37,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         raise ValueError("The output workbook must keep the same file extension as its source.")
     if not updates:
         raise ValueError("There are no approved changes to save.")
+    validate_unique_update_destinations(updates)
 
     try:
         import win32com.client
@@ -84,13 +88,17 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
         for item in updates:
             decision = str(item.get("decision") or "").casefold()
             sheet_name = str(item.get("sheet") or "Data")
-            cell_address = str(item.get("cell") or "").strip().upper()
-            if not cell_address or sheet_name not in {
+            cell_address = normalize_single_cell_address(item.get("cell"))
+            if sheet_name not in {
                 str(workbook.Worksheets(index).Name)
                 for index in range(1, workbook.Worksheets.Count + 1)
             }:
                 raise ValueError("An approved update has an invalid worksheet or destination cell.")
             cell = workbook.Worksheets(sheet_name).Range(cell_address)
+            if bool(getattr(cell, "HasFormula", False)):
+                raise ValueError(
+                    f"Destination {sheet_name}!{cell_address} contains a formula and cannot be overwritten."
+                )
             if decision == "clear":
                 cell.ClearContents()
                 try:
@@ -463,10 +471,7 @@ def clear_customer_values_with_excel(path: str | Path, cells: list[str]) -> Path
     target = Path(path).expanduser().resolve()
     if not target.is_file():
         raise FileNotFoundError(target)
-    import re
-    unique_cells = list(dict.fromkeys(str(cell).strip().upper() for cell in cells if str(cell).strip()))
-    if any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]*", cell) for cell in unique_cells):
-        raise ValueError("A customer reset contains an invalid Data destination cell.")
+    unique_cells = list(dict.fromkeys(normalize_single_cell_address(cell) for cell in cells))
     excel = _create_excel_application()
     workbook = None
     try:

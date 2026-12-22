@@ -31,6 +31,20 @@ def test_native_save_prefixes_formula_like_text_before_excel_com_assignment():
     assert excel_com_literal_value("Muhammad Example") == "Muhammad Example"
 
 
+def test_native_save_rejects_ranges_and_duplicate_destinations_before_com_start(tmp_path):
+    source = tmp_path / "source.xlsx"
+    source.write_bytes(b"source")
+    with pytest.raises(ValueError, match="single-cell"):
+        save_cell_updates_with_excel(source, tmp_path / "range.xlsx", [
+            {"sheet": "Data", "cell": "A1:B2", "decision": "update", "value": "x"}
+        ])
+    with pytest.raises(ValueError, match="Multiple approved changes"):
+        save_cell_updates_with_excel(source, tmp_path / "duplicate.xlsx", [
+            {"sheet": "Data", "cell": "A1", "decision": "update", "value": "x"},
+            {"sheet": "Data", "cell": "$A$1", "decision": "clear"},
+        ])
+
+
 def test_native_save_reports_missing_excel_automation(tmp_path, monkeypatch):
     source = tmp_path / "source.xlsx"
     source.write_bytes(b"source workbook")
@@ -59,6 +73,7 @@ def test_native_save_edits_a_copy_and_preserves_source(tmp_path, monkeypatch):
         def __init__(self, key):
             self.key = key
             self.Value = None
+            self.HasFormula = False
 
         def ClearContents(self):
             self.Value = None

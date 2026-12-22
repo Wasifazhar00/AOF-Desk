@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import re
+
+from openpyxl.utils.cell import column_index_from_string
+
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@")
 
@@ -34,3 +38,31 @@ def csv_safe_value(value: object) -> object:
     if is_formula_like_text(value):
         return "'" + value
     return value
+
+
+def normalize_single_cell_address(value: object) -> str:
+    """Accept one bounded A1 cell only; reject ranges, names and malformed targets."""
+    address = str(value or "").strip().replace("$", "").upper()
+    match = re.fullmatch(r"([A-Z]{1,3})([1-9][0-9]{0,6})", address)
+    if not match:
+        raise ValueError(f"Invalid single-cell destination: {value!r}")
+    column, row_text = match.groups()
+    row = int(row_text)
+    column_number = column_index_from_string(column)
+    if column_number > 16384 or row > 1048576:
+        raise ValueError(f"Destination is outside the Excel worksheet: {value!r}")
+    return f"{column}{row}"
+
+
+def validate_unique_update_destinations(updates: list[dict]) -> None:
+    """Reject duplicate approved writes to the same sheet and cell."""
+    seen = set()
+    for item in updates:
+        sheet = str(item.get("sheet") or "Data").strip().casefold()
+        cell = normalize_single_cell_address(item.get("cell"))
+        key = (sheet, cell)
+        if key in seen:
+            raise ValueError(
+                f"Multiple approved changes target {sheet}!{cell}; resolve the duplicate before saving."
+            )
+        seen.add(key)

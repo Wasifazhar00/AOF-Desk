@@ -71,6 +71,35 @@ def test_formula_like_extracted_text_is_saved_as_literal_string(tmp_path):
         result.close()
 
 
+def test_save_rejects_formula_cells_ranges_and_duplicate_destinations(tmp_path):
+    import pytest
+
+    source = tmp_path / "source.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb.active["A1"] = "=1+1"
+    wb.active["A2"] = "plain"
+    wb.save(source)
+    wb.close()
+
+    with pytest.raises(ValueError, match="contains a formula"):
+        save_cell_updates(source, tmp_path / "formula.xlsx", [
+            {"sheet": "Data", "cell": "A1", "decision": "update", "value": "replace"}
+        ])
+    with pytest.raises(ValueError, match="single-cell"):
+        save_cell_updates(source, tmp_path / "range.xlsx", [
+            {"sheet": "Data", "cell": "A2:B3", "decision": "update", "value": "replace"}
+        ])
+    with pytest.raises(ValueError, match="Multiple approved changes"):
+        save_cell_updates(source, tmp_path / "duplicate.xlsx", [
+            {"sheet": "Data", "cell": "A2", "decision": "update", "value": "first"},
+            {"sheet": "Data", "cell": "$A$2", "decision": "update", "value": "second"},
+        ])
+    assert not (tmp_path / "formula.xlsx").exists()
+    assert not (tmp_path / "range.xlsx").exists()
+    assert not (tmp_path / "duplicate.xlsx").exists()
+
+
 def test_failed_save_keeps_existing_destination_unchanged(tmp_path):
     source = tmp_path / "source.xlsx"
     destination = tmp_path / "reviewed.xlsx"

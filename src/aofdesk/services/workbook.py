@@ -5,7 +5,10 @@ import shutil
 from openpyxl import load_workbook
 from openpyxl.comments import Comment
 from .backup import backup_file
-from .excel_safety import set_openpyxl_literal_value
+from .excel_safety import (
+    normalize_single_cell_address, set_openpyxl_literal_value,
+    validate_unique_update_destinations,
+)
 
 
 def prepare_working_copy_snapshot(source: str | Path, working_dir: str | Path | None = None) -> Path:
@@ -104,6 +107,7 @@ def save_cell_updates(source: str | Path, destination: str | Path,
     if not source.is_file():
         raise FileNotFoundError(source)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    validate_unique_update_destinations(updates)
     # Preserve both the source and any existing destination before writing.
     backup = backup_file(backup_reference or source, backup_dir)
     if destination.exists():
@@ -127,10 +131,15 @@ def save_cell_updates(source: str | Path, destination: str | Path,
                         raise ValueError("Empty update rejected; choose Clear explicitly.")
                 else:
                     raise ValueError(f"Unknown decision: {decision}")
-                sheet, cell = item.get("sheet"), item.get("cell")
-                if sheet not in wb.sheetnames or not cell:
+                sheet = item.get("sheet")
+                cell = normalize_single_cell_address(item.get("cell"))
+                if sheet not in wb.sheetnames:
                     raise ValueError("Update target sheet or cell is invalid.")
                 target = wb[sheet][cell]
+                if target.data_type == "f":
+                    raise ValueError(
+                        f"Destination {sheet}!{cell} contains a formula and cannot be overwritten."
+                    )
                 set_openpyxl_literal_value(target, value)
                 if decision == "clear":
                     target.comment = None
