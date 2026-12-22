@@ -42,7 +42,6 @@ def prune_backups(directory: str | Path, keep: int = 10, max_age_days: int = 90,
 
 def re_backup_name(name: str) -> bool:
     """Match timestamped backups produced by this module, not arbitrary files."""
-    import re
     return bool(re.fullmatch(r".+_\d{8}-\d{6}-\d{6}(?:-\d+)?\.(?:xlsx|xlsm)", name, re.IGNORECASE))
 
 
