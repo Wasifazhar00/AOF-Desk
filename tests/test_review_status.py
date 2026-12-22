@@ -57,3 +57,19 @@ def test_changed_values_are_safe_to_preselect_but_not_same_or_extra():
     assert changed[0] == "Updated"
     assert same[0] == "Same"
     assert extra[0] == "Extra field"
+
+
+def test_unknown_excel_baseline_is_not_mistaken_for_a_blank_cell():
+    status, detail = classify_candidate(
+        {"value": "New", "confidence": 99, "confidence_threshold": 90}, None
+    )
+    assert status == "Needs correction"
+    assert "not loaded" in detail
+
+
+def test_explicitly_loaded_blank_excel_cell_is_marked_updated():
+    status, _ = classify_candidate(
+        {"value": "New", "confidence": 99, "confidence_threshold": 90,
+         "existing_excel_value": None}, None
+    )
+    assert status == "Updated"
