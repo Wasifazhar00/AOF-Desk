@@ -781,7 +781,7 @@ def test_learning_page_explains_simple_training_and_each_action(qapp):
     window = MainWindow()
     learning_page = window.stack.widget(5).widget()
     buttons = {b.text(): b for b in learning_page.findChildren(QPushButton)}
-    assert "not saved until you verify" in buttons["Suggest field meaning · offline"].toolTip()
+    assert "not saved until you verify" in buttons["Tiny AI · suggest field meaning"].toolTip()
     assert "verified" in buttons["Save learning rule"].toolTip()
     assert any(
         "THE SIMPLE WAY TO TEACH AOF DESK" in label.text()
@@ -798,3 +798,39 @@ def test_help_centre_explains_all_learning_methods(qapp):
         for i in range(dialog.topics.count())
     )
     dialog.close()
+
+
+def test_tiny_ai_extraction_button_and_selected_mapping_flow(qapp, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+    window = MainWindow()
+    buttons = {button.text(): button for button in window.findChildren(QPushButton)}
+    assert "Tiny AI · suggest field mapping" in buttons
+    assert "AI models & OCR status" in buttons
+    assert callable(window.tiny_ai_suggest_selected_mapping)
+
+    window.schema = [
+        {"field": "Present Address", "target_sheet": "Data", "target_cell": "E9"},
+        {"field": "Account Number", "target_sheet": "Data", "target_cell": "E6"},
+    ]
+    window.candidates = [{
+        "field": "Unmapped label",
+        "source_label": "Current Residence Address",
+        "source_urdu_label": "موجودہ پتہ",
+    }]
+    window.candidate_table.setRowCount(1)
+    window.candidate_table.selectRow(0)
+    monkeypatch.setattr(
+        QInputDialog, "getItem",
+        staticmethod(lambda *args, **kwargs: (args[3][0], True)),
+    )
+    monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: None)
+    assert window.tiny_ai_suggest_selected_mapping() is True
+    assert window.field_input.text() == "Present Address"
+    assert window.sheet_input.text() == "Data"
+    assert window.cell_input.text() == "E9"
+    assert window.alias_input.text() == "Current Residence Address"
+    assert window.urdu_alias_input.text() == "موجودہ پتہ"
+    assert window.nav.currentRow() == 5
+    assert window.candidates[0]["field"] == "Unmapped label"
+    window.close()
