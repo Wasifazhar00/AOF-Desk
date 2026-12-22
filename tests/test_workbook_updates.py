@@ -82,6 +82,10 @@ def test_save_rejects_formula_cells_ranges_and_duplicate_destinations(tmp_path):
     wb.save(source)
     wb.close()
 
+    with pytest.raises(ValueError, match="only the Data master worksheet"):
+        save_cell_updates(source, tmp_path / "other-sheet.xlsx", [
+            {"sheet": "Form1", "cell": "A2", "decision": "update", "value": "replace"}
+        ])
     with pytest.raises(ValueError, match="contains a formula"):
         save_cell_updates(source, tmp_path / "formula.xlsx", [
             {"sheet": "Data", "cell": "A1", "decision": "update", "value": "replace"}

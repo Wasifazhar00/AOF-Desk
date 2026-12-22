@@ -34,6 +34,10 @@ def test_native_save_prefixes_formula_like_text_before_excel_com_assignment():
 def test_native_save_rejects_ranges_and_duplicate_destinations_before_com_start(tmp_path):
     source = tmp_path / "source.xlsx"
     source.write_bytes(b"source")
+    with pytest.raises(ValueError, match="only the Data master worksheet"):
+        save_cell_updates_with_excel(source, tmp_path / "other-sheet.xlsx", [
+            {"sheet": "Form1", "cell": "A1", "decision": "update", "value": "x"}
+        ])
     with pytest.raises(ValueError, match="single-cell"):
         save_cell_updates_with_excel(source, tmp_path / "range.xlsx", [
             {"sheet": "Data", "cell": "A1:B2", "decision": "update", "value": "x"}

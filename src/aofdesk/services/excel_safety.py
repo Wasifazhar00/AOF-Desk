@@ -59,6 +59,10 @@ def validate_unique_update_destinations(updates: list[dict]) -> None:
     seen = set()
     for item in updates:
         sheet = str(item.get("sheet") or "Data").strip().casefold()
+        if sheet != "data":
+            raise ValueError(
+                "AOF extraction may update only the Data master worksheet; form and source sheets are read-only."
+            )
         cell = normalize_single_cell_address(item.get("cell"))
         key = (sheet, cell)
         if key in seen:
