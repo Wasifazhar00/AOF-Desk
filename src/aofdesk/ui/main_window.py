@@ -737,7 +737,14 @@ class MainWindow(MainWindowPages, QMainWindow):
             from PySide6.QtWidgets import QTableWidgetItem
             item = QTableWidgetItem("")
             self.candidate_table.setItem(row, 1, item)
-        item.setText(value.strip())
+        before_state = self._capture_review_row(row)
+        corrected_value = value.strip()
+        item.setText(corrected_value)
+        candidate["value"] = corrected_value
+        candidate["manual_verified"] = True
+        candidate["manual_correction"] = True
+        candidate["review_status"] = "pending"
+        self._record_review_change(row, before_state)
         self.status.setText(
             "Manual correction is pending review. Verify the source and approve Update to write it."
         )
