@@ -7,7 +7,7 @@ from aofdesk.ui.extraction_actions import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
-    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget,
+    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget, QMenu,
 )
 
 
@@ -299,6 +299,27 @@ class MainWindowPages:
             scope_label, self.form_scope_combo, self.section_filter, scope_note,
         ])
 
+        review_controls = QHBoxLayout()
+        self.candidate_search_input = QLineEdit()
+        self.candidate_search_input.setPlaceholderText("Find a field, value or PDF label…")
+        self.candidate_search_input.setClearButtonEnabled(True)
+        self.candidate_search_input.setMinimumWidth(230)
+        self.candidate_search_input.textChanged.connect(self.filter_review_candidates)
+        self.candidate_view_combo = QComboBox()
+        self.candidate_view_combo.addItems([
+            "Required Excel fields", "Needs attention", "All fields", "Extra PDF detections",
+        ])
+        self.candidate_view_combo.setToolTip(
+            "Start with fields from your Excel Data sheet. Extra PDF detections are optional "
+            "and cannot update Excel unless you first add a destination to Data."
+        )
+        self.candidate_view_combo.currentTextChanged.connect(self.filter_review_candidates)
+        review_controls.addWidget(QLabel("Find"))
+        review_controls.addWidget(self.candidate_search_input, 1)
+        review_controls.addWidget(QLabel("Show"))
+        review_controls.addWidget(self.candidate_view_combo)
+        box.addLayout(review_controls)
+
         self.candidate_table = QTableWidget(0, 12)
         self.candidate_table.setHorizontalHeaderLabels(
             ["English field", "Candidate value", "PDF page", "Provenance",
@@ -336,80 +357,60 @@ class MainWindowPages:
         box.addLayout(suggestion_row)
         box.addWidget(self.candidate_table, 1)
 
-        recovery_row = QHBoxLayout()
-        self.extract_button = QPushButton("Extract data")
+        action_row = QHBoxLayout()
+        self.extract_button = QPushButton("Run extraction again")
         self.extract_button.setObjectName("primaryButton")
         self.extract_button.clicked.connect(self.run_extraction)
-        urdu_ocr = QPushButton("Retry with Urdu OCR (slower)")
-        urdu_ocr.setToolTip(
-            "Use this only when the fast extraction misses labels. It runs offline Urdu OCR "
-            "on label crops and can take longer; cached results are reused."
+        region = QPushButton("Read a selected PDF area")
+        region.setToolTip(
+            "Use this when a value is missing or unclear. Select the value on the PDF, "
+            "then check the OCR suggestion before using it."
         )
-        urdu_ocr.clicked.connect(lambda: self.run_extraction(ocr_urdu_labels=True))
-        region = QPushButton("Read selected PDF area")
         region.clicked.connect(lambda: select_pdf_region(self))
-        corrections = QPushButton("Load verified corrections")
-        corrections.clicked.connect(lambda: load_sheet_corrections(self))
-        for button in (self.extract_button, urdu_ocr, region, corrections):
-            recovery_row.addWidget(button)
-        self.advanced_extraction_widgets.extend([region, corrections])
-        recovery_row.addStretch()
-        box.addLayout(recovery_row)
-
-        export_row = QHBoxLayout()
-        actions = [("Export CSV", lambda: self.export_candidate_data("csv")),
-                   ("Export JSON", lambda: self.export_candidate_data("json")),
-                   ("Reconciliation report", self.export_reconciliation),
-                   ("Append to batch register", self.append_batch_record),
-                   ("Export audit CSV", self.export_learning_audit_csv),
-                   ("Set field auto-accept threshold", self.set_field_auto_accept_threshold),
-                   ("Apply eligible auto-accept", self.apply_confidence_auto_accept),
-                   ("Confirm AOF revision", self.approve_current_aof_revision)]
-        for label, callback in actions:
-            button = QPushButton(label)
-            button.clicked.connect(callback)
-            export_row.addWidget(button)
-            self.advanced_extraction_widgets.append(button)
-        box.addLayout(export_row)
-
-        history_row = QHBoxLayout()
+        action_row.addWidget(self.extract_button)
+        action_row.addWidget(region)
         self.undo_review_button = QPushButton("Undo")
-        self.undo_review_button.setToolTip(
-            "Undo the last candidate value, PDF-label or row-decision change in this review session."
-        )
+        self.undo_review_button.setToolTip("Undo your last review change.")
         self.undo_review_button.setEnabled(False)
         self.undo_review_button.clicked.connect(self.undo_review_change)
         self.redo_review_button = QPushButton("Redo")
-        self.redo_review_button.setToolTip(
-            "Redo the last review change that was undone."
-        )
+        self.redo_review_button.setToolTip("Restore the review change you just undid.")
         self.redo_review_button.setEnabled(False)
         self.redo_review_button.clicked.connect(self.redo_review_change)
-        history_row.addWidget(self.undo_review_button)
-        history_row.addWidget(self.redo_review_button)
-        history_row.addStretch()
-        box.addLayout(history_row)
+        action_row.addWidget(self.undo_review_button)
+        action_row.addWidget(self.redo_review_button)
 
-        decision_row = QHBoxLayout()
-        learning = QPushButton("Remember selected mapping")
-        learning.clicked.connect(lambda: approve_selected_learning(self))
-        keep = QPushButton("Keep all")
-        keep.clicked.connect(lambda: self.set_all_decisions("Keep"))
-        update = QPushButton("Update all")
-        update.clicked.connect(lambda: self.set_all_decisions("Update"))
-        clear = QPushButton("Clear all")
-        clear.clicked.connect(lambda: self.set_all_decisions("Clear"))
-        forms = QPushButton("Choose output forms")
-        forms.clicked.connect(lambda: self.nav.setCurrentRow(3))
-        approval = QPushButton("Review proposed changes  →")
+        more = QPushButton("More tools ▾")
+        more.setToolTip("Optional tools for difficult PDFs, exports, reports and advanced review.")
+        menu = QMenu(more)
+        menu.addAction("Retry extraction with slower Urdu OCR", lambda: self.run_extraction(ocr_urdu_labels=True))
+        menu.addAction("Load corrections you already verified in Excel", lambda: load_sheet_corrections(self))
+        menu.addSeparator()
+        menu.addAction("Export review as CSV (spreadsheet)", lambda: self.export_candidate_data("csv"))
+        menu.addAction("Export review as JSON (technical data)", lambda: self.export_candidate_data("json"))
+        menu.addAction("Create reconciliation report (PDF)", self.export_reconciliation)
+        menu.addAction("Add reviewed values to batch register", self.append_batch_record)
+        menu.addAction("Export privacy-safe learning audit (CSV)", self.export_learning_audit_csv)
+        menu.addSeparator()
+        menu.addAction("Set automatic acceptance threshold", self.set_field_auto_accept_threshold)
+        menu.addAction("Apply safe high-confidence suggestions", self.apply_confidence_auto_accept)
+        menu.addAction("Confirm this PDF form revision", self.approve_current_aof_revision)
+        menu.addAction("Remember selected PDF label mapping", lambda: approve_selected_learning(self))
+        menu.addSeparator()
+        menu.addAction("Keep all Excel fields unchanged", lambda: self.set_all_decisions("Keep"))
+        menu.addAction("Mark all detected Excel fields for update", lambda: self.set_all_decisions("Update"))
+        menu.addAction("Clear all target values…", lambda: self.set_all_decisions("Clear"))
+        menu.addAction("Choose printable Excel forms", lambda: self.nav.setCurrentRow(3))
+        more.setMenu(menu)
+        more.setPopupMode(QPushButton.ToolButtonPopupMode.InstantPopup)
+        action_row.addWidget(more)
+        action_row.addStretch()
+        approval = QPushButton("Continue to save review  →")
         approval.setObjectName("primaryButton")
+        approval.setToolTip("Check the proposed changes before saving a new Excel workbook.")
         approval.clicked.connect(lambda: (self.refresh_approval(), self.nav.setCurrentRow(2)))
-        for button in (learning, keep, update, clear, forms):
-            decision_row.addWidget(button)
-            self.advanced_extraction_widgets.append(button)
-        decision_row.addStretch()
-        decision_row.addWidget(approval)
-        box.addLayout(decision_row)
+        action_row.addWidget(approval)
+        box.addLayout(action_row)
         return page
 
 

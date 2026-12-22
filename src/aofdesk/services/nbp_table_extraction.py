@@ -1624,9 +1624,17 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         else:
             aliases = [str(item.get("field", "")).strip(),
                        str(item.get("pdf_label", "")).strip()]
-            # The supplied Data sheet defines Address Line 2 as City / Tehsil.
-            # The PDF has a distinct City label; never use the full address for it.
-            if value_type.replace(" ", "") == "addr2":
+            # Keep the two workbook address destinations independent. Address
+            # Line 1 is the street/house portion from the PDF's full address
+            # label; Address Line 2 is the separately labelled locality portion.
+            # Never copy a complete address into both destinations.
+            field_key = normalize_label(item.get("field", "")).replace(" ", "")
+            if value_type.replace(" ", "") == "addr1" or field_key.startswith("addressline1"):
+                aliases.extend([
+                    "Present Address", "Permanent Address", "Current Address",
+                    "Residential Address", "Address",
+                ])
+            if value_type.replace(" ", "") == "addr2" or field_key.startswith("addressline2"):
                 aliases.extend(["City", "Tehsil", "City / Tehsil"])
         for label in tuple(aliases):
             aliases.extend(catalog.get(label, []))

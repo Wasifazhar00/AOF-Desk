@@ -663,3 +663,40 @@ def test_progress_is_monotonic_across_stage_local_percentages(qapp):
         ProgressEvent("schema recovery", 0, 0, None, "Recovering missing fields")
     )
     assert window.progress_bar.value() >= 70
+
+
+
+def test_review_decision_is_a_tri_state_checkbox(qapp):
+    from PySide6.QtCore import Qt
+
+    window = MainWindow()
+    window.candidate_table.setRowCount(1)
+    window._install_decision_buttons(0, "Keep")
+    item = window.candidate_table.item(0, 9)
+    assert item.flags() & Qt.ItemFlag.ItemIsUserCheckable
+    assert item.checkState() == Qt.CheckState.Unchecked
+    window._set_row_decision(0, "Update")
+    assert item.checkState() == Qt.CheckState.Checked
+    assert window._row_decision(0) == "Update"
+    window._set_row_decision(0, "Clear")
+    assert item.checkState() == Qt.CheckState.PartiallyChecked
+    assert window._row_decision(0) == "Clear"
+    window.close()
+
+
+def test_optional_pdf_detections_are_hidden_from_default_review(qapp):
+    window = MainWindow()
+    window.candidates = [
+        {"field": "Account Number", "value": "123", "review_only": False},
+        {"field": "Unmapped PDF label", "value": "Other", "review_only": True},
+    ]
+    window.candidate_table.setRowCount(2)
+    window.candidate_view_combo.setCurrentText("Required Excel fields")
+    window.filter_review_candidates()
+    assert not window.candidate_table.isRowHidden(0)
+    assert window.candidate_table.isRowHidden(1)
+    window.candidate_view_combo.setCurrentText("Extra PDF detections")
+    window.filter_review_candidates()
+    assert window.candidate_table.isRowHidden(0)
+    assert not window.candidate_table.isRowHidden(1)
+    window.close()

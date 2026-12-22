@@ -1258,3 +1258,31 @@ def test_default_nbp_extraction_keeps_urdu_verification_opt_in():
     from aofdesk.services.nbp_pipeline import run_nbp_extraction
 
     assert inspect.signature(run_nbp_extraction).parameters["ocr_urdu_labels"].default is False
+
+
+
+def test_address_lines_map_from_separate_pdf_labels_without_concatenation():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    schema = [
+        {"field": "Address Line 1", "pdf_label": "Address Line 1",
+         "target_cell": "E9", "value_type": "addr1"},
+        {"field": "Address Line 2", "pdf_label": "Address Line 2",
+         "target_cell": "E10", "value_type": "addr2"},
+    ]
+    fields = [
+        {"english_label": "Present Address", "urdu_label": "موجودہ پتہ",
+         "value": "House 12, Street 4, Model Town", "page": 1,
+         "pairing_confidence": 0.98, "source_english": "text",
+         "source_urdu": "ocr", "source_value": "text",
+         "row_bbox": (10, 20, 300, 40)},
+        {"english_label": "City", "urdu_label": "شہر",
+         "value": "Layyah", "page": 1, "pairing_confidence": 0.98,
+         "source_english": "text", "source_urdu": "ocr",
+         "source_value": "text", "row_bbox": (10, 50, 200, 70)},
+    ]
+    mapped = map_nbp_fields_to_schema(fields, schema)
+    assert mapped[0]["value"] == "House 12, Street 4, Model Town"
+    assert mapped[1]["value"] == "Layyah"
+    assert mapped[0]["target_cell"] == "E9"
+    assert mapped[1]["target_cell"] == "E10"

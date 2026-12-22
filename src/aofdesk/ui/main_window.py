@@ -710,10 +710,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         HelpCenterDialog(self).exec()
 
     def _install_decision_buttons(self, row, selected="Keep"):
-        """Store decisions as table data; editors are created only on demand."""
-        item = QTableWidgetItem(selected)
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-        self.candidate_table.setItem(row, 9, item)
+        """Install a compact tri-state checkbox instead of a hard-to-edit text cell."""
+        self._set_row_decision(row, selected)
 
     def _show_candidate_learning_menu(self, position):
         row = self.candidate_table.rowAt(position.y())
@@ -779,6 +777,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         if getattr(self, "_loading_candidates", False) or item is None:
             return
         row = item.row()
+        if item.column() == 9:
+            state_to_decision = {
+                Qt.CheckState.Unchecked: "Keep",
+                Qt.CheckState.Checked: "Update",
+                Qt.CheckState.PartiallyChecked: "Clear",
+            }
+            decision = state_to_decision.get(item.checkState(), "Keep")
+            self.candidate_table.blockSignals(True)
+            item.setText(decision)
+            self.candidate_table.blockSignals(False)
         if row < 0 or row >= len(self.candidates):
             return
         candidate = self.candidates[row]
@@ -930,9 +938,20 @@ class MainWindow(MainWindowPages, QMainWindow):
         item = self.candidate_table.item(row, 9)
         if item is None:
             item = QTableWidgetItem()
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
             self.candidate_table.setItem(row, 9, item)
+        item.setFlags(
+            (item.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsUserTristate)
+            & ~Qt.ItemFlag.ItemIsEditable
+        )
+        states = {
+            "Keep": Qt.CheckState.Unchecked,
+            "Update": Qt.CheckState.Checked,
+            "Clear": Qt.CheckState.PartiallyChecked,
+        }
+        self.candidate_table.blockSignals(True)
         item.setText(decision)
+        item.setCheckState(states[decision])
+        self.candidate_table.blockSignals(False)
 
     def set_all_decisions(self, decision):
         if decision == "Clear":
@@ -2627,14 +2646,47 @@ class MainWindow(MainWindowPages, QMainWindow):
             QMessageBox.warning(self, "Revision not saved", "The local revision record could not be updated.")
     def filter_candidates_by_section(self, selected):
         """Filter review rows by the section inferred from the source PDF page."""
+        self.filter_review_candidates()
+
+    def filter_review_candidates(self, *_):
+        """Keep required Excel destinations prominent and make extra PDF detections opt-in."""
         if not hasattr(self, "candidate_table"):
             return
-        selected = str(selected or "All sections")
+        query = (
+            self.candidate_search_input.text().strip().casefold()
+            if hasattr(self, "candidate_search_input") else ""
+        )
+        view = (
+            self.candidate_view_combo.currentText()
+            if hasattr(self, "candidate_view_combo") else "Required Excel fields"
+        )
+        section = self.section_filter.currentText() if hasattr(self, "section_filter") else "All sections"
         for row, candidate in enumerate(getattr(self, "candidates", [])):
-            section = str(candidate.get("section") or "Unassigned")
-            self.candidate_table.setRowHidden(
-                row, selected != "All sections" and section != selected
-            )
+            extra = bool(candidate.get("review_only"))
+            if view == "Extra PDF detections":
+                visible = extra
+            elif view == "All fields":
+                visible = True
+            else:
+                visible = not extra
+                if view == "Needs attention":
+                    confidence = candidate.get("confidence")
+                    threshold = candidate.get("confidence_threshold")
+                    visible = visible and bool(
+                        candidate.get("not_found") or candidate.get("ambiguous")
+                        or candidate.get("validation_error") or candidate.get("recovery_conflict")
+                        or candidate.get("urdu_disagreement") or candidate.get("suspicious_value")
+                        or (confidence is not None and threshold is not None and confidence < threshold)
+                    )
+            if section != "All sections":
+                visible = visible and str(candidate.get("section") or "Unassigned") == section
+            if query:
+                searchable = " ".join(str(candidate.get(key) or "") for key in (
+                    "field", "value", "source_label", "source_urdu_label",
+                    "target_cell", "target_sheet", "section",
+                )).casefold()
+                visible = visible and query in searchable
+            self.candidate_table.setRowHidden(row, not visible)
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]
@@ -2812,6 +2864,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.candidate_table.setUpdatesEnabled(True)
             self.candidate_table.viewport().update()
         self._reset_review_history()
+        self.filter_review_candidates()
         total_words = sum(page.word_count for page in self.pages)
         data_candidates = [item for item in self.candidates if not item.get("review_only")]
         found = sum(
