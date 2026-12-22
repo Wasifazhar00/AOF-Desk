@@ -283,8 +283,14 @@ class MainWindowPages:
         scope_row.addWidget(QLabel("Section"))
         self.section_filter = QComboBox()
         self.section_filter.addItem("All sections")
-        self.section_filter.setMinimumWidth(170)
+        self.section_filter.setMinimumWidth(150)
         scope_row.addWidget(self.section_filter)
+        scope_row.addWidget(QLabel("Data group"))
+        self.group_filter = QComboBox()
+        self.group_filter.addItem("All groups")
+        self.group_filter.setMinimumWidth(205)
+        self.group_filter.currentTextChanged.connect(self.filter_review_candidates)
+        scope_row.addWidget(self.group_filter)
         scope_row.addStretch()
         box.addLayout(scope_row)
 
@@ -296,7 +302,7 @@ class MainWindowPages:
         scope_note.setWordWrap(True)
         box.addWidget(scope_note)
         self.advanced_extraction_widgets.extend([
-            scope_label, self.form_scope_combo, self.section_filter, scope_note,
+            scope_label, self.form_scope_combo, self.section_filter, self.group_filter, scope_note,
         ])
 
         review_controls = QHBoxLayout()
