@@ -870,12 +870,17 @@ class MainWindowPages:
         find_btn.clicked.connect(self.discover_form_fields)
         preview_btn = QPushButton("Preview selected sheets")
         preview_btn.clicked.connect(self.refresh_preview)
+        generate_btn = QPushButton("Generate this form from PDF data")
+        generate_btn.setObjectName("primaryButton")
+        generate_btn.setToolTip("Choose exactly one form. Approved PDF values replace the matching Data cells in a new workbook copy, then only that form is exported with Excel's saved print layout.")
+        generate_btn.clicked.connect(self.generate_selected_form_from_pdf)
         row.addWidget(all_btn)
         row.addWidget(none_btn)
         row.addStretch()
         row.addWidget(find_btn)
         row.addWidget(preview_btn)
         box.addLayout(row)
+        box.addWidget(generate_btn)
         return page
 
 
