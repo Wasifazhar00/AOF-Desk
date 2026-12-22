@@ -7,7 +7,7 @@ from aofdesk.ui.extraction_actions import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QGridLayout, QLabel, QLineEdit,
-    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget, QMenu,
+    QListWidget, QPushButton, QTableWidget, QTextBrowser, QVBoxLayout, QWidget, QCheckBox, QTabWidget, QMenu, QToolButton,
 )
 
 
@@ -380,7 +380,7 @@ class MainWindowPages:
         action_row.addWidget(self.undo_review_button)
         action_row.addWidget(self.redo_review_button)
 
-        more = QPushButton("More tools ▾")
+        more = QToolButton()\n        more.setText("More tools ▾")
         more.setToolTip("Optional tools for difficult PDFs, exports, reports and advanced review.")
         menu = QMenu(more)
         menu.addAction("Retry extraction with slower Urdu OCR", lambda: self.run_extraction(ocr_urdu_labels=True))
@@ -402,7 +402,7 @@ class MainWindowPages:
         menu.addAction("Clear all target values…", lambda: self.set_all_decisions("Clear"))
         menu.addAction("Choose printable Excel forms", lambda: self.nav.setCurrentRow(3))
         more.setMenu(menu)
-        more.setPopupMode(QPushButton.ToolButtonPopupMode.InstantPopup)
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         action_row.addWidget(more)
         action_row.addStretch()
         approval = QPushButton("Continue to save review  →")
