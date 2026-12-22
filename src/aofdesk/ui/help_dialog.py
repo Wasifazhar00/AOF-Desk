@@ -14,7 +14,22 @@ HELP_TOPICS = {
     "Repeated or similar labels": """AOF Desk does not decide that the first repeated label belongs to one field and the second to another. Rows with shared labels are marked Ambiguous and Update is blocked. Select the exact value area for each Data destination, verify it, and optionally approve a target-specific reusable region rule.""",
     "Urdu and English OCR": """AOF Desk reads native PDF text first and uses bundled local Tesseract OCR for scanned or damaged pages. Urdu can help locate labels, but the English master Data sheet requires verified English values. OCR confidence is a review hint, not a guarantee. Always compare values with the PDF.""",
     "Manual correction": """Edit a candidate value directly in the review table. For missed or ambiguous fields, select the row and choose Select PDF area for selected field. You can also enter a verified value in column J of the AOF_Extraction sheet, save and close the workbook, then load corrections in AOF Desk. Every correction still needs Update approval.""",
-    "Learning and backups": """Learning stores approved label mappings and page-relative region rules only. It does not store customer values or screenshots. Export rules to move them to another PC. The Backups and recovery page can create and restore timestamped workbook backups.""",
+    "Learning and backups": """The easiest way to teach AOF Desk is to correct a PDF label in Extract & Review, then choose Remember mapping and approve the exact Data field. This teaches the label meaning, not the customer's value.
+
+If the value is in an unusual position, select the review row and choose Read a selected PDF area. Draw around the value, run local OCR, check the returned text, and approve a reusable region only if the page layout is correct. Region anchors are reused only when the form fingerprint matches.
+
+Suggest field meaning · offline only offers possible Data fields. Verify the suggestion and click Save learning rule to teach it. Test against current PDF is a dry run and does not change Excel. Choose conflict winner resolves a label mapped to multiple destinations. Merge is only for alternate spellings that share the same destination.
+
+Learning stores approved labels, form scope, optional target cells and safe page-relative region metadata. It never stores customer values or screenshots. Export rules to back them up or move them to another PC. The Backups and recovery page handles workbook backups.""",
+    "What each learning tool does": """Remember mapping: the easiest training method. Correct the PDF label in the review table, then approve Remember mapping. It saves the label-to-Data-field relationship.
+
+Read a selected PDF area: use when the value is missed, split, or placed unusually. Select the review row, draw a box around the value, inspect OCR output, and only then approve a reusable region.
+
+Suggest field meaning · offline: asks the local matcher for possible Data fields. It does not learn by itself. Confirm the exact field and save the rule.
+
+Save learning rule: stores the verified mapping locally for future matching forms. Test against current PDF: dry-run preview only. Scan current PDF for matching anchors: checks whether saved regions fit this page layout. Apply selected anchor: uses a matching saved region for the selected field. Choose conflict winner: disables competing mappings after you select the correct destination. Merge: combines aliases only when destination is identical.
+
+Import / Export: make a metadata-only backup of learned rules or preview rules from another trusted PC before selectively importing. OCR engine settings are recognition options, not training; they change which local recognizers may provide review candidates.""",
     "Excel and PDF output": """The reviewed Excel workbook is saved under a new name. Native PDF export uses installed Microsoft Excel to preserve original print areas and page layout. If Excel is unavailable, AOF Desk offers an approximate reconstructed PDF only after warning you. Do not treat an approximate PDF as pixel-perfect.""",
     "Privacy and diagnostics": """PDFs and workbooks are processed locally. There is no cloud OCR or AI mode. The diagnostic report contains technical environment and OCR asset status only; it does not inspect customer files, filenames, paths, extracted values, or account details."""
 }
