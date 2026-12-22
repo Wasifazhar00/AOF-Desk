@@ -60,7 +60,7 @@ def semantic_aliases_for_field(field: str, value_type: str = "") -> list[str]:
 
 def infer_business_nature(business_name: str) -> tuple[str, str] | None:
     """Infer a business activity only from a recognized trailing trade phrase."""
-    name = re.sub(r"\\s+", " ", str(business_name or "")).strip(" ,.-")
+    name = re.sub(r"\s+", " ", str(business_name or "")).strip(" ,.-")
     if not name:
         return None
     normalized = name.casefold()
