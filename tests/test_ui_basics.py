@@ -89,7 +89,7 @@ def test_review_exposes_direct_correction_and_ai_urdu_controls(qapp):
     assert "Select PDF text / area for field" in buttons
     assert "AI models & OCR status" in buttons
     assert not buttons["Correct selected field…"].isHidden()
-    assert not buttons["AI & Urdu tools"].isHidden()
+    assert not buttons["AI models & OCR status"].isHidden()
 
     window.open_ai_tools()
     assert window.nav.currentRow() == 5
@@ -832,5 +832,49 @@ def test_tiny_ai_extraction_button_and_selected_mapping_flow(qapp, monkeypatch):
     assert window.alias_input.text() == "Current Residence Address"
     assert window.urdu_alias_input.text() == "موجودہ پتہ"
     assert window.nav.currentRow() == 5
+    assert window.candidates[0]["field"] == "Unmapped label"
+    window.close()
+
+
+def test_tiny_ai_batch_mapping_requires_explicit_checked_approval(qapp, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QMessageBox, QTableWidget, QTableWidgetItem
+
+    window = MainWindow()
+    window.schema = [
+        {"field": "Present Address", "target_sheet": "Data", "target_cell": "E9"},
+        {"field": "Account Number", "target_sheet": "Data", "target_cell": "E6"},
+    ]
+    window.candidates = [{
+        "field": "Unmapped label", "value": "Unverified sample",
+        "source_label": "Current Residence Address", "source_urdu_label": "موجودہ پتہ",
+        "review_only": True, "manual_verified": False, "not_found": False,
+    }]
+    window.candidate_table.setRowCount(1)
+    for column in range(window.candidate_table.columnCount()):
+        window.candidate_table.setItem(0, column, QTableWidgetItem(""))
+    window.candidate_table.item(0, 0).setText("Unmapped label")
+    window.candidate_table.item(0, 1).setText("Unverified sample")
+    window._reset_review_history()
+
+    def accept_with_first_mapping(dialog):
+        table = dialog.findChild(QTableWidget)
+        assert table is not None and table.rowCount() == 1
+        table.item(0, 0).setCheckState(Qt.CheckState.Checked)
+        table.cellWidget(0, 3).setCurrentIndex(1)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(QDialog, "exec", accept_with_first_mapping)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: None)
+    assert window.tiny_ai_batch_review_mappings() == 1
+    candidate = window.candidates[0]
+    assert candidate["field"] == "Present Address"
+    assert candidate["target_cell"] == "E9"
+    assert candidate["value"] == "Unverified sample"
+    assert candidate["manual_verified"] is False
+    assert candidate["not_found"] is False
+    assert candidate["review_only"] is False
+    assert candidate["mapping_source"] == "Built-in offline bilingual matcher"
+    assert window.undo_review_change()
     assert window.candidates[0]["field"] == "Unmapped label"
     window.close()

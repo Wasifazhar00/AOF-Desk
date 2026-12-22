@@ -106,3 +106,40 @@ def test_make_searchable_reports_progress_and_honors_cancel(tmp_path, monkeypatc
         str(source), str(cancelled_destination), cancel_token=Cancelled(),
     ) == []
     assert not cancelled_destination.exists()
+
+
+def test_word_box_ocr_returns_normalized_boxes_and_skips_invalid_words(monkeypatch):
+    from PIL import Image
+    from aofdesk.services import ocr
+
+    monkeypatch.setattr(ocr, "bundled_tesseract", lambda: Path("tesseract.exe"))
+    monkeypatch.setattr(ocr, "_run_pass", lambda *args: {
+        "text": ["Name", "", "Value"],
+        "conf": ["91", "-1", "80"],
+        "left": [10, 0, 50], "top": [20, 0, 40],
+        "width": [30, 0, 40], "height": [10, 0, 12],
+    })
+    words = ocr.ocr_word_boxes_data(Image.new("RGB", (100, 100), "white"))
+    assert [item["text"] for item in words] == ["Name", "Value"]
+    assert words[0]["rect"] == [0.1, 0.2, 0.4, 0.3]
+    assert words[0]["confidence"] == 91.0
+
+
+def test_selection_label_click_selects_an_ocr_word(qapp, qtbot):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtTest import QTest
+    from aofdesk.ui.pdf_region_dialog import SelectionLabel
+
+    label = SelectionLabel()
+    qtbot.addWidget(label)
+    pixmap = QPixmap(200, 100)
+    pixmap.fill(Qt.GlobalColor.white)
+    label.set_page_pixmap(pixmap, [{"text": "Name", "rect": [0.2, 0.2, 0.5, 0.4]}])
+    QTest.mouseClick(label, Qt.MouseButton.LeftButton, pos=QPoint(60, 30))
+    rect = label.normalized_selection()
+    assert rect is not None
+    assert rect[0] == 0.2
+    assert rect[1] == 0.2
+    assert rect[2] == 0.5
+    assert rect[3] == 0.4
