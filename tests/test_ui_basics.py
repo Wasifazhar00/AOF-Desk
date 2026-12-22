@@ -595,6 +595,7 @@ def test_review_edits_and_row_decisions_support_undo_redo(qapp):
     window.candidate_table.item(0, 1).setText("Corrected Name")
     assert window.candidates[0]["value"] == "Corrected Name"
     assert window.candidates[0]["manual_verified"] is True
+    assert len(window._review_history) == 1
     assert window.undo_review_button.isEnabled()
 
     assert window.undo_review_change()
