@@ -491,6 +491,7 @@ class MainWindowPages:
 
         actions = QHBoxLayout()
         for label, callback in (
+            ("Suggest field meaning · offline", self.suggest_field_meaning_offline),
             ("Save learning rule", self.teach_label),
             ("Remove selected", self.remove_selected_rule),
             ("Test against current PDF", self.test_learning_rule),
