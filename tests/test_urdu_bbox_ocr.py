@@ -87,6 +87,41 @@ def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     assert result["alternates"] == ["اکاؤنٹ نام"]
 
 
+def test_urdu_crop_cache_key_changes_when_indra_is_enabled(tmp_path, monkeypatch):
+    import fitz
+    from aofdesk.services import urdu_bbox_ocr
+
+    path = tmp_path / "indra-cache.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((20, 20), "sample")
+    document.save(path)
+    document.close()
+    urdu_bbox_ocr._CACHE.clear()
+    calls = []
+    monkeypatch.setattr(
+        urdu_bbox_ocr, "_run_best_urdu_pass",
+        lambda image: calls.append("tesseract") or {
+            "text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True,
+        },
+    )
+    from aofdesk.services import indra_runtime
+    monkeypatch.setattr(
+        indra_runtime, "run_indra_second_opinion",
+        lambda image, source_text="": {"status": "candidate", "text": "اکاؤنٹ نمبر"},
+    )
+
+    monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "0")
+    first = urdu_bbox_ocr.ocr_urdu_bbox(path, 0, (5, 5, 80, 40))
+    monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "1")
+    second = urdu_bbox_ocr.ocr_urdu_bbox(path, 0, (5, 5, 80, 40))
+
+    assert "indra_second_opinion" not in first
+    assert second["indra_second_opinion"]["status"] == "candidate"
+    assert len(calls) == 2
+    urdu_bbox_ocr._CACHE.clear()
+
+
 def test_indra_second_opinion_is_not_called_when_not_opted_in(tmp_path, monkeypatch):
     import fitz
     from aofdesk.services import urdu_bbox_ocr

@@ -41,6 +41,41 @@ def test_indra_second_opinion_is_disabled_by_default(monkeypatch):
     assert ocr._indra_second_opinion_enabled() is True
 
 
+def test_page_and_region_ocr_caches_include_indra_setting(tmp_path, monkeypatch):
+    source = tmp_path / "cache-key.pdf"
+    source.write_bytes(b"unchanged source bytes")
+    page_calls = []
+    region_calls = []
+
+    def fake_page(path, page_index, languages, thorough, indra_enabled):
+        page_calls.append(indra_enabled)
+        return {"text": "page", "indra_enabled": indra_enabled}
+
+    def fake_region(path, page_index, rect, languages, fast, indra_enabled):
+        region_calls.append(indra_enabled)
+        return {"text": "region", "indra_enabled": indra_enabled}
+
+    monkeypatch.setattr(ocr, "_ocr_pdf_page_data_uncached", fake_page)
+    monkeypatch.setattr(ocr, "_ocr_pdf_region_data_uncached", fake_region)
+    ocr._cached_page_ocr.cache_clear()
+    ocr._cached_region_ocr.cache_clear()
+    monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "0")
+    first_page = ocr.ocr_pdf_page_data(source, 0)
+    first_region = ocr.ocr_pdf_region_data(source, 0, (0.1, 0.1, 0.9, 0.9))
+    monkeypatch.setenv("AOF_INDRA_SECOND_OPINION", "1")
+    second_page = ocr.ocr_pdf_page_data(source, 0)
+    second_region = ocr.ocr_pdf_region_data(source, 0, (0.1, 0.1, 0.9, 0.9))
+
+    assert first_page["indra_enabled"] is False
+    assert second_page["indra_enabled"] is True
+    assert first_region["indra_enabled"] is False
+    assert second_region["indra_enabled"] is True
+    assert page_calls == [False, True]
+    assert region_calls == [False, True]
+    ocr._cached_page_ocr.cache_clear()
+    ocr._cached_region_ocr.cache_clear()
+
+
 def test_default_ocr_fallback_is_fast_and_opt_in(monkeypatch):
     monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
     assert ocr._thorough_ocr_enabled() is False

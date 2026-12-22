@@ -162,7 +162,13 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
     rect = tuple(round(float(value), 1) for value in bbox)
     if len(rect) != 4 or rect[2] <= rect[0] or rect[3] <= rect[1]:
         raise ValueError("Urdu OCR bounding box is invalid.")
-    key_data = (_pdf_fingerprint(path), int(page_index), rect, _hint_key(normalized_urdu_hint))
+    from aofdesk.services.ocr import _indra_second_opinion_enabled
+    indra_enabled = _indra_second_opinion_enabled()
+    indra_model_dir = os.environ.get("AOF_INDRA_MODEL_DIR", "").strip()
+    key_data = (
+        _pdf_fingerprint(path), int(page_index), rect,
+        _hint_key(normalized_urdu_hint), indra_enabled, indra_model_dir,
+    )
     key = hashlib.sha256(repr(key_data).encode("utf-8")).hexdigest()
     global _CACHE_HITS, _CACHE_MISSES
     with _LOCK:
@@ -182,11 +188,9 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     prepared = _preprocess(image)
     result = _run_best_urdu_pass(prepared)
-    # Indra is a heavier, separately licensed second opinion. It must never
-    # run unless the operator explicitly enables it in the environment.
-    from aofdesk.services.ocr import _indra_second_opinion_enabled
-
-    if (_indra_second_opinion_enabled()
+    # Indra is a heavier second opinion and runs only when enabled and the
+    # primary Urdu reading is weak or disagrees across layout passes.
+    if (indra_enabled
             and (float(result.get("confidence") or 0) < 68 or result.get("disagreement"))):
         try:
             from aofdesk.services.indra_runtime import run_indra_second_opinion
