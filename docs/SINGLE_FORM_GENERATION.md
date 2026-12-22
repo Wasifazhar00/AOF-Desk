@@ -28,3 +28,19 @@ The **PDF labels to use** list on the review page starts with all detected label
 ## Offline label suggestions
 
 The Learning page includes **Suggest field meaning · offline**. It ranks possible Data fields using Unicode normalization, a small built-in English/Urdu vocabulary, token overlap and spelling similarity. It requires no network or remote model. Scores are suggestions only; the operator must choose a result, verify the PDF meaning and exact Data destination, and explicitly save the learning rule. It never auto-approves a mapping or writes customer values.
+
+## Fast review of changed values
+
+After extraction, each Data field is compared with the value currently stored in the workbook's Data sheet. The review table shows a highlighted **Excel comparison** status:
+
+- **Updated** — the extracted value is different (or the Data cell is blank). Eligible, sufficiently confident values are preselected as Update.
+- **Same** — the normalized text matches; the decision remains Keep.
+- **Not found** — no usable PDF value; the decision remains Keep.
+- **Needs correction** — conflict, low confidence, invalid value or another warning; the decision remains Keep until corrected.
+- **Extra field** — detected in the PDF but has no Data destination; it can never update Excel.
+
+Use the **Show** filter to view one status, or choose **More tools → Update only changed and eligible values** to safely select just the valid differences. Manually correcting a value refreshes its status immediately. Undo/redo includes the row decision.
+
+## Native Excel PDF speed
+
+The native export worker suppresses screen updates, events, link prompts and automatic recalculation for its read-only export session. It still uses Excel's saved print areas and page setup. Large workbooks, complex formulas, embedded images and Excel's own PDF renderer can still take time; AOF Desk does not bypass the native renderer with an approximate PDF when exact layout is required.
