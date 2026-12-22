@@ -257,3 +257,39 @@ def test_layout_extraction_keeps_side_by_side_fields_separate():
     assert by_target["H9"]["value"] == "2000-01-02"
     assert by_target["H10"]["source"] == "Native PDF text + layout"
     assert by_target["H9"]["source"] == "Native PDF text + layout"
+
+
+def test_disabled_target_specific_learning_alias_is_not_used(tmp_path):
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach(
+        "Alternate Client Name", "Customer Name", form="AOF",
+        target_sheet="Data", target_cell="E7",
+    )
+    store.set_enabled(0, False)
+    page = ExtractedPage(1, "Alternate Client Name: Alice Example", False, 4)
+    schema = [{
+        "field": "Customer Name", "target_cell": "E7",
+        "pdf_label": "Official Name", "match_mode": "Exact",
+        "occurrence": 1, "value_type": "Text",
+    }]
+
+    result = extract_from_workbook_schema([page], schema, {}, store, "AOF")
+    candidate = next(item for item in result if item.get("target_cell") == "E7")
+    assert candidate["not_found"] is True
+
+
+def test_disabled_standalone_learning_rule_is_not_extracted(tmp_path):
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    store = LabelLearningStore(tmp_path / "rules.json")
+    store.teach(
+        "Legacy Extra Label", "Legacy Extra Field", form="AOF",
+        target_sheet="Data", target_cell="Z99",
+    )
+    store.set_enabled(0, False)
+    page = ExtractedPage(1, "Legacy Extra Label: Should Not Be Mapped", False, 6)
+
+    result = extract_from_workbook_schema([page], [], {}, store, "AOF")
+    assert result == []
