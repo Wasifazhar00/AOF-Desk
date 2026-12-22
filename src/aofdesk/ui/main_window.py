@@ -1,4 +1,5 @@
 from pathlib import Path
+from functools import wraps
 import copy
 import os
 import sys
@@ -125,6 +126,25 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
 
 
 
+
+def _batch_candidate_table_updates(method):
+    """Avoid repeated Qt repaints and sorting while rebuilding a large review table."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        table = getattr(self, "candidate_table", None)
+        if table is None:
+            return method(self, *args, **kwargs)
+        sorting_enabled = table.isSortingEnabled()
+        table.setUpdatesEnabled(False)
+        table.setSortingEnabled(False)
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            table.setSortingEnabled(sorting_enabled)
+            table.setUpdatesEnabled(True)
+            table.viewport().update()
+
+    return wrapped
 
 class WorkflowButtonNavigation(QWidget):
     """Accessible workflow navigation built from large explanatory buttons."""
@@ -3254,6 +3274,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.filter_review_candidates()
         self.status.setText(f"Restored {changed} ignored PDF detection(s).")
 
+    @_batch_candidate_table_updates
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]
