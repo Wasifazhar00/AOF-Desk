@@ -822,7 +822,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                 explanation = "Resolve the customer identity or applicant-structure warning before updating any values"
             candidate["review_status"] = status
             candidate["review_status_detail"] = explanation
-            self._set_row_decision(row, "Update" if status == "Updated" else "Keep")
+            previous_replaying = getattr(self, "_review_history_replaying", False)
+            self._review_history_replaying = True
+            try:
+                self._set_row_decision(row, "Update" if status == "Updated" else "Keep")
+            finally:
+                self._review_history_replaying = previous_replaying
             status_item = self.candidate_table.item(row, 12)
             if status_item is not None:
                 status_item.setText(status)
