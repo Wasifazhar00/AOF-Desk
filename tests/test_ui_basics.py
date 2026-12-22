@@ -87,7 +87,7 @@ def test_review_exposes_direct_correction_and_ai_urdu_controls(qapp):
     buttons = {button.text(): button for button in window.findChildren(QPushButton)}
     assert "Correct selected field…" in buttons
     assert "Select PDF text / area for field" in buttons
-    assert "AI & Urdu tools" in buttons
+    assert "AI models & OCR status" in buttons
     assert not buttons["Correct selected field…"].isHidden()
     assert not buttons["AI & Urdu tools"].isHidden()
 
