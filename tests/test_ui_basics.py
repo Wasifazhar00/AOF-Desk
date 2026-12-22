@@ -557,12 +557,12 @@ def test_full_toolset_defaults_on_once_and_remains_user_configurable(qapp, monke
         settings.remove(key)
 
 
-def test_urdu_label_ocr_is_automatic_only_for_nbp_or_explicit_retry(qapp):
+def test_urdu_label_ocr_is_automatic_for_all_pdf_profiles_or_explicit_retry(qapp):
     window = MainWindow()
     settings = window.settings
     settings.setValue("engine/urdu_label_ocr", True)
     assert window._should_ocr_urdu_labels(is_nbp_aof=True) is True
-    assert window._should_ocr_urdu_labels(is_nbp_aof=False) is False
+    assert window._should_ocr_urdu_labels(is_nbp_aof=False) is True
     assert window._should_ocr_urdu_labels(
         is_nbp_aof=False, manually_requested=True
     ) is True
