@@ -129,3 +129,12 @@ def test_non_finite_ocr_confidence_always_requires_review():
 def test_invalid_ocr_confidence_always_requires_review():
     for score in ("not-a-score", object()):
         assert confidence_requires_review("Tesseract OCR", score)
+
+
+def test_urdu_digits_are_normalized_in_dates_and_amounts():
+    date_result = validate_candidate_value("Date of Birth", "۱۲/۰۳/۱۹۹۰")
+    amount_result = validate_candidate_value("Monthly Income", "۱۲۳۴۵")
+    assert date_result["valid"] is True
+    assert date_result["normalized"] == "12/03/1990"
+    assert amount_result["valid"] is True
+    assert amount_result["normalized"] == "12345"
