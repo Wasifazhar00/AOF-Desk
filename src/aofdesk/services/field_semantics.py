@@ -92,7 +92,8 @@ def enrich_business_nature(candidates: list[dict]) -> int:
         in {"natureofbusiness", "businessnature", "businesstype"}
         or normalize_label(item.get("value_type", "")) == "businessnature"
     ), None)
-    if not business_name or not nature or str(nature.get("value") or "").strip():
+    if (not business_name or not nature or nature.get("not_applicable")
+            or str(nature.get("value") or "").strip()):
         return 0
     inferred = infer_business_nature(business_name.get("value", ""))
     if not inferred:
