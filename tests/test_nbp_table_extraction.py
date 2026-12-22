@@ -1286,3 +1286,35 @@ def test_address_lines_map_from_separate_pdf_labels_without_concatenation():
     assert mapped[1]["value"] == "Layyah"
     assert mapped[0]["target_cell"] == "E9"
     assert mapped[1]["target_cell"] == "E10"
+
+
+
+def test_schema_guided_extractor_recovers_present_address_for_address_line_one(tmp_path):
+    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+
+    source = tmp_path / "address-schema.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((45, 80), "Present Address")
+    page.insert_text((170, 80), "House 12 Street 4 Model Town")
+    page.insert_text((45, 112), "City")
+    page.insert_text((170, 112), "Layyah")
+    document.save(source)
+    document.close()
+
+    schema = [
+        {"field": "Address Line 1", "pdf_label": "Address Line 1",
+         "target_cell": "E9", "value_type": "Text"},
+        {"field": "Address Line 2", "pdf_label": "Address Line 2",
+         "target_cell": "E10", "value_type": "Text"},
+    ]
+    recovered = extract_schema_guided_text_fields(str(source), schema)
+    assert any(
+        item["english_label"] == "Present Address"
+        and item["value"] == "House 12 Street 4 Model Town"
+        for item in recovered
+    )
+    assert any(
+        item["english_label"] == "City" and item["value"] == "Layyah"
+        for item in recovered
+    )

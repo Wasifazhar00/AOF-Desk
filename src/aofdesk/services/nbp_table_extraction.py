@@ -1348,6 +1348,15 @@ def extract_schema_guided_text_fields(
         if pdf_label.casefold() == "branch":
             continue
         choices = [pdf_label, field_name]
+        field_key = re.sub(r"[^a-z0-9]+", "", field_name.casefold())
+        value_type = re.sub(r"[^a-z0-9]+", "", str(item.get("value_type", "")).casefold())
+        if field_key.startswith("addressline1") or value_type == "addr1":
+            choices.extend([
+                "Present Address", "Permanent Address", "Current Address",
+                "Residential Address",
+            ])
+        if field_key.startswith("addressline2") or value_type == "addr2":
+            choices.extend(["City", "Tehsil", "City / Tehsil"])
         for label in tuple(choices):
             choices.extend(catalog.get(label, []))
         if learning_store:
