@@ -340,11 +340,11 @@ class MainWindowPages:
         label_help.setWordWrap(True)
         box.addWidget(label_help)
 
-        self.candidate_table = QTableWidget(0, 12)
+        self.candidate_table = QTableWidget(0, 13)
         self.candidate_table.setHorizontalHeaderLabels(
             ["English field", "Candidate value", "PDF page", "Provenance",
              "Confidence", "Target", "Mapping", "PDF label (editable)", "Source bbox", "Decision",
-             "Section", "Holder / echo"])
+             "Section", "Holder / echo", "Excel comparison"])
         self.candidate_table.horizontalHeader().setStretchLastSection(True)
         self.candidate_table.setAlternatingRowColors(True)
         self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -359,6 +359,7 @@ class MainWindowPages:
         self.candidate_table.setColumnWidth(6, 115)
         self.candidate_table.setColumnWidth(7, 175)
         self.candidate_table.setColumnWidth(8, 190)
+        self.candidate_table.setColumnWidth(12, 150)
         self.candidate_table.itemChanged.connect(self._candidate_item_changed)
         self.section_filter.currentTextChanged.connect(self.filter_candidates_by_section)
         suggestion_row = QHBoxLayout()
