@@ -602,6 +602,18 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     diagnostics["unrequested_pdf_fields"] = _unrequested_pdf_fields(
         fields, review_schema, catalog, candidates
     )
+    # Tiny AI is part of the extraction run: it proposes likely destinations
+    # for otherwise-unmapped PDF labels. Suggestions remain review-only and
+    # cannot create learning rules, approve values, or write to Excel.
+    from aofdesk.services.offline_intelligence import rank_field_suggestions
+    for detection in diagnostics["unrequested_pdf_fields"]:
+        detection["tiny_ai_suggestions"] = rank_field_suggestions(
+            detection.get("label", ""), schema, limit=3,
+        )
+    diagnostics["tiny_ai_suggestion_count"] = sum(
+        bool(item.get("tiny_ai_suggestions"))
+        for item in diagnostics["unrequested_pdf_fields"]
+    )
     _split_address_line_candidates(candidates)
     from aofdesk.services.field_semantics import enrich_business_nature
     diagnostics["semantic_inferences"] = {
