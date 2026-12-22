@@ -2,6 +2,7 @@ import sys
 import types
 from pathlib import Path
 
+import fitz
 import pytest
 
 from aofdesk.services.excel_export import export_sheets_to_pdf
@@ -41,47 +42,38 @@ def test_native_export_reports_missing_excel_automation(tmp_path, monkeypatch):
 
 
 class FakeSheet:
-    def __init__(self, name):
+    def __init__(self, name, fail=False):
         self.Name = name
+        self.fail = fail
         self.export_args = None
-
-    def Select(self):
-        return None
 
     def ExportAsFixedFormat(self, **kwargs):
         self.export_args = kwargs
-        Path(kwargs["Filename"]).write_bytes(b"%PDF-" + b"x" * 120)
+        if self.fail:
+            raise OSError("Excel printer / page setup error")
+        document = fitz.open()
+        page = document.new_page()
+        page.insert_text((40, 40), self.Name)
+        document.save(kwargs["Filename"])
+        document.close()
 
 
 class FakeSheets:
-    def __init__(self, names):
-        self.items = {name: FakeSheet(name) for name in names}
-        self.Count = len(names)
-        self.selection = None
+    def __init__(self, names, fail_names=()):
+        self.items = {
+            name: FakeSheet(name, fail=name in set(fail_names)) for name in names
+        }
+        self.Count = len(self.items)
 
     def __call__(self, key):
-        if isinstance(key, int):
-            return list(self.items.values())[key - 1]
-        self.selection = key
-        if isinstance(key, tuple):
-            return FakeSheetGroup([self.items[name] for name in key])
         return self.items[key]
-
-
-class FakeSheetGroup:
-    def __init__(self, sheets):
-        self.sheets = sheets
-
-    def Select(self):
-        return None
 
 
 class FakeWorkbook:
     ReadOnly = True
 
-    def __init__(self, names):
-        self.Worksheets = FakeSheets(names)
-        self.ActiveSheet = FakeSheet("Selected")
+    def __init__(self, names, fail_names=()):
+        self.Worksheets = FakeSheets(names, fail_names)
         self.closed = False
 
     def Close(self, SaveChanges=False):
@@ -93,9 +85,6 @@ class FakeExcel:
         self.Workbooks = types.SimpleNamespace(Open=lambda *a, **k: workbook)
         self.workbook = workbook
         self.quit = False
-
-    def CalculateFullRebuild(self):
-        pass
 
     def Quit(self):
         self.quit = True
@@ -110,42 +99,62 @@ def install_fake_excel(monkeypatch, excel):
     monkeypatch.setitem(sys.modules, "win32com.client", client)
 
 
-def test_native_export_uses_selected_sheet_and_keeps_print_area(tmp_path, monkeypatch):
+def test_native_export_exports_each_selected_sheet_and_merges_in_order(
+    tmp_path, monkeypatch
+):
     source = tmp_path / "sample.xlsx"
     source.write_bytes(b"placeholder")
     output = tmp_path / "forms.pdf"
-    workbook = FakeWorkbook(["Data", "Application Form"])
+    workbook = FakeWorkbook(["Data", "Application Form", "KFS Current"])
     excel = FakeExcel(workbook)
     install_fake_excel(monkeypatch, excel)
 
-    # The active worksheet is the selected one in Excel after Select().
-    workbook.ActiveSheet = FakeSheet("Application Form")
-    result = export_sheets_to_pdf(source, ["Application Form"], output)
+    result = export_sheets_to_pdf(
+        source, ["Application Form", "KFS Current", "Application Form"], output
+    )
 
     assert result == output
-    assert output.read_bytes().startswith(b"%PDF-")
-    assert workbook.Worksheets.selection == "Application Form"
-    assert workbook.ActiveSheet.export_args["IgnorePrintAreas"] is False
+    with fitz.open(output) as document:
+        assert document.page_count == 2
+        assert document[0].get_text().strip() == "Application Form"
+        assert document[1].get_text().strip() == "KFS Current"
+    for name in ("Application Form", "KFS Current"):
+        assert workbook.Worksheets(name).export_args["IgnorePrintAreas"] is False
+        assert workbook.Worksheets(name).export_args["OpenAfterPublish"] is False
     assert excel.Calculation == -4135
     assert excel.CalculateBeforeSave is False
     assert excel.AskToUpdateLinks is False
     assert workbook.closed and excel.quit
 
 
-def test_failed_pdf_export_preserves_existing_output(tmp_path, monkeypatch):
+def test_failed_sheet_export_preserves_existing_output_and_closes_excel(
+    tmp_path, monkeypatch
+):
     source = tmp_path / "sample.xlsx"
     source.write_bytes(b"placeholder")
     output = tmp_path / "forms.pdf"
     output.write_bytes(b"previous-good-pdf")
-    workbook = FakeWorkbook(["Application Form"])
+    workbook = FakeWorkbook(["Application Form", "KFS Current"], fail_names={"KFS Current"})
     excel = FakeExcel(workbook)
-    workbook.ActiveSheet = types.SimpleNamespace(
-        ExportAsFixedFormat=lambda **kwargs: (_ for _ in ()).throw(OSError("Excel printer error"))
-    )
     install_fake_excel(monkeypatch, excel)
 
-    with pytest.raises(RuntimeError, match="could not export"):
-        export_sheets_to_pdf(source, ["Application Form"], output)
+    with pytest.raises(RuntimeError, match='could not export sheet "KFS Current"'):
+        export_sheets_to_pdf(source, ["Application Form", "KFS Current"], output)
 
     assert output.read_bytes() == b"previous-good-pdf"
+    assert workbook.closed and excel.quit
+
+
+def test_missing_selected_sheet_is_reported_without_partial_output(tmp_path, monkeypatch):
+    source = tmp_path / "sample.xlsx"
+    source.write_bytes(b"placeholder")
+    output = tmp_path / "forms.pdf"
+    workbook = FakeWorkbook(["Application Form"])
+    excel = FakeExcel(workbook)
+    install_fake_excel(monkeypatch, excel)
+
+    with pytest.raises(ValueError, match="does not exist"):
+        export_sheets_to_pdf(source, ["Missing Form"], output)
+
+    assert not output.exists()
     assert workbook.closed and excel.quit
