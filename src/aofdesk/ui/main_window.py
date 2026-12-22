@@ -744,6 +744,87 @@ class MainWindow(MainWindowPages, QMainWindow):
             "Manual correction is pending review. Verify the source and approve Update to write it."
         )
 
+    def tiny_ai_suggest_selected_mapping(self):
+        """Use the built-in offline bilingual matcher to propose a mapping for one PDF row.
+
+        Suggestions only populate the learning editor. They never alter the current
+        candidate destination, approve a value, or write to the workbook.
+        """
+        row = self.candidate_table.currentRow()
+        if row < 0 or row >= len(self.candidates):
+            QMessageBox.information(
+                self, "Select a PDF field",
+                "Select a row in Extract & Review first, then run Tiny AI.",
+            )
+            return False
+        candidate = self.candidates[row]
+        english_label = str(
+            candidate.get("source_label") or candidate.get("pdf_label") or ""
+        ).strip()
+        urdu_label = str(candidate.get("source_urdu_label") or "").strip()
+        query = " ".join(part for part in (english_label, urdu_label) if part).strip()
+        if not query:
+            QMessageBox.information(
+                self, "No PDF label available",
+                "This row has no recognized English or Urdu label. Use Select PDF text / area for field, "
+                "correct the label, or enter it in Learning before asking Tiny AI.",
+            )
+            return False
+        try:
+            from aofdesk.services.offline_intelligence import rank_field_suggestions
+            suggestions = rank_field_suggestions(query, self.schema or [], limit=8)
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Tiny AI unavailable",
+                explain_error(exc, "suggesting a PDF field mapping"),
+            )
+            return False
+        if not suggestions:
+            QMessageBox.information(
+                self, "No useful Tiny AI match",
+                "The local matcher found no sufficiently similar Data field. Keep the current mapping unchanged "
+                "and enter or teach the correct destination manually.",
+            )
+            return False
+        options = [
+            f"{item['field']}  ·  {item['target']}  ·  {item['score']:.0%} similarity  ·  {item['reason']}"
+            for item in suggestions
+        ]
+        from PySide6.QtWidgets import QInputDialog
+        choice, accepted = QInputDialog.getItem(
+            self, "Tiny AI · offline field suggestions",
+            "Choose the meaning that matches the printed PDF label. Similarity is a hint, not proof:",
+            options, 0, False,
+        )
+        if not accepted or not choice:
+            return False
+        selected = suggestions[options.index(choice)]
+        target_sheet, _, target_cell = selected["target"].partition("!")
+        self.alias_input.setText(english_label or urdu_label)
+        self.urdu_alias_input.setText(urdu_label)
+        self.field_input.setText(selected["field"])
+        self.sheet_input.setText(target_sheet or "Data")
+        self.cell_input.setText(target_cell)
+        self.form_input.setText(
+            self.current_form_scope() if self.current_form_scope() not in ("", "*") else ""
+        )
+        self.allow_global_rule.setChecked(False)
+        self.nav.setCurrentRow(5)
+        if hasattr(self, "learning_tabs"):
+            self.learning_tabs.setCurrentIndex(0)
+        self.status.setText(
+            f"Tiny AI suggested {selected['field']} ({selected['score']:.0%} similarity). "
+            "Verify the destination, then explicitly save the learning rule."
+        )
+        QMessageBox.information(
+            self, "Suggestion ready for verification",
+            f"Tiny AI suggests: {selected['field']} → {selected['target']} "
+            f"({selected['score']:.0%} similarity).\n\n"
+            "The suggestion has only filled the Learning editor. It has not changed the extraction row, "
+            "saved a rule, approved a value, or written to Excel. Verify it and click Save learning rule.",
+        )
+        return True
+
     def open_ai_tools(self):
         """Take the operator directly to local AI/OCR controls and their health report."""
         self.nav.setCurrentRow(5)
