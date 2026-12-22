@@ -323,7 +323,7 @@ def _ocr_pdf_region_data_uncached(path: str | Path, page_index: int,
 @lru_cache(maxsize=64)
 def _cached_page_ocr(path: str, mtime_ns: int, size: int,
                      page_index: int, languages: str, thorough: bool,
-                     indra_enabled: bool) -> tuple:
+                     indra_enabled: bool, indra_model_dir: str) -> tuple:
     result = _ocr_pdf_page_data_uncached(
         path, page_index, languages, thorough, indra_enabled
     )
@@ -338,13 +338,15 @@ def ocr_pdf_page_data(path: str | Path, page_index: int,
     return dict(_cached_page_ocr(
         str(source), stat.st_mtime_ns, stat.st_size, int(page_index), languages,
         _thorough_ocr_enabled(), _indra_second_opinion_enabled(),
+        os.environ.get("AOF_INDRA_MODEL_DIR", "").strip(),
     ))
 
 
 @lru_cache(maxsize=128)
 def _cached_region_ocr(path: str, mtime_ns: int, size: int, page_index: int,
                        rect: tuple[float, float, float, float], languages: str,
-                       fast: bool, indra_enabled: bool) -> tuple:
+                       fast: bool, indra_enabled: bool,
+                       indra_model_dir: str) -> tuple:
     result = _ocr_pdf_region_data_uncached(
         path, page_index, rect, languages, fast, indra_enabled
     )
@@ -361,6 +363,7 @@ def ocr_pdf_region_data(path: str | Path, page_index: int,
     return dict(_cached_region_ocr(
         str(source), stat.st_mtime_ns, stat.st_size, int(page_index), rect,
         languages, fast, _indra_second_opinion_enabled(),
+        os.environ.get("AOF_INDRA_MODEL_DIR", "").strip(),
     ))
 
 
