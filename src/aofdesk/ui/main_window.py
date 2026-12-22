@@ -781,11 +781,12 @@ class MainWindow(MainWindowPages, QMainWindow):
         row = item.row()
         # Capture the pre-edit snapshot before any dependent status/decision
         # updates can emit additional table signals.
-        manual_edit_before = (
-            copy.deepcopy(self._review_history_snapshot[row])
-            if item.column() == 1 and 0 <= row < len(self._review_history_snapshot)
-            else None
-        )
+        manual_edit_before = None
+        if item.column() == 1 and 0 <= row < len(self.candidates) and row < self.candidate_table.rowCount():
+            manual_edit_before = self._capture_review_row(row)
+            # Qt has already changed the visible cell before itemChanged fires;
+            # the candidate model still holds the true pre-edit value.
+            manual_edit_before["cells"][1] = str(self.candidates[row].get("value") or "")
         if item.column() == 9:
             state_to_decision = {
                 Qt.CheckState.Unchecked: "Keep",
