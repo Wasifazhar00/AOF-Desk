@@ -78,9 +78,13 @@ def enrich_business_nature(candidates: list[dict]) -> int:
     """
     business_name = next((
         item for item in candidates
-        if normalize_label(item.get("field", "")).replace(" ", "")
-        in {"businessname", "nameofbusiness", "tradename", "shopname"}
-        or normalize_label(item.get("value_type", "")) == "businessname"
+        if (
+            normalize_label(item.get("field", "")).replace(" ", "")
+            in {"businessname", "nameofbusiness", "tradename", "shopname", "businesstradename"}
+            or ("business" in normalize_label(item.get("field", ""))
+                and "name" in normalize_label(item.get("field", "")))
+            or normalize_label(item.get("value_type", "")) == "businessname"
+        )
     ), None)
     nature = next((
         item for item in candidates
