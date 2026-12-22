@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from .backup import backup_file
+from .excel_safety import excel_com_literal_value
 
 
 class ExcelAutomationUnavailable(RuntimeError):
@@ -100,7 +101,7 @@ def save_cell_updates_with_excel(source: str | Path, destination: str | Path,
                 value = item.get("value")
                 if value in (None, ""):
                     raise ValueError("Empty update rejected; choose Clear explicitly.")
-                cell.Value = value
+                cell.Value = excel_com_literal_value(value)
                 provenance = item.get("provenance") or {}
                 if provenance:
                     details = [

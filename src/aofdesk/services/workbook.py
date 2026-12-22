@@ -5,6 +5,7 @@ import shutil
 from openpyxl import load_workbook
 from openpyxl.comments import Comment
 from .backup import backup_file
+from .excel_safety import set_openpyxl_literal_value
 
 
 def prepare_working_copy_snapshot(source: str | Path, working_dir: str | Path | None = None) -> Path:
@@ -130,7 +131,7 @@ def save_cell_updates(source: str | Path, destination: str | Path,
                 if sheet not in wb.sheetnames or not cell:
                     raise ValueError("Update target sheet or cell is invalid.")
                 target = wb[sheet][cell]
-                target.value = value
+                set_openpyxl_literal_value(target, value)
                 if decision == "clear":
                     target.comment = None
                 provenance = item.get("provenance") or {}

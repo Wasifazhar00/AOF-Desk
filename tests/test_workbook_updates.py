@@ -37,6 +37,40 @@ def test_data_update_marks_linked_formulas_for_excel_recalculation(tmp_path):
         result.close()
 
 
+def test_formula_like_extracted_text_is_saved_as_literal_string(tmp_path):
+    source = tmp_path / "source.xlsx"
+    destination = tmp_path / "reviewed.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    wb.active["A1"] = "original"
+    wb.save(source)
+    wb.close()
+
+    values = [
+        "=HYPERLINK(\"https://example.invalid\",\"open\")",
+        "+SUM(1,2)",
+        "-not-a-formula",
+        "@mention",
+        "  =1+1",
+    ]
+    save_cell_updates(
+        source, destination,
+        [
+            {"sheet": "Data", "cell": f"A{index}", "decision": "update", "value": value}
+            for index, value in enumerate(values, start=1)
+        ],
+    )
+
+    result = load_workbook(destination, data_only=False)
+    try:
+        for index, expected in enumerate(values, start=1):
+            cell = result["Data"][f"A{index}"]
+            assert cell.value == expected
+            assert cell.data_type == "s"
+    finally:
+        result.close()
+
+
 def test_failed_save_keeps_existing_destination_unchanged(tmp_path):
     source = tmp_path / "source.xlsx"
     destination = tmp_path / "reviewed.xlsx"

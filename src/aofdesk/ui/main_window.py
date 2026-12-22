@@ -2998,6 +2998,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             updates.append({
                 "sheet": candidate.get("target_sheet") or "Data",
                 "cell": target_cell, "decision": decision, "value": corrected_value,
+                "value_type": candidate.get("value_type", "Text"),
                 "provenance": {
                     "page": candidate.get("source_page", candidate.get("page")),
                     "bbox": candidate.get("source_bbox") or candidate.get("row_bbox"),

@@ -19,6 +19,18 @@ def test_native_save_validates_source_destination_and_updates(tmp_path):
         save_cell_updates_with_excel(source, tmp_path / "output.xlsx", [])
 
 
+def test_native_save_prefixes_formula_like_text_before_excel_com_assignment():
+    from aofdesk.services.excel_safety import excel_com_literal_value
+
+    assert excel_com_literal_value("=1+1") == "'=1+1"
+    assert excel_com_literal_value("  =1+1") == "'  =1+1"
+    assert excel_com_literal_value("+1") == "'+1"
+    assert excel_com_literal_value("-1") == "'-1"
+    assert excel_com_literal_value("@name") == "'@name"
+    assert excel_com_literal_value("001234") == "001234"
+    assert excel_com_literal_value("Muhammad Example") == "Muhammad Example"
+
+
 def test_native_save_reports_missing_excel_automation(tmp_path, monkeypatch):
     source = tmp_path / "source.xlsx"
     source.write_bytes(b"source workbook")
