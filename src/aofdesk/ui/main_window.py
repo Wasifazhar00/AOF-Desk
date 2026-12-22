@@ -2522,6 +2522,24 @@ class MainWindow(MainWindowPages, QMainWindow):
                         f"Indra unavailable: {ocr_summary['indra_unavailable_pages']} · "
                         f"OCR disagreements: {ocr_summary['disagreement_pages']}"
                     )
+                lynx_run = coordinator.get("lynxtsr_run") or {}
+                summary += (
+                    f"\nLynxTSR table agent: {lynx_run.get('status', 'not reported')} · "
+                    f"{lynx_run.get('accepted_model_comparisons', 0)} model refinement(s) accepted."
+                )
+                urdu_run = coordinator.get("urdu_label_ocr") or {}
+                summary += (
+                    "\nUrdu label OCR: "
+                    + ("enabled" if urdu_run.get("enabled") else "disabled")
+                    + " · targeted label recognition/verification."
+                )
+                summary += (
+                    f"\nSchema-guided recovery: {coordinator.get('schema_recovery_fields', 0)} "
+                    "independent field recovery result(s)."
+                )
+                summary += (
+                    f"\nLearning rules loaded: {coordinator.get('learning_rules_loaded', 0)}."
+                )
                 tiny_ai_count = extraction_diagnostics.get("tiny_ai_suggestion_count", 0)
                 summary += (
                     f"\nTiny AI: {tiny_ai_count} unmapped label(s) have suggested destinations "
