@@ -779,6 +779,13 @@ class MainWindow(MainWindowPages, QMainWindow):
         if getattr(self, "_loading_candidates", False) or item is None:
             return
         row = item.row()
+        # Capture the pre-edit snapshot before any dependent status/decision
+        # updates can emit additional table signals.
+        manual_edit_before = (
+            copy.deepcopy(self._review_history_snapshot[row])
+            if item.column() == 1 and 0 <= row < len(self._review_history_snapshot)
+            else None
+        )
         if item.column() == 9:
             state_to_decision = {
                 Qt.CheckState.Unchecked: "Keep",
@@ -850,7 +857,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     table_item.setText(display)
             self._offer_learning_suggestion(row)
         if item.column() in (1, 7, 9):
-            self._record_review_change(row)
+            self._record_review_change(row, before_state=manual_edit_before)
 
     def _capture_review_row(self, row):
         candidate = copy.deepcopy(self.candidates[row])
@@ -873,7 +880,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         ]
         self._update_review_history_controls()
 
-    def _record_review_change(self, row):
+    def _record_review_change(self, row, before_state=None):
         if (
             getattr(self, "_review_history_replaying", False)
             or getattr(self, "_loading_candidates", False)
@@ -882,7 +889,10 @@ class MainWindow(MainWindowPages, QMainWindow):
             or row >= len(self.candidates)
         ):
             return
-        before = self._review_history_snapshot[row]
+        before = (
+            before_state if before_state is not None
+            else self._review_history_snapshot[row]
+        )
         after = self._capture_review_row(row)
         if before == after:
             return
