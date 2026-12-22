@@ -227,6 +227,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(settings_root))
         self.settings = QSettings(QSettings.Format.IniFormat, QSettings.Scope.UserScope, "AOFDesk", "AOFDesk")
         self._learning_suppressed_fields = set(self.settings.value("learning/suppressed_fields", [], type=list))
+        self._enable_full_toolset_defaults()
         self._apply_saved_engine_settings()
         self.setStyleSheet(STYLE)
 
@@ -511,6 +512,26 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.candidate_table.setColumnHidden(column, not advanced)
         self._update_step_navigation(self.nav.currentRow())
 
+    def _enable_full_toolset_defaults(self):
+        """Enable every bundled recognition engine once for this upgraded install.
+
+        The one-time migration honours the user's explicit request for the full
+        local toolset while preserving the ability to turn individual engines
+        off later in the OCR & Engines settings page.
+        """
+        marker = "engine/full_toolset_defaults_v1"
+        if self.settings.value(marker, False, type=bool):
+            return
+        for key in (
+            "engine/thorough_ocr",
+            "engine/urdu_label_ocr",
+            "engine/indra_second_opinion",
+            "engine/lynxtsr_enabled",
+        ):
+            self.settings.setValue(key, True)
+        self.settings.setValue(marker, True)
+        self.settings.sync()
+
     @staticmethod
     def _environment_flag(name: str) -> bool:
         return os.environ.get(name, "0").strip().casefold() in {"1", "true", "yes", "on"}
@@ -522,6 +543,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         """Apply persisted local engine preferences before any worker can start."""
         options = {
             "AOF_OCR_THOROUGH": self._engine_setting_bool("engine/thorough_ocr", "AOF_OCR_THOROUGH"),
+            "AOF_URDU_LABEL_OCR": self._engine_setting_bool("engine/urdu_label_ocr", "AOF_URDU_LABEL_OCR"),
             "AOF_INDRA_SECOND_OPINION": self._engine_setting_bool("engine/indra_second_opinion", "AOF_INDRA_SECOND_OPINION"),
             "AOF_LYNXTSR_ENABLED": self._engine_setting_bool("engine/lynxtsr_enabled", "AOF_LYNXTSR_ENABLED"),
         }
@@ -536,6 +558,15 @@ class MainWindow(MainWindowPages, QMainWindow):
                 os.environ[environment_name] = str(Path(configured).expanduser())
             else:
                 os.environ.pop(environment_name, None)
+
+    def _should_ocr_urdu_labels(self, *, is_nbp_aof: bool, manually_requested: bool = False) -> bool:
+        """Use Urdu label OCR automatically for NBP AOF, or on explicit retry."""
+        if manually_requested:
+            return True
+        return bool(
+            is_nbp_aof
+            and self._engine_setting_bool("engine/urdu_label_ocr", "AOF_URDU_LABEL_OCR")
+        )
 
     def apply_engine_settings(self, *, show_confirmation: bool = True):
         """Persist the engine controls and apply them to future extraction workers."""
@@ -557,6 +588,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                 return False
 
         self.settings.setValue("engine/thorough_ocr", self.thorough_ocr_checkbox.isChecked())
+        self.settings.setValue("engine/urdu_label_ocr", self.urdu_label_ocr_checkbox.isChecked())
         self.settings.setValue("engine/indra_second_opinion", self.indra_second_opinion_checkbox.isChecked())
         self.settings.setValue("engine/lynxtsr_enabled", self.lynxtsr_enabled_checkbox.isChecked())
         self.settings.setValue("engine/indra_model_dir", indra_dir)
@@ -606,6 +638,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     "needs attention · " + ("; ".join(ocr_warnings) or "executable missing")
                 ),
                 "Thorough OCR: " + ("enabled" if self._environment_flag("AOF_OCR_THOROUGH") else "disabled"),
+                "Urdu label verification: " + ("enabled" if self._environment_flag("AOF_URDU_LABEL_OCR") else "disabled"),
                 "Indra: " + (
                     f"ready · package {indra.get('package_version')} · multilingual model files present"
                     if indra.get("package_version") and indra.get("model_files_found") else
@@ -1670,16 +1703,25 @@ class MainWindow(MainWindowPages, QMainWindow):
         def task(progress, cancel_token):
             # PDF profile detection also opens/reads the document, so it belongs
             # in this worker rather than the GUI event handler.
+            is_nbp_profile = bool(
+                workbook_path
+                and Path(pdf_path).suffix.casefold() == ".pdf"
+                and is_nbp_aof_pdf(pdf_path, workbook_path)
+            )
+            use_urdu_label_ocr = self._should_ocr_urdu_labels(
+                is_nbp_aof=is_nbp_profile,
+                manually_requested=ocr_urdu_labels,
+            )
             if (
                 workbook_path
                 and Path(pdf_path).suffix.casefold() == ".pdf"
-                and (is_nbp_aof_pdf(pdf_path, workbook_path) or ocr_urdu_labels)
+                and (is_nbp_profile or ocr_urdu_labels)
             ):
                 result = run_nbp_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
                     cancel_token=cancel_token,
-                    ocr_urdu_labels=ocr_urdu_labels,
+                    ocr_urdu_labels=use_urdu_label_ocr,
                 )
                 return {"mode": "nbp", "result": result}
             return legacy_task(progress, cancel_token)

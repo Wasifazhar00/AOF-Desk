@@ -605,6 +605,19 @@ class MainWindowPages:
             "instead of the faster two-pass fallback. This can take longer and use more memory."
         ))
 
+        self.urdu_label_ocr_checkbox = QCheckBox(
+            "Automatically verify Urdu PDF labels during NBP extraction"
+        )
+        self.urdu_label_ocr_checkbox.setChecked(
+            self._engine_setting_bool("engine/urdu_label_ocr", "AOF_URDU_LABEL_OCR")
+        )
+        engines_box.addWidget(self.urdu_label_ocr_checkbox)
+        engines_box.addWidget(QLabel(
+            "Runs the local Urdu crop recognizer on bilingual label areas, records disagreement, "
+            "and can call Indra when the Urdu reading is weak. English native PDF text remains "
+            "the primary mapping source; OCR results always require review."
+        ))
+
         self.indra_second_opinion_checkbox = QCheckBox(
             "Enable Indra multilingual second opinion for weak OCR"
         )
@@ -642,8 +655,8 @@ class MainWindowPages:
         engines_box.addWidget(QLabel(
             "LynxTSR predicts table cell geometry only. PyMuPDF supplies the actual text. "
             "A model grid is accepted only if it preserves at least 98% of native text tokens "
-            "and improves the row structure. Strong native grids are skipped. Keep this off "
-            "unless you want to test it on a copy of your documents."
+            "and improves the row structure. Strong native grids are skipped automatically; "
+            "weak layouts use the model when it can improve structure safely."
         ))
 
         lynx_path_row = QHBoxLayout()

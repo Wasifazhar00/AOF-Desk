@@ -481,6 +481,7 @@ def test_learning_workspace_has_visible_subtabs_and_editable_rule_table(qapp):
 
 def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
     monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
+    monkeypatch.delenv("AOF_URDU_LABEL_OCR", raising=False)
     monkeypatch.delenv("AOF_INDRA_SECOND_OPINION", raising=False)
     monkeypatch.delenv("AOF_LYNXTSR_ENABLED", raising=False)
     window = MainWindow()
@@ -488,26 +489,72 @@ def test_ocr_engine_controls_are_available_and_persisted(qapp, monkeypatch):
     settings = window.settings
     keys = (
         "engine/thorough_ocr", "engine/indra_second_opinion",
-        "engine/lynxtsr_enabled", "engine/indra_model_dir", "engine/lynxtsr_weights",
+        "engine/urdu_label_ocr", "engine/lynxtsr_enabled",
+        "engine/indra_model_dir", "engine/lynxtsr_weights",
     )
     for key in keys:
         settings.remove(key)
     window.thorough_ocr_checkbox.setChecked(False)
+    window.urdu_label_ocr_checkbox.setChecked(False)
     window.indra_second_opinion_checkbox.setChecked(False)
     window.lynxtsr_enabled_checkbox.setChecked(False)
     window.thorough_ocr_checkbox.setChecked(True)
+    window.urdu_label_ocr_checkbox.setChecked(True)
     window.indra_second_opinion_checkbox.setChecked(True)
     window.lynxtsr_enabled_checkbox.setChecked(True)
     assert window.apply_engine_settings(show_confirmation=False) is True
     assert settings.value("engine/thorough_ocr", False, type=bool) is True
+    assert settings.value("engine/urdu_label_ocr", False, type=bool) is True
     assert settings.value("engine/indra_second_opinion", False, type=bool) is True
     assert settings.value("engine/lynxtsr_enabled", False, type=bool) is True
     assert os.environ["AOF_OCR_THOROUGH"] == "1"
+    assert os.environ["AOF_URDU_LABEL_OCR"] == "1"
     assert os.environ["AOF_INDRA_SECOND_OPINION"] == "1"
     assert os.environ["AOF_LYNXTSR_ENABLED"] == "1"
     window.close()
     for key in keys:
         settings.remove(key)
+
+
+def test_full_toolset_defaults_on_once_and_remains_user_configurable(qapp, monkeypatch):
+    for name in (
+        "AOF_OCR_THOROUGH", "AOF_URDU_LABEL_OCR",
+        "AOF_INDRA_SECOND_OPINION", "AOF_LYNXTSR_ENABLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    window = MainWindow()
+    settings = window.settings
+    keys = (
+        "engine/full_toolset_defaults_v1",
+        "engine/thorough_ocr", "engine/urdu_label_ocr",
+        "engine/indra_second_opinion", "engine/lynxtsr_enabled",
+    )
+    assert all(settings.value(key, False, type=bool) for key in keys)
+    assert window.thorough_ocr_checkbox.isChecked()
+    assert window.urdu_label_ocr_checkbox.isChecked()
+    assert window.indra_second_opinion_checkbox.isChecked()
+    assert window.lynxtsr_enabled_checkbox.isChecked()
+
+    settings.setValue("engine/indra_second_opinion", False)
+    window._apply_saved_engine_settings()
+    assert os.environ["AOF_INDRA_SECOND_OPINION"] == "0"
+    window.close()
+    for key in keys:
+        settings.remove(key)
+
+
+def test_urdu_label_ocr_is_automatic_only_for_nbp_or_explicit_retry(qapp):
+    window = MainWindow()
+    settings = window.settings
+    settings.setValue("engine/urdu_label_ocr", True)
+    assert window._should_ocr_urdu_labels(is_nbp_aof=True) is True
+    assert window._should_ocr_urdu_labels(is_nbp_aof=False) is False
+    assert window._should_ocr_urdu_labels(
+        is_nbp_aof=False, manually_requested=True
+    ) is True
+    settings.setValue("engine/urdu_label_ocr", False)
+    assert window._should_ocr_urdu_labels(is_nbp_aof=True) is False
+    window.close()
 
 
 def test_review_edits_and_row_decisions_support_undo_redo(qapp):

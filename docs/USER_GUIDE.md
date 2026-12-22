@@ -75,6 +75,10 @@ All PDF processing is local. OCR confidence is a review signal, not a guarantee 
 
 The extraction review page includes **Undo** and **Redo** for candidate-value edits, PDF-label edits and Keep/Update/Clear decisions. The in-session history is limited to the most recent 250 changes and resets when a new extraction or customer session replaces the review. It does not modify the original PDF or source workbook. Use **Learning → History / Backups** to restore a previously saved working-copy version.
 
+### Full local OCR toolset
+
+On the first launch after this update, all bundled local engines are enabled by default: thorough Tesseract fallback, automatic Urdu-label verification for recognized NBP AOF PDFs, Indra multilingual second opinions, and LynxTSR table-structure refinement. You can change each option in **Learning → OCR & Engines**; your choices are saved locally. The engines are selective rather than wastefully running on every page: thorough OCR and Indra run when confidence is weak, Urdu OCR is limited to label crops, and LynxTSR runs only when the native table grid looks weak. Every OCR/model result remains review-only and never approves a value automatically.
+
 ### Optional OCR and table engines
 
 Open **Learning → OCR & Engines** to control the bundled local engines:
