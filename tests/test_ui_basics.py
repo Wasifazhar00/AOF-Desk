@@ -335,7 +335,7 @@ def test_manual_region_ocr_result_is_not_mistaken_for_typed_verification(qapp, t
     window.candidate_table.setRowCount(1)
     for column, value in ((1, ""), (2, "1"), (3, "OCR text layer"),
                           (4, "35%"), (6, "Needs review")):
-        window.candidate_table.setItem(column=column, row=0, item=QTableWidgetItem(value))
+        window.candidate_table.setItem(0, column, QTableWidgetItem(value))
     window.active_workbook_path = lambda: None
     monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
