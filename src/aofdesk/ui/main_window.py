@@ -828,7 +828,11 @@ class MainWindow(MainWindowPages, QMainWindow):
         for column in range(self.candidate_table.columnCount()):
             item = self.candidate_table.item(row, column)
             cells.append(item.text() if item is not None else None)
-        return {"candidate": candidate, "cells": cells}
+        return {
+            "candidate": candidate,
+            "cells": cells,
+            "decision": self._row_decision(row),
+        }
 
     def _reset_review_history(self):
         self._review_history = []
@@ -887,6 +891,8 @@ class MainWindow(MainWindowPages, QMainWindow):
                     self.candidate_table.setItem(row, column, item)
                 else:
                     item.setText(str(value))
+            # Restore the checkbox state as well as its visible label.
+            self._set_row_decision(row, state.get("decision", "Keep"))
             self._review_history_snapshot[row] = copy.deepcopy(state)
         finally:
             self._review_history_replaying = False
