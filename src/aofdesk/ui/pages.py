@@ -307,7 +307,7 @@ class MainWindowPages:
         self.candidate_search_input.textChanged.connect(self.filter_review_candidates)
         self.candidate_view_combo = QComboBox()
         self.candidate_view_combo.addItems([
-            "Required Excel fields", "Fields used by selected forms", "Needs attention", "All fields", "Extra PDF detections", "Ignored detections",
+            "Required Excel fields", "Updated values", "Same values", "Not found", "Needs correction", "Fields used by selected forms", "Needs attention", "All fields", "Extra PDF detections", "Ignored detections",
         ])
         self.candidate_view_combo.setToolTip(
             "Start with fields from your Excel Data sheet. Extra PDF detections are optional "
@@ -424,6 +424,7 @@ class MainWindowPages:
         menu.addAction("Restore ignored PDF detections", self.restore_ignored_extra_detections)
         menu.addSeparator()
         menu.addAction("Keep all Excel fields unchanged", lambda: self.set_all_decisions("Keep"))
+        menu.addAction("Update only changed and eligible values", self.select_changed_values_for_update)
         menu.addAction("Mark all detected Excel fields for update", lambda: self.set_all_decisions("Update"))
         menu.addAction("Clear all target values…", lambda: self.set_all_decisions("Clear"))
         menu.addAction("Choose printable Excel forms", lambda: self.nav.setCurrentRow(3))
