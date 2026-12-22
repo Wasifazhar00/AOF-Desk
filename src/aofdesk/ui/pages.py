@@ -418,6 +418,13 @@ class MainWindowPages:
         )
         tiny_ai.clicked.connect(self.tiny_ai_suggest_selected_mapping)
         action_row.addWidget(tiny_ai)
+        tiny_ai_batch = QPushButton("Tiny AI · batch review missing mappings")
+        tiny_ai_batch.setToolTip(
+            "Review suggestions for multiple unresolved PDF labels together. Nothing is applied "
+            "unless you tick Apply and confirm; extracted values remain unverified."
+        )
+        tiny_ai_batch.clicked.connect(self.tiny_ai_batch_review_mappings)
+        action_row.addWidget(tiny_ai_batch)
         ai_tools = QPushButton("AI models & OCR status")
         ai_tools.setToolTip("Open local OCR/model controls, model names, availability and health checks.")
         ai_tools.clicked.connect(self.open_ai_tools)

@@ -95,6 +95,52 @@ def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict
 
 
 
+
+def ocr_word_boxes_data(image: Image.Image, languages: str = "eng+urd") -> list[dict]:
+    """Return normalized OCR word boxes for click-to-select PDF text assistance.
+
+    This is an optional UI aid: failures return an empty list so manual rectangle
+    selection and ordinary extraction remain available.
+    """
+    binary = bundled_tesseract()
+    if binary is None:
+        return []
+    gray = ImageOps.grayscale(image)
+    enhanced = ImageEnhance.Contrast(gray).enhance(1.7).filter(ImageFilter.SHARPEN)
+    try:
+        data = _run_pass(enhanced, binary, languages or "eng+urd", 11)
+    except (pytesseract.TesseractError, RuntimeError, OSError):
+        return []
+    width = max(1, int(image.width))
+    height = max(1, int(image.height))
+    words = []
+    for index, raw in enumerate(data.get("text", [])):
+        word = str(raw or "").strip()
+        try:
+            confidence = float(data.get("conf", [])[index])
+            left = int(data.get("left", [])[index])
+            top = int(data.get("top", [])[index])
+            box_width = int(data.get("width", [])[index])
+            box_height = int(data.get("height", [])[index])
+        except (IndexError, TypeError, ValueError):
+            continue
+        if not word or confidence < 0 or box_width <= 0 or box_height <= 0:
+            continue
+        x0 = min(1.0, max(0.0, left / width))
+        y0 = min(1.0, max(0.0, top / height))
+        x1 = min(1.0, max(0.0, (left + box_width) / width))
+        y1 = min(1.0, max(0.0, (top + box_height) / height))
+        if x1 > x0 and y1 > y0:
+            words.append({
+                "text": word, "confidence": round(confidence, 1),
+                "rect": [x0, y0, x1, y1],
+            })
+        if len(words) >= 1500:
+            break
+    return words
+
+
+
 def _indra_second_opinion_enabled() -> bool:
     """Indra is an optional, heavier second pass; never launch it implicitly."""
     return os.environ.get("AOF_INDRA_SECOND_OPINION", "0").strip().casefold() in {

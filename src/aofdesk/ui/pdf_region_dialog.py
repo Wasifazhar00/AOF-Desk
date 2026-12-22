@@ -22,11 +22,14 @@ class SelectionLabel(QLabel):
         self._origin: QPoint | None = None
         self._selection: QRect | None = None
         self._pixmap_size = None
+        self._word_boxes = []
 
-    def set_page_pixmap(self, pixmap: QPixmap):
+    def set_page_pixmap(self, pixmap: QPixmap, word_boxes=None):
         self._origin = None
         self._selection = None
         self._pixmap_size = pixmap.size()
+        if word_boxes is not None:
+            self._word_boxes = list(word_boxes)
         self.setText("")
         self.setPixmap(pixmap)
         self.setFixedSize(pixmap.size())
@@ -36,6 +39,7 @@ class SelectionLabel(QLabel):
         self._origin = None
         self._selection = None
         self._pixmap_size = None
+        self._word_boxes = []
         self.setPixmap(QPixmap())
         self.setText(message)
         self.setMinimumSize(520, 240)
@@ -44,7 +48,22 @@ class SelectionLabel(QLabel):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.pixmap():
-            self._origin = event.position().toPoint()
+            point = event.position().toPoint()
+            width = max(1, self._pixmap_size.width())
+            height = max(1, self._pixmap_size.height())
+            for word in reversed(self._word_boxes):
+                x0, y0, x1, y1 = word.get("rect", (0, 0, 0, 0))
+                rect = QRect(
+                    int(x0 * width), int(y0 * height),
+                    max(1, int((x1 - x0) * width)),
+                    max(1, int((y1 - y0) * height)),
+                )
+                if rect.contains(point):
+                    self._origin = None
+                    self._selection = rect
+                    self.update()
+                    return
+            self._origin = point
             self._selection = QRect(self._origin, self._origin)
             self.update()
 
@@ -61,12 +80,23 @@ class SelectionLabel(QLabel):
 
     def paintEvent(self, event):
         super().paintEvent(event)
+        if not self._pixmap_size:
+            return
+        painter = QPainter(self)
+        for word in self._word_boxes:
+            x0, y0, x1, y1 = word.get("rect", (0, 0, 0, 0))
+            rect = QRect(
+                int(x0 * self._pixmap_size.width()),
+                int(y0 * self._pixmap_size.height()),
+                max(1, int((x1 - x0) * self._pixmap_size.width())),
+                max(1, int((y1 - y0) * self._pixmap_size.height())),
+            )
+            painter.setPen(QPen(Qt.GlobalColor.darkGreen, 1, Qt.PenStyle.SolidLine))
+            painter.drawRect(rect)
         if self._selection and not self._selection.isNull():
-            painter = QPainter(self)
-            pen = QPen(Qt.GlobalColor.red, 2, Qt.PenStyle.SolidLine)
-            painter.setPen(pen)
+            painter.setPen(QPen(Qt.GlobalColor.red, 2, Qt.PenStyle.SolidLine))
             painter.drawRect(self._selection)
-            painter.end()
+        painter.end()
 
     def normalized_selection(self):
         if not self._selection or not self._pixmap_size:
@@ -165,10 +195,18 @@ class PDFRegionDialog(QDialog):
                     matrix=fitz.Matrix(160 / 72, 160 / 72), alpha=False
                 )
                 png = pix.tobytes("png")
+                try:
+                    from PIL import Image
+                    from aofdesk.services.ocr import ocr_word_boxes_data
+                    page_image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    word_boxes = ocr_word_boxes_data(page_image)
+                except Exception:
+                    # Clickable word selection is optional; keep drag selection working.
+                    word_boxes = []
             cancel_token.raise_if_cancelled()
             return {
                 "request_id": request_id, "page_count": count,
-                "page_index": index, "png": png,
+                "page_index": index, "png": png, "word_boxes": word_boxes,
             }
 
         worker = Worker(task)
@@ -200,6 +238,7 @@ class PDFRegionDialog(QDialog):
                 "Could not decode the rendered PDF page image.", result["request_id"]
             )
             return
+        self._word_boxes = result.get("word_boxes", [])
         self._base_pixmap = image.scaled(
             1200, 1600, Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
@@ -207,7 +246,8 @@ class PDFRegionDialog(QDialog):
         self._apply_zoom()
         self.status_label.setText(
             f"Page {self.page_spin.value()} of {self.page_count} ready. "
-            "Drag around the field value."
+            ("Click a recognized word or drag around the complete value. "
+             if self._word_boxes else "Drag around the field value; word selection is unavailable.")
         )
 
     def _on_page_render_error(self, detail, request_id=None):
@@ -238,7 +278,7 @@ class PDFRegionDialog(QDialog):
             Qt.AspectRatioMode.IgnoreAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
-        self.image_label.set_page_pixmap(scaled)
+        self.image_label.set_page_pixmap(scaled, getattr(self, "_word_boxes", []))
 
     def _accept_selection(self):
         region = self.image_label.normalized_selection()

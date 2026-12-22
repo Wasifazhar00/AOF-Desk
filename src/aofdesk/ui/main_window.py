@@ -825,6 +825,156 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
         return True
 
+    def tiny_ai_batch_review_mappings(self):
+        """Review local Tiny AI suggestions for multiple unresolved labels at once.
+
+        Applying a mapping changes only candidate destination metadata. It never
+        approves the extracted value, changes its decision, or writes to Excel.
+        """
+        from PySide6.QtWidgets import (
+            QDialogButtonBox, QHeaderView, QTableWidgetItem, QVBoxLayout,
+        )
+        from aofdesk.services.offline_intelligence import rank_field_suggestions
+
+        unresolved = []
+        for index, candidate in enumerate(self.candidates):
+            if candidate.get("ignored_by_operator"):
+                continue
+            if not (
+                candidate.get("review_only") or candidate.get("ambiguous")
+                or not str(candidate.get("target_cell") or "").strip()
+            ):
+                continue
+            label = str(candidate.get("source_label") or candidate.get("pdf_label") or "").strip()
+            urdu = str(candidate.get("source_urdu_label") or "").strip()
+            query = " ".join(part for part in (label, urdu) if part).strip()
+            if not query:
+                continue
+            suggestions = rank_field_suggestions(query, self.schema or [], limit=5)
+            suggestions = [
+                item for item in suggestions
+                if item.get("field") and "!" in str(item.get("target") or "")
+                and str(item.get("target", "").split("!", 1)[1]).strip()
+            ]
+            if suggestions:
+                unresolved.append((index, label or urdu, urdu, suggestions))
+
+        if not unresolved:
+            QMessageBox.information(
+                self, "Tiny AI · batch review",
+                "No unresolved PDF labels with usable local suggestions were found. "
+                "Load the correct workbook schema or teach the label manually.",
+            )
+            return 0
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Tiny AI · review several field mappings")
+        dialog.resize(980, min(760, 190 + len(unresolved) * 62))
+        layout = QVBoxLayout(dialog)
+        explanation = QLabel(
+            "Choose a destination for each label and tick Apply only when it is correct. "
+            "Similarity is a hint, not proof. Applying a mapping does not approve its extracted "
+            "value or write anything to Excel."
+        )
+        explanation.setWordWrap(True)
+        layout.addWidget(explanation)
+        table = QTableWidget(len(unresolved), 4, dialog)
+        table.setHorizontalHeaderLabels(["Apply", "PDF label", "Page", "Suggested Data destination"])
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        table.setColumnWidth(0, 62)
+        table.setColumnWidth(2, 60)
+        choices = []
+        for row, (candidate_index, label, urdu, suggestions) in enumerate(unresolved):
+            candidate = self.candidates[candidate_index]
+            apply_item = QTableWidgetItem("")
+            apply_item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            apply_item.setCheckState(Qt.CheckState.Unchecked)
+            table.setItem(row, 0, apply_item)
+            label_item = QTableWidgetItem(label or urdu)
+            label_item.setToolTip(("Urdu: " + urdu) if urdu else label)
+            label_item.setFlags(label_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            table.setItem(row, 1, label_item)
+            page_item = QTableWidgetItem(str(candidate.get("page") or "—"))
+            page_item.setFlags(page_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            table.setItem(row, 2, page_item)
+            combo = QComboBox(table)
+            combo.addItem("— leave unchanged —", None)
+            for suggestion in suggestions:
+                combo.addItem(
+                    f"{suggestion['field']} · {suggestion['target']} · {suggestion['score']:.0%}",
+                    suggestion,
+                )
+            table.setCellWidget(row, 3, combo)
+            choices.append((candidate_index, combo))
+        table.resizeRowsToContents()
+        layout.addWidget(table, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            parent=dialog,
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return 0
+
+        occupied = {
+            (str(item.get("target_sheet") or "Data").casefold(),
+             str(item.get("target_cell") or "").replace("$", "").upper())
+            for item in self.candidates if str(item.get("target_cell") or "").strip()
+        }
+        applied, conflicts = 0, []
+        for row, (candidate_index, combo) in enumerate(choices):
+            apply_item = table.item(row, 0)
+            suggestion = combo.currentData()
+            if (apply_item is None or apply_item.checkState() != Qt.CheckState.Checked
+                    or not isinstance(suggestion, dict)):
+                continue
+            candidate = self.candidates[candidate_index]
+            sheet, cell = suggestion["target"].split("!", 1)
+            destination = (sheet.casefold(), cell.replace("$", "").upper())
+            if destination in occupied:
+                conflicts.append(
+                    f"{candidate.get('source_label') or candidate.get('field')}: {sheet}!{cell}"
+                )
+                continue
+            before = (
+                self._capture_review_row(candidate_index)
+                if candidate_index < self.candidate_table.rowCount()
+                and candidate_index < len(getattr(self, "_review_history_snapshot", []))
+                else None
+            )
+            candidate["field"] = suggestion["field"]
+            candidate["target_sheet"] = sheet or "Data"
+            candidate["target_cell"] = cell
+            candidate["review_only"] = False
+            candidate["ambiguous"] = False
+            candidate["mapping_resolution"] = "Operator-approved Tiny AI mapping"
+            candidate["mapping_confidence"] = suggestion["score"]
+            candidate["mapping_source"] = "Built-in offline bilingual matcher"
+            # Preserve value, not_found, decision and manual_verified unchanged.
+            if candidate_index < self.candidate_table.rowCount():
+                item = self.candidate_table.item(candidate_index, 0)
+                if item is None:
+                    item = QTableWidgetItem()
+                    self.candidate_table.setItem(candidate_index, 0, item)
+                item.setText(str(suggestion["field"]))
+                if before is not None:
+                    self._record_review_change(candidate_index, before)
+            occupied.add(destination)
+            applied += 1
+        self.filter_review_candidates()
+        details = (
+            f"Applied {applied} mapping(s). Extracted values remain unverified; "
+            "no Excel cells were changed."
+        )
+        if conflicts:
+            details += "\n\nSkipped duplicate destinations:\n" + "\n".join(conflicts[:12])
+        if applied or conflicts:
+            QMessageBox.information(self, "Tiny AI · batch review result", details)
+        return applied
+
     def open_ai_tools(self):
         """Take the operator directly to local AI/OCR controls and their health report."""
         self.nav.setCurrentRow(5)
