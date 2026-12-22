@@ -563,13 +563,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                 os.environ.pop(environment_name, None)
 
     def _should_ocr_urdu_labels(self, *, is_nbp_aof: bool, manually_requested: bool = False) -> bool:
-        """Use Urdu label OCR automatically for NBP AOF, or on explicit retry."""
+        """Use Urdu label OCR for every PDF profile when enabled, or on explicit retry."""
         if manually_requested:
             return True
-        return bool(
-            is_nbp_aof
-            and self._engine_setting_bool("engine/urdu_label_ocr", "AOF_URDU_LABEL_OCR")
-        )
+        return self._engine_setting_bool("engine/urdu_label_ocr", "AOF_URDU_LABEL_OCR")
 
     def apply_engine_settings(self, *, show_confirmation: bool = True):
         """Persist the engine controls and apply them to future extraction workers."""
@@ -1937,7 +1934,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             if (
                 workbook_path
                 and Path(pdf_path).suffix.casefold() == ".pdf"
-                and (is_nbp_profile or ocr_urdu_labels)
+                and (is_nbp_profile or use_urdu_label_ocr)
             ):
                 result = run_nbp_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
