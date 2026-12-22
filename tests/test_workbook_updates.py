@@ -154,6 +154,7 @@ def test_partial_temp_write_is_removed_and_existing_destination_survives(tmp_pat
     class BrokenWorkbook:
         sheetnames = ["Data"]
         calculation = None
+        data_type = "s"
 
         def __getitem__(self, key):
             return self
