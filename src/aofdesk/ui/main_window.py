@@ -3,7 +3,7 @@ import copy
 import os
 import sys
 
-from PySide6.QtWidgets import (
+from PySide6.QtGui import QColor\nfrom PySide6.QtWidgets import (
     QApplication, QMainWindow, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFileDialog, QTableWidget, QTableWidgetItem, QMessageBox, QStackedWidget,
     QSplitter, QComboBox, QSizePolicy, QScrollArea, QFrame, QProgressBar, QMenu
@@ -786,6 +786,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             decision = state_to_decision.get(item.checkState(), "Keep")
             self.candidate_table.blockSignals(True)
             item.setText(decision)
+            self._style_decision_item(item, decision)
             self.candidate_table.blockSignals(False)
         if row < 0 or row >= len(self.candidates):
             return
@@ -933,6 +934,16 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status.setText("Review change restored. The source PDF and workbook remain unchanged.")
         return True
 
+    @staticmethod
+    def _style_decision_item(item, decision):
+        """Use a clear, non-colour-only checkbox label and subtle state tint."""
+        backgrounds = {
+            "Keep": "#edf1f6",
+            "Update": "#e2f3e8",
+            "Clear": "#fbe7e7",
+        }
+        item.setBackground(QColor(backgrounds.get(decision, "#edf1f6")))
+
     def _row_decision(self, row):
         item = self.candidate_table.item(row, 9)
         value = item.text().strip() if item else "Keep"
@@ -957,6 +968,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.candidate_table.blockSignals(True)
         item.setText(decision)
         item.setCheckState(states[decision])
+        self._style_decision_item(item, decision)
         self.candidate_table.blockSignals(False)
 
     def set_all_decisions(self, decision):
