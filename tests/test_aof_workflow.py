@@ -81,12 +81,16 @@ def test_not_found_ambiguous_and_suspicious_candidates_are_not_counted_as_passed
         {"field": "Name", "value": "", "not_found": True},
         {"field": "CNIC", "value": "12345", "ambiguous": True},
         {"field": "Address", "value": "some value", "suspicious_value": True},
+        {"field": "Email", "value": ""},
+        {"field": "Business Nature", "value": "", "not_applicable": True},
         {"field": "City", "value": "Lahore"},
     ]
     result = analyze_aof_candidates(candidates, [], [])
     assert result["passed_count"] == 1
     assert result["validated_count"] == 1
-    assert result["flagged_count"] == 3
+    assert result["flagged_count"] == 4
+    assert any(item["field"] == "Email" and item["issues"] == "Value not recognized"
+               for item in result["flagged"])
 
 
 def test_consistent_repeated_value_is_informational_not_flagged():
