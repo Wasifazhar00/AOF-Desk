@@ -16,10 +16,10 @@ def _translated_digits(value: str) -> str:
 
 
 def _digits(value: str) -> str:
-    return re.sub(r"\\D", "", _translated_digits(value))
+    return re.sub(r"\D", "", _translated_digits(value))
 
 
-def _matches_numeric_format(value: str, allowed: str = r"\\s-") -> bool:
+def _matches_numeric_format(value: str, allowed: str = r"\s-") -> bool:
     """Reject alphabetic/OCR noise instead of silently extracting digits from it."""
     return bool(re.fullmatch(rf"[0-9{allowed}]+", _translated_digits(value)))
 
@@ -92,7 +92,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         "mobile", "cell number", "cell no", "contact number", "contact no", "phone"
     )) or kind in {"phone", "mobile"}:
         digits = _digits(text)
-        if not _matches_numeric_format(text, r"\\s()+-"):
+        if not _matches_numeric_format(text, r"\s()+-"):
             issues.append("Mobile number contains unsupported characters.")
         elif digits.startswith("0092"):
             digits = "0" + digits[4:]
@@ -104,7 +104,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
             normalized = digits
     elif "age" in label or kind == "age":
         digits = _digits(text)
-        if not _matches_numeric_format(text, r"\\s"):
+        if not _matches_numeric_format(text, r"\s"):
             issues.append("Age may contain digits only.")
         elif not digits or len(digits) > 3 or not 1 <= int(digits) <= 120:
             issues.append("Age must be a whole number between 1 and 120.")
