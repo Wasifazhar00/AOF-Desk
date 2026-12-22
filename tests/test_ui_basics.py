@@ -81,6 +81,43 @@ def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     assert window.approval_table.horizontalHeaderItem(0).text() == "Data field"
     window.close()
 
+
+def test_review_exposes_direct_correction_and_ai_urdu_controls(qapp):
+    window = MainWindow()
+    buttons = {button.text(): button for button in window.findChildren(QPushButton)}
+    assert "Correct selected field…" in buttons
+    assert "Select PDF text / area for field" in buttons
+    assert "AI & Urdu tools" in buttons
+    assert not buttons["Correct selected field…"].isHidden()
+    assert not buttons["AI & Urdu tools"].isHidden()
+
+    window.open_ai_tools()
+    assert window.nav.currentRow() == 5
+    assert window.learning_tabs.tabText(window.learning_tabs.currentIndex()) == "OCR & Engines"
+    assert window.engine_status_label.text()
+    window.close()
+
+
+def test_direct_correction_dialog_updates_selected_review_value(qapp, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog, QTableWidgetItem
+
+    window = MainWindow()
+    window.candidates = [{
+        "field": "Account Name", "value": "Old Name", "source_label": "Account Name",
+        "target_sheet": "Data", "target_cell": "E5", "existing_excel_value": "",
+    }]
+    window.candidate_table.setRowCount(1)
+    window.candidate_table.setItem(0, 1, QTableWidgetItem("Old Name"))
+    window.candidate_table.setCurrentCell(0, 1)
+    monkeypatch.setattr(QInputDialog, "getMultiLineText", lambda *args, **kwargs: ("Corrected Name", True))
+
+    window.correct_selected_candidate()
+
+    assert window.candidates[0]["value"] == "Corrected Name"
+    assert window.candidates[0]["manual_verified"] is True
+    assert window.candidate_table.item(0, 1).text() == "Corrected Name"
+    window.close()
+
 def test_first_run_tour_is_not_opened_for_hidden_window(qapp, monkeypatch):
     window = MainWindow()
     calls = []
