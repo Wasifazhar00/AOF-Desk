@@ -116,6 +116,7 @@ def test_failed_save_keeps_existing_destination_unchanged(tmp_path):
     source = tmp_path / "source.xlsx"
     destination = tmp_path / "reviewed.xlsx"
     wb = Workbook()
+    wb.active.title = "Data"
     wb.active["A1"] = "source"
     wb.save(source)
     wb.close()
@@ -124,7 +125,7 @@ def test_failed_save_keeps_existing_destination_unchanged(tmp_path):
     import pytest
     with pytest.raises(ValueError, match="Unknown decision"):
         save_cell_updates(source, destination, [
-            {"sheet": "Sheet", "cell": "A1", "decision": "invalid"}
+            {"sheet": "Data", "cell": "A1", "decision": "invalid"}
         ])
     assert destination.read_bytes() == b"existing-output"
     assert not list(tmp_path.glob(".reviewed.*.tmp.xlsx"))
