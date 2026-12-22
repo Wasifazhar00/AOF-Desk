@@ -118,7 +118,7 @@ def collect_engine_inventory() -> list[dict]:
     for engine in engines:
         if engine.get("state") == "checking":
             engine["state"] = "ready" if engine.get("available") else "unavailable"
-        if not engine.get("enabled") and engine["state"] == "ready":
+        if not engine.get("enabled"):
             engine["state"] = "disabled"
     return engines
 
