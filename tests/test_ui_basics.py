@@ -700,3 +700,35 @@ def test_optional_pdf_detections_are_hidden_from_default_review(qapp):
     assert window.candidate_table.isRowHidden(0)
     assert not window.candidate_table.isRowHidden(1)
     window.close()
+
+
+
+def test_form_relevance_filter_shows_only_fields_used_by_selected_forms(qapp):
+    window = MainWindow()
+    window.candidates = [
+        {"field": "Account Number", "selected_form_relevant": True},
+        {"field": "Email", "selected_form_relevant": False},
+    ]
+    window.candidate_table.setRowCount(2)
+    window.candidate_view_combo.setCurrentText("Fields used by selected forms")
+    window.filter_review_candidates()
+    assert not window.candidate_table.isRowHidden(0)
+    assert window.candidate_table.isRowHidden(1)
+    window.close()
+
+
+def test_extra_pdf_detections_can_be_ignored_and_restored(qapp):
+    window = MainWindow()
+    window.candidates = [
+        {"field": "Unmapped label", "review_only": True},
+    ]
+    window.candidate_table.setRowCount(1)
+    window.candidate_table.selectRow(0)
+    window.candidate_view_combo.setCurrentText("Extra PDF detections")
+    window.ignore_selected_extra_detections()
+    assert window.candidates[0]["ignored_by_operator"] is True
+    assert window.candidate_table.isRowHidden(0)
+    window.restore_ignored_extra_detections()
+    assert "ignored_by_operator" not in window.candidates[0]
+    assert not window.candidate_table.isRowHidden(0)
+    window.close()

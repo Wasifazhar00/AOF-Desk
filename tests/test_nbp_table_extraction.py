@@ -1266,9 +1266,9 @@ def test_address_lines_map_from_separate_pdf_labels_without_concatenation():
 
     schema = [
         {"field": "Address Line 1", "pdf_label": "Address Line 1",
-         "target_cell": "E9", "value_type": "addr1"},
+         "target_cell": "E9", "value_type": "Text"},
         {"field": "Address Line 2", "pdf_label": "Address Line 2",
-         "target_cell": "E10", "value_type": "addr2"},
+         "target_cell": "E10", "value_type": "Text"},
     ]
     fields = [
         {"english_label": "Present Address", "urdu_label": "موجودہ پتہ",
