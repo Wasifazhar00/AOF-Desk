@@ -215,6 +215,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._review_history_replaying = False
         self.schema = []
         self.form_field_discovery = None
+        self._single_form_generation = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
         self.applicant_review = {}
@@ -1131,6 +1132,85 @@ class MainWindow(MainWindowPages, QMainWindow):
             f"{len(shown_fields)} relevant field row(s) are shown.",
         )
 
+
+    def generate_selected_form_from_pdf(self):
+        """Apply reviewed PDF values to one form's Data dependencies and export it."""
+        source = self.active_workbook_path()
+        if not source or not source.is_file() or not self.pdf_path or not self.candidates:
+            QMessageBox.information(self, "Choose files first", "Choose the Excel template and filled PDF, then run extraction.")
+            return
+        names = self.selected_form_names()
+        if len(names) != 1:
+            QMessageBox.information(self, "Choose one form", "Select exactly one form sheet for one-form generation.")
+            return
+        form_name = names[0]
+        discovery = self.form_field_discovery or {}
+        if discovery.get("selected_sheets") != [form_name]:
+            QMessageBox.information(
+                self, "Scan this form first",
+                "Select only this form sheet, click 'Find relevant fields', then use Generate again. "
+                "This prevents values belonging to other forms from being overwritten."
+            )
+            return
+        if not discovery.get("has_direct_links"):
+            QMessageBox.warning(
+                self, "Form fields could not be verified",
+                "AOF Desk could not prove which Data cells this form uses. It may use named ranges, "
+                "VBA or fixed values. One-form generation is paused rather than risking unrelated Data fields. "
+                "Use the normal review/save workflow or teach the form's exact field links first."
+            )
+            return
+        targets = {
+            str(item.get("target_cell") or "").replace("$", "").upper()
+            for item in discovery.get("fields", []) if item.get("target_cell")
+        }
+        if not targets:
+            QMessageBox.warning(self, "No linked fields", "No Data fields were found for this form.")
+            return
+        active_labels = None
+        if hasattr(self, "pdf_label_list") and self.pdf_label_list.count():
+            active_labels = {
+                str(self.pdf_label_list.item(index).data(Qt.ItemDataRole.UserRole) or "")
+                for index in range(self.pdf_label_list.count())
+                if self.pdf_label_list.item(index).checkState() == Qt.CheckState.Checked
+            }
+        rows_to_update = []
+        for row, candidate in enumerate(self.candidates):
+            target = str(candidate.get("target_cell") or "").replace("$", "").upper()
+            label = str(candidate.get("source_label") or candidate.get("source_urdu_label") or "").strip()
+            label_key = " ".join(label.casefold().split())
+            label_enabled = active_labels is None or not label_key or label_key in active_labels
+            eligible_scope = (
+                target in targets and str(candidate.get("target_sheet") or "Data").casefold() == "data"
+                and not candidate.get("review_only") and not candidate.get("not_found")
+                and label_enabled and str(candidate.get("value") or "").strip()
+            )
+            self._set_row_decision(row, "Update" if eligible_scope else "Keep")
+            if eligible_scope:
+                rows_to_update.append(candidate)
+        if not rows_to_update:
+            QMessageBox.information(self, "No usable PDF values", "No non-empty detected values are available for the selected form's linked Data fields. Check label selection and extraction review.")
+            return
+        answer = QMessageBox.question(
+            self, "Generate one form",
+            f"Generate '{form_name}' using {len(rows_to_update)} detected field value(s)?\n\n"
+            "Matching Data cells in a NEW workbook copy will be replaced with the PDF values. "
+            "Other Data cells and all form layouts remain unchanged. The original workbook and PDF are not modified.\n\n"
+            "Values that fail confidence, conflict or validation checks will still be blocked and require correction.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        from aofdesk.services.portable_paths import portable_folder
+        default_pdf = portable_folder("Output") / f"{source.stem}_{self.pdf_path.stem}_{form_name.replace(' ', '_')}.pdf"
+        pdf_path, _ = QFileDialog.getSaveFileName(self, "Save generated form PDF", str(default_pdf), "PDF files (*.pdf)")
+        if not pdf_path:
+            return
+        self._single_form_generation = {"form": form_name, "pdf_path": str(Path(pdf_path).resolve())}
+        self.save_reviewed_workbook()
+        if self._pending_save is None and self._background_mode != "save":
+            self._single_form_generation = None
 
     def refresh_preview(self):
         source = self.active_workbook_path()
@@ -3174,11 +3254,25 @@ class MainWindow(MainWindowPages, QMainWindow):
             original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer")
             + "_reviewed" + suffix
         )
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Save reviewed workbook as a new file",
-            str(default_output), "Excel workbook (*.xlsx *.xlsm)")
-        if not path:
-            return
+        generation = self._single_form_generation
+        if generation:
+            safe_form = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in generation["form"])
+            default_output = portable_folder("Output") / (
+                original.stem + "_" + (self.pdf_path.stem if self.pdf_path else "customer")
+                + "_" + safe_form + "_generated" + suffix
+            )
+            if default_output.exists():
+                from datetime import datetime
+                default_output = default_output.with_name(
+                    default_output.stem + "_" + datetime.now().strftime("%Y%m%d-%H%M%S") + default_output.suffix
+                )
+            path = str(default_output)
+        else:
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Save reviewed workbook as a new file",
+                str(default_output), "Excel workbook (*.xlsx *.xlsm)")
+            if not path:
+                return
         try:
             selected_output = Path(path).resolve()
             protected_paths = {source.resolve()}
@@ -3200,6 +3294,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             "backup_reference": str(self.workbook_path),
             "working_copy": str(source),
             "native": bool(self.native_excel_mode),
+            "single_form_generation": generation,
         }
         self._start_reviewed_save(native=self._pending_save["native"])
 
@@ -3268,6 +3363,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._background_mode = None
         self._hide_background_progress()
         self.cancel_operation_button.show()
+        generation = pending.get("single_form_generation")
+        self._single_form_generation = None
         self._workflow_complete("Workbook saved", "Approved changes were saved to a new workbook. Your original workbook remains unchanged.")
         self.status.setText("Reviewed output workbook saved · preview now uses this copy")
         save_note = (
@@ -3279,6 +3376,15 @@ class MainWindow(MainWindowPages, QMainWindow):
             self, "Saved safely",
             f"New workbook:\n{output}\n\nSource backup:\n{backup}\n\n{save_note}"
         )
+        if generation:
+            self._pending_pdf_export = {
+                "source": output,
+                "names": [generation["form"]],
+                "path": Path(generation["pdf_path"]),
+                "strict_layout": True,
+            }
+            self._start_native_pdf_export()
+            return
         if self.batch_pdf_paths:
             next_index = self.batch_pdf_index + 1
             if next_index < len(self.batch_pdf_paths):
