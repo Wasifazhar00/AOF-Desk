@@ -849,6 +849,7 @@ class MainWindow(MainWindowPages, QMainWindow):
     def _record_review_change(self, row):
         if (
             getattr(self, "_review_history_replaying", False)
+            or getattr(self, "_loading_candidates", False)
             or row < 0
             or row >= len(self._review_history_snapshot)
             or row >= len(self.candidates)
@@ -972,6 +973,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         item.setCheckState(states[decision])
         self._style_decision_item(item, decision)
         self.candidate_table.blockSignals(False)
+        self._record_review_change(row)
 
     def set_all_decisions(self, decision):
         if decision == "Clear":
@@ -2937,6 +2939,16 @@ class MainWindow(MainWindowPages, QMainWindow):
             [item for item in self.candidates if not item.get("review_only")],
             self.current_form_scope()
         )
+        # Compare every extracted value with its existing Data destination.
+        # Safe differences are preselected for update; risky rows remain Keep.
+        from aofdesk.services.review_status import classify_candidate
+        for candidate in self.candidates:
+            status, explanation = classify_candidate(
+                candidate, candidate.get("existing_excel_value")
+            )
+            candidate["review_status"] = status
+            candidate["review_status_detail"] = explanation
+            candidate["proposed_decision"] = "Update" if status == "Updated" else "Keep"
         # Put missing/weak and conflicting OCR candidates at the top of the review queue.
         self.candidates.sort(
             key=lambda item: (
@@ -3022,6 +3034,7 @@ class MainWindow(MainWindowPages, QMainWindow):
                     f"Value [{format_bbox(value_bbox)}]"
                     if label_bbox or value_bbox else f"Row [{format_bbox(row_bbox)}]"
                 )
+                status_display = str(item.get("review_status") or "Needs correction")
                 values = [
                     item["field"], item["value"], str(item["page"]), provenance,
                     confidence_display, target_display, mapping, source_label, bbox_display,
@@ -3051,7 +3064,20 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.candidate_table.setItem(row, 10, QTableWidgetItem(str(item.get("section") or "Unassigned")))
                 holder_display = f"Holder {item.get('holder_index', 1)} · {item.get('occurrence_role', '—')}"
                 self.candidate_table.setItem(row, 11, QTableWidgetItem(holder_display))
-                self._install_decision_buttons(row, "Keep")
+                status_item = QTableWidgetItem(status_display)
+                status_item.setToolTip(str(item.get("review_status_detail") or ""))
+                status_item.setFlags(status_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.candidate_table.setItem(row, 12, status_item)
+                status_colors = {
+                    "Updated": QColor("#e2f3e8"), "Same": QColor("#edf1f6"),
+                    "Not found": QColor("#fff2d9"), "Needs correction": QColor("#fbe7e7"),
+                    "Extra field": QColor("#eee9f8"),
+                }
+                for column in range(self.candidate_table.columnCount()):
+                    cell = self.candidate_table.item(row, column)
+                    if cell is not None:
+                        cell.setBackground(status_colors.get(status_display, QColor("#ffffff")))
+                self._install_decision_buttons(row, item.get("proposed_decision", "Keep"))
         finally:
             self._loading_candidates = False
             self.candidate_table.setUpdatesEnabled(True)
