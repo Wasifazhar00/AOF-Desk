@@ -817,10 +817,12 @@ class MainWindow(MainWindowPages, QMainWindow):
             status, explanation = classify_candidate(
                 candidate, candidate.get("existing_excel_value")
             )
+            if (self.identity_reconciliation and self.identity_reconciliation.get("blocked")) or self.applicant_review.get("blocked"):
+                status = "Needs correction"
+                explanation = "Resolve the customer identity or applicant-structure warning before updating any values"
             candidate["review_status"] = status
             candidate["review_status_detail"] = explanation
-            if status == "Updated":
-                self._set_row_decision(row, "Update")
+            self._set_row_decision(row, "Update" if status == "Updated" else "Keep")
             status_item = self.candidate_table.item(row, 12)
             if status_item is not None:
                 status_item.setText(status)
@@ -2992,6 +2994,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             status, explanation = classify_candidate(
                 candidate, candidate.get("existing_excel_value")
             )
+            if (self.identity_reconciliation and self.identity_reconciliation.get("blocked")) or self.applicant_review.get("blocked"):
+                status = "Needs correction"
+                explanation = "Resolve the customer identity or applicant-structure warning before updating any values"
             candidate["review_status"] = status
             candidate["review_status_detail"] = explanation
             candidate["proposed_decision"] = "Update" if status == "Updated" else "Keep"
@@ -3145,7 +3150,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         summary = (
             "COMPARISON — " + " · ".join(
                 f"{name}: {count}" for name, count in status_counts.items()
-            ) + "\\n\\n"
+            ) + "\n\n"
         ) + (
             f"{len(self.pages)} pages · {total_words} native text words · "
             f"{len(result['fields'])} paired NBP fields · {found} matched / "
