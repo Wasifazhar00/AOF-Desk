@@ -118,7 +118,12 @@ def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = N
         )
 
     flagged = [item for item in candidates if unresolved(item)]
-    passed_count = sum(1 for item in candidates if not unresolved(item))
+    # N/A and review-only detections are resolved/ignored, not successful extractions.
+    passed_count = sum(
+        1 for item in candidates
+        if not item.get("review_only") and not item.get("not_applicable")
+        and not unresolved(item)
+    )
     conflicting_duplicates = [
         item for item in duplicates if item.get("type") == "conflicting duplicate"
     ]
