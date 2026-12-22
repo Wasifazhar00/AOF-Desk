@@ -243,11 +243,10 @@ $SizeReport = @(
     "LynxTSR: 0.2.0 CPU FP32, SHA-256 verified",
     "Indra OCR: 1.3.1 CPU, default multilingual v1.2.0, modified OpenRAIL-M (personal use)",
     "",
-    "Component size breakdown:",
-    $GroupReport,
+    "Component size breakdown:"
+) + $GroupReport + @(
     "",
-    "25 largest bundled files:",
-    $LargestFiles
-)
+    "25 largest bundled files:"
+) + $LargestFiles
 $SizeReport | Set-Content "dist\AOF-Desk\RELEASE-SIZES.txt" -Encoding UTF8
 Write-Host ($SizeReport -join "`n")
