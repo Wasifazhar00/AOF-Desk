@@ -6,6 +6,7 @@ Python data so the GUI thread can apply results safely after completion.
 from __future__ import annotations
 
 from pathlib import Path
+from math import isfinite
 
 
 def _com_initialize():
@@ -457,6 +458,25 @@ def make_print_render_task(html, printer):
 
 
 
+def _validated_region_rect(rect, page_size):
+    """Return a finite, positive rectangle fully inside its PDF page, or None."""
+    try:
+        values = [float(value) for value in rect]
+        width, height = (float(value) for value in page_size)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if len(values) != 4 or not all(isfinite(value) for value in values):
+        return None
+    if not isfinite(width) or not isfinite(height) or width <= 0 or height <= 0:
+        return None
+    x0, y0, x1, y1 = values
+    if x0 < 0 or y0 < 0 or x1 <= x0 or y1 <= y0:
+        return None
+    if x1 > width or y1 > height:
+        return None
+    return values
+
+
 def make_region_anchor_preview_task(pdf_path, form, rules):
     """Find exact page-layout matches for saved region rules off the GUI thread."""
     source = str(Path(pdf_path).expanduser().resolve())
@@ -489,12 +509,10 @@ def make_region_anchor_preview_task(pdf_path, form, rules):
                 for rule in rules_by_fingerprint.get(fingerprint, ()):
                     cancel_token.raise_if_cancelled()
                     anchor = rule.get("region_anchor") or {}
-                    rect = anchor.get("rect") or []
-                    if len(rect) != 4:
-                        continue
-                    try:
-                        normalized_rect = [float(value) for value in rect]
-                    except (TypeError, ValueError):
+                    normalized_rect = _validated_region_rect(
+                        anchor.get("rect") or [], page_size
+                    )
+                    if normalized_rect is None:
                         continue
                     matches.append({
                         "page_index": page_index, "rect": normalized_rect,

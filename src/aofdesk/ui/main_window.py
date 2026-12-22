@@ -2834,6 +2834,17 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "Close the workbook in Excel and retry the sync. Data values have not been approved or changed.",
             )
             return
+        if mode == "region_anchor_preview":
+            self._background_mode = None
+            self._workflow_failed(
+                "Saved PDF region scan", RuntimeError(detail),
+                "Check that the selected PDF is readable and that saved learning rules are intact. Invalid or out-of-page regions are ignored.",
+            )
+            QMessageBox.warning(
+                self, "Saved region scan failed",
+                explain_error(RuntimeError(detail), "scanning saved PDF regions"),
+            )
+            return
         if mode == "manual_region_ocr":
             self._background_mode = None
             self._workflow_failed(
@@ -2927,6 +2938,14 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._background_mode = None
             self.status.setText(
                 "Review worksheet sync cancelled · candidate values remain in the review table"
+            )
+            return
+        if mode == "region_anchor_preview":
+            self._background_mode = None
+            self.status.setText("Saved region scan cancelled · no learning rules changed")
+            self.workflow_panel.show_step(
+                "Saved region scan cancelled",
+                "No saved region was applied and no learning rule or workbook value was changed.",
             )
             return
         if mode == "manual_region_ocr":

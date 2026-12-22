@@ -339,6 +339,27 @@ def test_region_anchor_preview_task_finds_only_exact_layout_matches(tmp_path):
                 "template_fingerprint": "not-the-current-layout", "rect": [1, 1, 2, 2],
             },
         },
+        {
+            "enabled": True, "form": "AOF", "alias": "NaN coordinate",
+            "field": "Bad", "target_cell": "D7",
+            "region_anchor": {
+                "template_fingerprint": fingerprint, "rect": [1, 1, float("nan"), 2],
+            },
+        },
+        {
+            "enabled": True, "form": "AOF", "alias": "Outside page",
+            "field": "Bad", "target_cell": "D8",
+            "region_anchor": {
+                "template_fingerprint": fingerprint, "rect": [1, 1, 700, 2],
+            },
+        },
+        {
+            "enabled": True, "form": "AOF", "alias": "Inverted rectangle",
+            "field": "Bad", "target_cell": "D9",
+            "region_anchor": {
+                "template_fingerprint": fingerprint, "rect": [20, 20, 10, 10],
+            },
+        },
     ]
     task = make_region_anchor_preview_task(pdf_path, "AOF", rules)
     result = task(lambda *args: None, _Token())
