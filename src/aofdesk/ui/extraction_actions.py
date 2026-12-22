@@ -195,6 +195,9 @@ def complete_manual_region_ocr(window, payload):
         return
 
     candidate["value"] = value
+    # A region OCR result is still machine output. Never let the programmatic
+    # table refresh mark it as manually verified or erase its OCR provenance.
+    candidate["manual_verified"] = False
     second_opinion = result.get("indra_second_opinion") or {}
     candidate["page"] = selection["page_index"] + 1
     candidate["source"] = "Manual region OCR"
@@ -216,16 +219,21 @@ def complete_manual_region_ocr(window, payload):
     except Exception:
         selection["template_fingerprint"] = ""
     candidate["region_anchor"] = selection
-    window.candidate_table.item(row, 1).setText(value)
-    window.candidate_table.item(row, 2).setText(str(candidate["page"]))
-    window.candidate_table.item(row, 3).setText(candidate["source"])
-    window.candidate_table.item(row, 4).setText(
-        str(candidate["confidence"]) + "%"
-        if candidate["confidence"] is not None else "Not scored"
-    )
-    window.candidate_table.item(row, 6).setText(
-        "Suspicious value" if candidate["suspicious_value"] else "Manual selection"
-    )
+    was_loading = getattr(window, "_loading_candidates", False)
+    window._loading_candidates = True
+    try:
+        window.candidate_table.item(row, 1).setText(value)
+        window.candidate_table.item(row, 2).setText(str(candidate["page"]))
+        window.candidate_table.item(row, 3).setText(candidate["source"])
+        window.candidate_table.item(row, 4).setText(
+            str(candidate["confidence"]) + "%"
+            if candidate["confidence"] is not None else "Not scored"
+        )
+        window.candidate_table.item(row, 6).setText(
+            "Suspicious value" if candidate["suspicious_value"] else "Manual selection"
+        )
+    finally:
+        window._loading_candidates = was_loading
     active_copy = window.active_workbook_path()
 
     form_scope = window.current_form_scope().strip()

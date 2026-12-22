@@ -312,6 +312,52 @@ def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
 
 
 
+def test_manual_region_ocr_result_is_not_mistaken_for_typed_verification(qapp, tmp_path, monkeypatch):
+    import fitz
+    from PySide6.QtWidgets import QMessageBox
+    from aofdesk.ui.extraction_actions import complete_manual_region_ocr
+
+    source = tmp_path / "manual-region-review.pdf"
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Customer Name: Example Person")
+    document.save(source)
+    document.close()
+
+    window = MainWindow()
+    window.pdf_path = source
+    window.candidates = [{
+        "field": "Customer Name", "value": "", "page": 1,
+        "source": "OCR text layer", "confidence": 35,
+        "low_confidence_words": 2, "target_sheet": "Data",
+        "target_cell": "E5", "source_label": "Customer Name",
+    }]
+    window.candidate_table.setRowCount(1)
+    for column, value in ((1, ""), (2, "1"), (3, "OCR text layer"),
+                          (4, "35%"), (6, "Needs review")):
+        window.candidate_table.setItem(column=column, row=0, item=QTableWidgetItem(value))
+    window.active_workbook_path = lambda: None
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: None)
+
+    complete_manual_region_ocr(window, {
+        "mode": "manual_region_ocr", "row": 0,
+        "selection": {"page_index": 0, "rect": [50, 50, 300, 100]},
+        "result": {
+            "text": "Example Person", "mean_word_confidence": 42,
+            "low_confidence_words": 1, "page_size": [595, 842],
+        },
+    })
+
+    candidate = window.candidates[0]
+    assert candidate["value"] == "Example Person"
+    assert candidate["source"] == "Manual region OCR"
+    assert candidate["confidence"] == 42
+    assert candidate["manual_verified"] is False
+    assert window.candidate_table.item(0, 1).text() == "Example Person"
+    window.close()
+
+
 def test_workbook_import_is_submitted_to_worker(qapp, tmp_path, monkeypatch):
     source = tmp_path / "master.xlsx"
     source.write_bytes(b"placeholder workbook")
