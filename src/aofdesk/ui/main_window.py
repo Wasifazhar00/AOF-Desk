@@ -2682,6 +2682,13 @@ class MainWindow(MainWindowPages, QMainWindow):
             if hasattr(self, "candidate_view_combo") else "Required Excel fields"
         )
         section = self.section_filter.currentText() if hasattr(self, "section_filter") else "All sections"
+        selected_label_keys = None
+        if hasattr(self, "pdf_label_list") and self.pdf_label_list.count():
+            selected_label_keys = {
+                str(self.pdf_label_list.item(index).data(Qt.ItemDataRole.UserRole) or "")
+                for index in range(self.pdf_label_list.count())
+                if self.pdf_label_list.item(index).checkState() == Qt.CheckState.Checked
+            }
         for row, candidate in enumerate(getattr(self, "candidates", [])):
             extra = bool(candidate.get("review_only"))
             ignored = bool(candidate.get("ignored_by_operator"))
@@ -2704,6 +2711,11 @@ class MainWindow(MainWindowPages, QMainWindow):
                         or candidate.get("urdu_disagreement") or candidate.get("suspicious_value")
                         or (confidence is not None and threshold is not None and confidence < threshold)
                     )
+            if selected_label_keys is not None:
+                candidate_label = str(candidate.get("source_label") or candidate.get("source_urdu_label") or "").strip()
+                candidate_label_key = " ".join(candidate_label.casefold().split())
+                if candidate_label_key:
+                    visible = visible and candidate_label_key in selected_label_keys
             if section != "All sections":
                 visible = visible and str(candidate.get("section") or "Unassigned") == section
             if query:
@@ -2713,6 +2725,17 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )).casefold()
                 visible = visible and query in searchable
             self.candidate_table.setRowHidden(row, not visible)
+    def set_pdf_label_checks(self, checked):
+        """Select or clear all detected PDF labels used to filter review rows."""
+        if not hasattr(self, "pdf_label_list"):
+            return
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        self.pdf_label_list.blockSignals(True)
+        for index in range(self.pdf_label_list.count()):
+            self.pdf_label_list.item(index).setCheckState(state)
+        self.pdf_label_list.blockSignals(False)
+        self.filter_review_candidates()
+
     def ignore_selected_extra_detections(self):
         """Hide selected unmapped PDF detections without deleting source evidence."""
         rows = sorted({index.row() for index in self.candidate_table.selectionModel().selectedRows()})
@@ -2741,6 +2764,23 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.pages = result["pages"]
         self.schema = result["schema"]
         self.candidates = result["candidates"]
+        if hasattr(self, "pdf_label_list"):
+            self.pdf_label_list.blockSignals(True)
+            self.pdf_label_list.clear()
+            seen_labels = set()
+            for candidate in self.candidates:
+                label = str(candidate.get("source_label") or candidate.get("source_urdu_label") or "").strip()
+                key = " ".join(label.casefold().split())
+                if not label or key in seen_labels:
+                    continue
+                seen_labels.add(key)
+                from PySide6.QtWidgets import QListWidgetItem
+                label_item = QListWidgetItem(label)
+                label_item.setData(Qt.ItemDataRole.UserRole, key)
+                label_item.setFlags(label_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                label_item.setCheckState(Qt.CheckState.Checked)
+                self.pdf_label_list.addItem(label_item)
+            self.pdf_label_list.blockSignals(False)
         self.aof_structure = (result.get("diagnostics") or {}).get("aof_structure") or {}
         if hasattr(self, "section_filter"):
             self.section_filter.blockSignals(True)
