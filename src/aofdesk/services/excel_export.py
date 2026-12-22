@@ -33,6 +33,20 @@ def _validate_pdf(path: Path, sheet_name: str) -> None:
         ) from exc
 
 
+def _excel_error_detail(exc: Exception) -> str:
+    """Retain both COM dispatch HRESULT and Excel's underlying error detail."""
+    parts = [str(exc)]
+    hresult = getattr(exc, "hresult", None)
+    if isinstance(hresult, int):
+        parts.append(f"COM HRESULT: {hresult} (0x{hresult & 0xFFFFFFFF:08X})")
+    excepinfo = getattr(exc, "excepinfo", None)
+    if isinstance(excepinfo, tuple):
+        description = next((str(value) for value in excepinfo if isinstance(value, str) and value.strip()), "")
+        if description and description not in parts:
+            parts.append("Excel detail: " + description)
+    return " | ".join(parts)
+
+
 def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
                          destination: str | Path) -> Path:
     """Export selected sheets in order and merge their native Excel PDF pages.
@@ -170,7 +184,7 @@ def export_sheets_to_pdf(workbook_path: str | Path, sheet_names: list[str],
             "partial PDF. Check that Excel is installed, the workbook is not "
             "password-protected or blocked, each selected sheet has a valid print "
             "area, and the destination folder is writable. Technical detail: " +
-            str(exc)
+            _excel_error_detail(exc)
         ) from exc
     finally:
         if workbook is not None:
