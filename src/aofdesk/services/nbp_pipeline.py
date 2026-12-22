@@ -796,7 +796,32 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
             "indra_unavailable_pages": coordinator_diagnostics["ocr_summary"]["indra_unavailable_pages"],
             "ocr_disagreement_pages": coordinator_diagnostics["ocr_summary"]["disagreement_pages"],
         }
-        result.setdefault("diagnostics", {})["engine_coordinator"] = coordinator_diagnostics
+        result_diagnostics = result.setdefault("diagnostics", {})
+        coordinator_diagnostics["lynxtsr_run"] = {
+            "status": result_diagnostics.get("lynxtsr_status", "not_invoked"),
+            "comparisons": result_diagnostics.get("lynxtsr_comparisons", []),
+            "accepted_model_comparisons": sum(
+                bool(item.get("model_accepted"))
+                for item in result_diagnostics.get("lynxtsr_comparisons", [])
+            ),
+            "skipped_strong_grid_pages": result_diagnostics.get(
+                "lynxtsr_skipped_strong_grid_pages", []
+            ),
+        }
+        coordinator_diagnostics["urdu_label_ocr"] = {
+            "enabled": bool(result_diagnostics.get("urdu_ocr_enabled")),
+            "cache": result_diagnostics.get("urdu_ocr_cache", {}),
+        }
+        coordinator_diagnostics["schema_recovery_fields"] = int(
+            result_diagnostics.get("schema_guided_recovery_fields", 0)
+        )
+        coordinator_diagnostics["tiny_ai_suggestions"] = int(
+            result_diagnostics.get("tiny_ai_suggestion_count", 0)
+        )
+        coordinator_diagnostics["learning_rules_loaded"] = len(
+            getattr(learning_store, "rules", []) or []
+        )
+        result_diagnostics["engine_coordinator"] = coordinator_diagnostics
         if scanned_pages:
             for page in result.get("pages", []):
                 if page.page_number in scanned_pages:
