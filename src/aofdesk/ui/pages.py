@@ -380,7 +380,8 @@ class MainWindowPages:
         action_row.addWidget(self.undo_review_button)
         action_row.addWidget(self.redo_review_button)
 
-        more = QToolButton()\n        more.setText("More tools ▾")
+        more = QToolButton()
+        more.setText("More tools ▾")
         more.setToolTip("Optional tools for difficult PDFs, exports, reports and advanced review.")
         menu = QMenu(more)
         menu.addAction("Retry extraction with slower Urdu OCR", lambda: self.run_extraction(ocr_urdu_labels=True))
