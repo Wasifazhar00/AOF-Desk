@@ -314,7 +314,7 @@ def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
 
 def test_manual_region_ocr_result_is_not_mistaken_for_typed_verification(qapp, tmp_path, monkeypatch):
     import fitz
-    from PySide6.QtWidgets import QMessageBox
+    from PySide6.QtWidgets import QMessageBox, QTableWidgetItem
     from aofdesk.ui.extraction_actions import complete_manual_region_ocr
 
     source = tmp_path / "manual-region-review.pdf"
