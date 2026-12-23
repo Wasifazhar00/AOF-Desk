@@ -205,10 +205,14 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             for item in (configured_schema or [])
             if normalize_data_target(item.get("target_cell"))
         }
-        section_terms = (
-            "DETAILS", "INFORMATION", "ANNEX", "APPENDIX", "DECLARATION",
-            "CHECKLIST", "SECTION",
-        )
+        section_terms = {
+            "details", "information", "annex", "appendix",
+            "declaration", "checklist", "section",
+        }
+        section_heading_tokens = {
+            "details", "information", "annex", "appendix",
+            "declaration", "checklist", "section",
+        }
         single_word_labels = {
             "id", "reference", "number", "code", "city", "country", "title",
             "gender", "phone", "mobile", "relation", "name", "address",
@@ -274,7 +278,16 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 label_text = " ".join(label_cell.value.split()).strip()
                 if not label_text or len(label_text) > 100:
                     continue
-                if any(term in label_text.upper() for term in section_terms):
+                normalized_heading = " ".join(label_text.casefold().split()).strip(" :.-")
+                uppercase_heading = (
+                    label_text.isupper()
+                    and value_cell.value in (None, "")
+                    and not value_cell.has_style
+                    and bool(section_heading_tokens.intersection(
+                        {word.strip(" :.-") for word in label_text.casefold().split()}
+                    ))
+                )
+                if normalized_heading in section_terms or uppercase_heading:
                     section_context_by_column[col] = label_text
                     continue
                 if not any(char.isalpha() for char in label_text):
