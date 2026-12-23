@@ -1531,7 +1531,7 @@ def test_realistic_nbp_data_schema_labels_map_to_printed_pdf_labels():
     ]
     candidates = map_nbp_fields_to_schema(fields, schema)
     assert len(candidates) == len(pairs)
-    for candidate, (field, _label, expected, _kind) in zip(candidates, pairs):
+    for candidate, (field, _label, expected, _kind) in zip(candidates, pairs, strict=True):
         assert candidate["field"] == field
         assert candidate["not_found"] is False, (field, candidate)
         assert candidate["value"] == expected, (field, candidate)
