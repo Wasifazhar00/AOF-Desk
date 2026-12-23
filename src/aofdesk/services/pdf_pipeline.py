@@ -887,6 +887,10 @@ def run_pdf_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         )
         result_diagnostics["engine_coordinator"] = coordinator_diagnostics
         if scanned_pages:
+            for block in result.get("content_blocks", []):
+                if int(block.get("page") or 0) in scanned_pages:
+                    block["source"] = "full_page_ocr"
+                    block["needs_review"] = True
             for page in result.get("pages", []):
                 if page.page_number in scanned_pages:
                     page.is_scanned = True
