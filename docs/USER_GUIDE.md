@@ -77,7 +77,7 @@ The extraction review page includes **Undo** and **Redo** for candidate-value ed
 
 ### Full local OCR toolset
 
-On the first launch after this update, all bundled local engines are enabled by default: thorough Tesseract fallback, automatic Urdu-label verification for recognized NBP AOF PDFs, Indra multilingual second opinions, and LynxTSR table-structure refinement. You can change each option in **Learning → OCR & Engines**; your choices are saved locally. The engines are selective rather than wastefully running on every page: thorough OCR and Indra run when confidence is weak, Urdu OCR is limited to label crops, and LynxTSR runs only when the native table grid looks weak. Every OCR/model result remains review-only and never approves a value automatically.
+On the first launch after this update, all bundled local engines are enabled by default: thorough Tesseract fallback, automatic Urdu-label verification for documents with detected Urdu label regions, Indra multilingual second opinions, and LynxTSR table-structure refinement. You can change each option in **Learning → OCR & Engines**; your choices are saved locally. The engines are selective rather than wastefully running on every page: thorough OCR and Indra run when confidence is weak, Urdu OCR is limited to label crops, and LynxTSR runs only when the native table grid looks weak. Every OCR/model result remains review-only and never approves a value automatically.
 
 ### Optional OCR and table engines
 
