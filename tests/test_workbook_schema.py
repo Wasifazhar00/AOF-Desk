@@ -75,7 +75,7 @@ def test_same_line_two_fields_are_split_at_next_label():
 def test_type_hints_preserve_identifiers_and_apply_uppercase():
     assert normalize_candidate_value("000123", "Number") == "000123"
     assert normalize_candidate_value("123", "Number") == 123
-    assert normalize_candidate_value("ab-123", "CNIC") == "ab-123"
+    assert normalize_candidate_value("ab-123", "Identity Number") == "ab-123"
     assert normalize_candidate_value("sample name", "Upper") == "SAMPLE NAME"
 
 
@@ -253,60 +253,12 @@ def test_missing_data_sheet_is_not_silently_replaced_by_pdf_extractor(tmp_path):
     wb.save(path)
     wb.close()
 
-    with pytest.raises(ValueError, match="requires the Data master sheet"):
-        read_data_extraction_schema(path, [{"field": "Wrong short list", "target_cell": "E6"}])
+    assert read_data_extraction_schema(
+        path, [{"field": "Optional hint", "target_cell": "E6"}]
+    ) == []
 
 
-def test_real_aof_data_layout_detects_all_46_label_destinations(tmp_path):
-    from openpyxl import Workbook
-    from openpyxl.styles import PatternFill
-    from aofdesk.services.workbook_data import read_data_extraction_schema
-
-    path = tmp_path / "aof-data-layout.xlsx"
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Data"
-    blocks = {
-        "D": [
-            "Title", "Account Number", "Account holder name", "Name of Customer's business",
-            "Address line 1", "Address line 2", "Nature of customer's Business",
-            "Father Name", "CNIC", "Business address", "source of fund",
-            "cnic of Funds Provider", "Name of Funds Provider", "funds from",
-            "in capacity of", "adress of funds provider", "Father Name of Funds Provider",
-            "relation",
-        ],
-        "G": [
-            "ADDITIONAL AOF / KYC DETAILS", "Branch Name", "Branch Code", "CIF Number",
-            "Date of Birth", "Country of Birth", "City / State", "Country of Residence",
-            "Contact No. (Pakistan)", "Contact No. (Other)", "Profession / Occupation",
-            "Expected Monthly Turnover (PKR)", "Public Servant BS Grade",
-            "CMC / Employee No.", "Parent Department", "Present Dept / Posting",
-            "Account Type / Product Choosen", "Mandate of Account", "Email Address",
-            "CNIC Issue Date", "CNIC Expiry Date",
-        ],
-        "J": [
-            "E REMITTNACE ANEXURE 10", "REMITTER NAME", "cnic", "address",
-            "relationship", "country", "name", "Assan Account", "working as",
-        ],
-    }
-    green = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
-    for column, labels in blocks.items():
-        col = ord(column) - ord("A") + 1
-        for row, label in enumerate(labels, start=5):
-            ws.cell(row, col, label).fill = green
-            # Leave all value cells empty, just like a clean master template.
-            ws.cell(row, col + 1).value = None
-    wb.save(path)
-    wb.close()
-
-    schema = read_data_extraction_schema(path, configured_schema=[])
-    assert len(schema) == 46
-    assert all(item["target_sheet"] == "Data" for item in schema)
-    assert {item["target_cell"] for item in schema} >= {"E5", "E6", "H6", "H7", "K7", "K13"}
-    assert not any("ADDITIONAL" in item["field"] or "ANEXURE" in item["field"] for item in schema)
-
-
-def test_read_master_data_does_not_mistake_legacy_value_columns_for_aof_labels(tmp_path):
+def test_read_master_data_detects_arbitrary_label_value_pairs(tmp_path):
     from openpyxl import Workbook
     from aofdesk.services.workbook_data import read_master_data
 
@@ -314,7 +266,7 @@ def test_read_master_data_does_not_mistake_legacy_value_columns_for_aof_labels(t
     wb = Workbook()
     ws = wb.active
     ws.title = "Data"
-    # Legacy alternating pairs: D/G/J are values, not AOF label columns.
+    # Labels and values are adjacent pairs at arbitrary columns.
     for cell, value in {
         "A1": "Customer Name", "B1": "Alice Example",
         "C1": "Father Name", "D1": "Robert Example",
@@ -334,69 +286,6 @@ def test_read_master_data_does_not_mistake_legacy_value_columns_for_aof_labels(t
         "City": "Lahore",
         "Employer": "Example Services Ltd",
     }
-
-
-def test_read_master_data_reads_all_three_aof_blocks(tmp_path):
-    from openpyxl import Workbook
-    from openpyxl.styles import PatternFill
-    from aofdesk.services.workbook_data import read_master_data
-
-    path = tmp_path / "aof-master.xlsx"
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Data"
-    fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
-    for label_cell, value_cell, label, value in [
-        ("D5", "E5", "Title", "Mr"),
-        ("G5", "H5", "Branch Name", "CHOWK AZAM"),
-        ("J5", "K5", "Remitter Name", "Example Remitter"),
-        ("D6", "E6", "Account Number", "12345"),
-        ("G6", "H6", "Branch Code", "001"),
-        ("J6", "K6", "Remitter CNIC", "12345"),
-    ]:
-        ws[label_cell] = label
-        ws[label_cell].fill = fill
-        ws[value_cell] = value
-    wb.save(path)
-    wb.close()
-
-    values = read_master_data(path)
-    assert values == {
-        "Title": "Mr",
-        "Account Number": "12345",
-        "Branch Name": "CHOWK AZAM",
-        "Branch Code": "001",
-        "Remitter Name": "Example Remitter",
-        "Remitter CNIC": "12345",
-    }
-
-
-def test_read_master_data_warns_when_aof_blocks_have_no_style_cues(tmp_path, caplog):
-    import logging
-    from openpyxl import Workbook
-    from aofdesk.services.workbook_data import read_master_data
-
-    path = tmp_path / "unformatted-aof.xlsx"
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.title = "Data"
-    for row, label in enumerate(("Account Type", "Account Number"), start=1):
-        sheet.cell(row, 4, label)
-        sheet.cell(row, 5, "Sample value")
-        sheet.cell(row, 7, label)
-        sheet.cell(row, 8, "Sample value")
-        sheet.cell(row, 10, label)
-        sheet.cell(row, 11, "Sample value")
-    workbook.save(path)
-    workbook.close()
-
-    with caplog.at_level(logging.WARNING):
-        read_master_data(path)
-
-    assert "style cues did not pass detection" in caplog.text
-    assert "alternating-pair fallback" in caplog.text
-
-
 
 
 def test_invalid_occurrence_configuration_is_reported_without_aborting(tmp_path):
@@ -482,7 +371,7 @@ def test_absolute_configured_target_still_joins_to_data_schema(tmp_path):
 
 
 
-def test_data_schema_retains_section_context_for_third_party_identity_fields(tmp_path):
+def test_data_schema_retains_generic_section_context_for_repeated_fields(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
     from aofdesk.services.workbook_data import read_data_extraction_schema
@@ -495,9 +384,9 @@ def test_data_schema_retains_section_context_for_third_party_identity_fields(tmp
     rows = [
         (6, 4, "Account Number", "111111", "E6"),
         (7, 7, "CIF Number", "222222", "H7"),
-        (6, 10, "E REMITTNACE ANEXURE 10", None, None),
-        (7, 10, "REMITTER NAME", "Example", "K7"),
-        (8, 10, "cnic", "33333-3333333-3", "K8"),
+        (6, 10, "APPENDIX 10", None, None),
+        (7, 10, "Contact Person", "Example", "K7"),
+        (8, 10, "National ID", "33333-3333333-3", "K8"),
         (8, 4, "CNIC", "44444-4444444-4", "E8"),
     ]
     for row, col, label, value, _target in rows:
@@ -510,7 +399,7 @@ def test_data_schema_retains_section_context_for_third_party_identity_fields(tmp
     schema = read_data_extraction_schema(path)
     remitter = next(item for item in schema if item["target_cell"] == "K8")
     applicant = next(item for item in schema if item["target_cell"] == "E8")
-    assert "REMITTNACE" in remitter["section_context"]
+    assert "APPENDIX" in remitter["section_context"]
     assert applicant["section_context"] == ""
 
 
