@@ -118,21 +118,25 @@ def _unrequested_pdf_fields(fields: list[dict], schema: list[dict],
     return sorted(found.values(), key=lambda item: (str(item["page"]), item["label"].casefold()))
 
 
-def _exclude_unrequested_fields(fields: list[dict]) -> list[dict]:
-    """Drop PDF labels that are not part of this workbook/form workflow."""
+def _exclude_unrequested_fields(fields: list[dict], schema: list[dict] | None = None) -> list[dict]:
+    """Drop known non-destination labels unless the workbook explicitly maps them."""
     from aofdesk.services.learning import normalize_label
 
-    # Account opening date is printed on this PDF, but it has no Data-sheet
-    # destination and is not required on any of the user's target forms.
     ignored = {
-        "accountopeningdate",
-        "dateofaccountopening",
-        "openingdate",
-        "accountopeningdt",
+        "accountopeningdate", "dateofaccountopening",
+        "openingdate", "accountopeningdt",
     }
+    requested = {
+        normalize_label(item.get("field", "")).replace(" ", "")
+        for item in (schema or [])
+        if str(item.get("field") or "").strip()
+    }
+    # The workbook schema is authoritative: a legitimate configured destination
+    # must never be discarded by this legacy convenience exclusion.
+    active_ignored = ignored - requested
     return [
         item for item in fields
-        if normalize_label(item.get("english_label", "")).replace(" ", "") not in ignored
+        if normalize_label(item.get("english_label", "")).replace(" ", "") not in active_ignored
     ]
 
 
@@ -244,6 +248,13 @@ def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
     ]
 
 
+def _is_review_only_rule(item: dict) -> bool:
+    """Read an explicit workbook flag; support legacy target-cell markers on old files."""
+    if item.get("review_only") is True:
+        return True
+    return "verify only" in str(item.get("target_cell", "")).casefold()
+
+
 def _review_only_candidates(fields: list[dict], configured: list[dict],
                             catalog: dict[str, list[str]],
                             data_schema: list[dict] | None = None) -> list[dict]:
@@ -293,7 +304,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
 
     review_schema = [
         item for item in configured
-        if "verify only" in str(item.get("target_cell", "")).casefold()
+        if _is_review_only_rule(item)
     ]
     output = []
     seen_fields = set()
@@ -587,7 +598,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
     # Do not surface irrelevant PDF fields merely because they are printed.
     # The workbook's Data schema remains the authority for what is extracted.
-    fields = _exclude_unrequested_fields(fields)
+    fields = _exclude_unrequested_fields(fields, schema)
 
     if progress_cb:
         progress_cb("schema recovery", 0, 0, None,
@@ -739,6 +750,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
                      if str(item.get("english_label") or "").strip()})
     revision = revision_status(structure["form_fingerprint"], len(pages), labels=labels)
     structure["revision_match"] = revision
+    structure["new_revision_candidate"] = not bool(revision.get("known"))
     structure["revision_learning_required"] = revision.get("status") != "approved"
     diagnostics["aof_structure"] = structure
     stage_timings["schema_mapping_seconds"] = round(
