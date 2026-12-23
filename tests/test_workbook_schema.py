@@ -381,12 +381,12 @@ def test_data_schema_retains_generic_section_context_for_repeated_fields(tmp_pat
     ws.title = "Data"
     label_fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     rows = [
-        (6, 4, "Account Number", "111111", "E6"),
-        (7, 7, "CIF Number", "222222", "H7"),
+        (6, 4, "Reference Number", "REF-111", "E6"),
+        (7, 7, "Customer ID", "CUST-222", "H7"),
         (6, 10, "APPENDIX 10", None, None),
         (7, 10, "Contact Person", "Example", "K7"),
         (8, 10, "National ID", "33333-3333333-3", "K8"),
-        (8, 4, "CNIC", "44444-4444444-4", "E8"),
+        (8, 4, "Identity Number", "ID-44444", "E8"),
     ]
     for row, col, label, value, _target in rows:
         ws.cell(row, col, label).fill = label_fill
