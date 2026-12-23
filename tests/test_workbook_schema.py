@@ -242,7 +242,7 @@ def test_data_short_label_does_not_match_prefix_of_pdf_label():
     assert result[0]["source_label"] == "Title of Account"
 
 
-def test_missing_data_sheet_is_not_silently_replaced_by_pdf_extractor(tmp_path):
+def test_missing_data_sheet_allows_schema_free_pdf_extraction(tmp_path):
     from openpyxl import Workbook
     from aofdesk.services.workbook_data import read_data_extraction_schema
 
