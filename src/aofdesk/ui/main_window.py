@@ -2183,7 +2183,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             # decide whether a PDF is supported or which pages are inspected.
             if workbook_path and Path(pdf_path).suffix.casefold() == ".pdf":
                 use_urdu_label_ocr = self._should_ocr_urdu_labels(
-                    is_pdf_document=True,
                     manually_requested=ocr_urdu_labels,
                 )
                 result = run_pdf_extraction(
