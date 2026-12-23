@@ -121,7 +121,6 @@ def identity_conflicts_from_candidates(candidates: list[dict]) -> dict[str, list
             or item.get("not_found")
             or item.get("ambiguous")
             or (not is_review_evidence and not is_data_candidate)
-            or (is_review_evidence and item.get("manual_verified"))
             or not _is_primary_identity_candidate(item)
         ):
             continue
