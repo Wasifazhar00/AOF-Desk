@@ -76,7 +76,7 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     sample_rows = [
         ("Reference Number", "REF-123456", "Case ID", "CASE-98765"),
         ("Status", "Open", "Category", "Individual"),
-        ("Mailing Address", "12 MODEL STREET", "City", "CENTRAL CITY"),
+        ("Mailing Address", "12 MODEL STREET", "Department", "Research"),
     ]
     for row_index, values in enumerate(sample_rows):
         baseline = ys[row_index] + 28
