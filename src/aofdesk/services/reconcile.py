@@ -199,3 +199,21 @@ def combine_identity_reconciliations(*checks: dict | None) -> dict | None:
     if similarities:
         result["name_similarity"] = min(similarities)
     return result
+
+
+
+def compare_identity_sources(
+    workbook_identity: dict | None,
+    incoming_identity: dict | None,
+    session_baseline: dict | None = None,
+) -> dict | None:
+    """Check incoming identity against both the reusable workbook and batch session."""
+    checks = []
+    strong_keys = ("account_number", "cif", "cnic")
+    workbook = workbook_identity or {}
+    incoming = incoming_identity or {}
+    if any(workbook.get(key) for key in strong_keys):
+        checks.append(compare_identity(workbook, incoming))
+    if session_baseline:
+        checks.append(compare_identity(session_baseline, incoming))
+    return combine_identity_reconciliations(*checks)
