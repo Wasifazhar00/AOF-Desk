@@ -312,6 +312,31 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             or occurrence_warning
         )
         if configuration_warning or occurrence > len(matches):
+            reason = configuration_warning or (
+                f"Configured occurrence {occurrence} was not found in the PDF."
+            )
+            output.append({
+                "field": field_name,
+                "value": "",
+                "page": "—",
+                "source": "Review-only configuration error",
+                "source_label": str(item.get("pdf_label") or field_name),
+                "source_urdu_label": "",
+                "source_line": "",
+                "target_cell": "",
+                "target_sheet": "",
+                "confidence": None,
+                "confidence_threshold": 90.0,
+                "needs_review": True,
+                "not_found": True,
+                "not_applicable": False,
+                "ambiguous": False,
+                "review_only": True,
+                "validation_error": reason,
+                "configuration_warning": configuration_warning,
+                "value_type": item.get("value_type", "Text"),
+                "suspicious_value": False,
+            })
             continue
         found, _normalized_label, found_key = matches[occurrence - 1]
         if found_key in writable_source_keys:
