@@ -176,3 +176,34 @@ def test_iban_label_catalog_uses_only_workbook_supplied_aliases(tmp_path):
 
     catalog = read_label_catalog(path)
     assert catalog["IBAN"] == ["IBAN", "IBAN Number"]
+
+
+def test_generic_schema_does_not_drop_valid_fields_containing_heading_words(tmp_path):
+    from openpyxl.styles import PatternFill
+
+    path = tmp_path / "section-words.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    label_fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
+    for label_cell, value_cell, label, value, style_value in [
+        ("B1", "C1", "Tax Information", None, True),
+        ("B2", "C2", "Policy Number", "POL-100", True),
+        ("E1", "F1", "Section Number", "SEC-4", True),
+        ("E2", "F2", "Reference Number", "REF-9", True),
+        ("H1", "I1", "CUSTOMER INFORMATION", None, False),
+        ("H2", "I2", "Full Name", "Alex Morgan", True),
+    ]:
+        ws[label_cell] = label
+        ws[label_cell].fill = label_fill
+        if value is not None:
+            ws[value_cell] = value
+        if style_value:
+            ws[value_cell].fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
+    wb.save(path)
+    wb.close()
+
+    fields = {item["field"] for item in read_data_extraction_schema(path)}
+    assert {"Tax Information", "Policy Number", "Section Number",
+            "Reference Number", "Full Name"} <= fields
+    assert "CUSTOMER INFORMATION" not in fields
