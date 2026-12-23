@@ -82,6 +82,8 @@ def semantic_aliases_for_field(field: str, value_type: str = "") -> list[str]:
         "mandateofaccount": "accountmandate", "citystate": "city",
         "city": "city",
     }
+    if key in {"accounttypeproductchoosen", "accounttypeproductchosen", "accountproduct"} or kind in {"product", "accounttype"}:
+        return list(_FIELD_ALIASES["accounttype"])
     alias_key = aliases_by_key.get(key)
     if alias_key:
         return list(_FIELD_ALIASES[alias_key])
