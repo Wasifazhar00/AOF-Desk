@@ -189,7 +189,7 @@ def test_pairing_confidence_is_independent_from_urdu_ocr_score(monkeypatch):
     assert fields[0]["urdu_confidence"] == 32
     assert fields[0]["source_urdu"] == "ocr"
 
-def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
+def test_cell_parts_captures_inline_document_category_value(tmp_path):
     from scripts.generate_pdf_fixtures import generate_fixtures
     from aofdesk.services.pdf_content_extraction import split_cell_scripts
 
@@ -199,10 +199,10 @@ def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
         blocks = page.get_text("dict")["blocks"]
         line = next(
             line for block in blocks for line in block.get("lines", [])
-            if "Account Type:" in "".join(span.get("text", "") for span in line.get("spans", []))
+            if "Document Category:" in "".join(span.get("text", "") for span in line.get("spans", []))
         )
         parts = split_cell_scripts(page, line["bbox"])
-    assert parts.english == "Account Type"
+    assert parts.english == "Document Category"
     assert parts.value == "Current"
 
 
@@ -778,7 +778,7 @@ def test_pattern_e_urdu_only_alias_row_is_detected_by_cell_slot():
 
 
 def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_path, monkeypatch):
-    from aofdesk.services import pdf_table_extraction as extraction
+    from aofdesk.services import pdf_content_extraction as extraction
 
     path = tmp_path / "pattern-e.pdf"
     document = fitz.open()
@@ -1039,7 +1039,7 @@ def test_text_dictionary_keeps_image_rectangles_without_image_payloads():
 
 
 def test_small_image_reused_across_pages_is_not_ocr_processed(monkeypatch):
-    from aofdesk.services import pdf_table_extraction as extraction
+    from aofdesk.services import pdf_content_extraction as extraction
 
     document = fitz.open()
     try:
@@ -1483,7 +1483,7 @@ def test_user_workbook_data_labels_have_conservative_pdf_aliases():
         assert normalize_label(expected) in aliases, (destination, expected, aliases)
 
 
-def test_business_label_hints_are_not_bound_to_fixed_data_coordinates(tmp_path):
+def test_business_labels_are_not_overridden_by_form_specific_hints(tmp_path):
     from openpyxl import Workbook
     from aofdesk.services.workbook_data import read_data_extraction_schema
 
@@ -1496,8 +1496,8 @@ def test_business_label_hints_are_not_bound_to_fixed_data_coordinates(tmp_path):
     wb.save(path)
     schema = read_data_extraction_schema(path)
     by_field = {item["field"]: item for item in schema}
-    assert by_field["Name of Customer’s Business"]["pdf_label"] == "Business Name"
-    assert by_field["Nature of Customer’s Business"]["pdf_label"] == "Nature of Business"
+    assert by_field["Name of Customer’s Business"]["pdf_label"] == "Name of Customer’s Business"
+    assert by_field["Nature of Customer’s Business"]["pdf_label"] == "Nature of Customer’s Business"
 
 
 def test_realistic_pdf_data_schema_labels_map_to_printed_pdf_labels():
