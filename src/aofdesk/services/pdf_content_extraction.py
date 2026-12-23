@@ -914,7 +914,8 @@ def extract_pdf_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
 
         def ocr_reader(page_index, bbox, hint=""):
             return ocr_urdu_bbox(
-                pdf_path, page_index, bbox, normalized_urdu_hint=hint
+                pdf_path, page_index, bbox, normalized_urdu_hint=hint,
+                cancel_token=cancel_token,
             )
     results = []
     skip_pages = {int(value) for value in (skip_pages or set())}
@@ -1067,7 +1068,9 @@ def extract_pdf_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                 try:
                     result = ocr_reader(page_index, bbox, hint)
                 except Exception as exc:
-                    # Native English extraction must remain usable when a
+                    if cancel_token and cancel_token.is_cancelled():
+                        return {"text": "", "confidence": 0, "disagreement": False}
+                    # Native text extraction must remain usable when a
                     # portable OCR runtime/model is missing or damaged.
                     ocr_disabled = True
                     ocr_failed = True
