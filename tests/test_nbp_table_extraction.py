@@ -1498,3 +1498,40 @@ def test_business_label_hints_are_not_bound_to_fixed_data_coordinates(tmp_path):
     by_field = {item["field"]: item for item in schema}
     assert by_field["Name of Customer’s Business"]["pdf_label"] == "Business Name"
     assert by_field["Nature of Customer’s Business"]["pdf_label"] == "Nature of Business"
+
+
+def test_realistic_nbp_data_schema_labels_map_to_printed_pdf_labels():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    pairs = [
+        ("Title", "Title of Account", "MUHAMMAD FAHAD RAZA", "Text"),
+        ("Account holder name", "Name as per CNIC", "MUHAMMAD FAHAD RAZA", "Text"),
+        ("Father Name", "Father/ Husband Name", "MUHAMMAD AFZAAL", "Text"),
+        ("CNIC", "Identity No", "32201-7630220-7", "CNIC"),
+        ("CIF Number", "CIF No", "25987018", "Text"),
+        ("Contact No. (Pakistan)", "Mobile No", "03294766024", "Phone"),
+        ("Profession / Occupation", "Occupation", "Defence Forces Employee", "Text"),
+        ("Account Type / Product Choosen", "Account Type",
+         "4557 -- NBP Choice Current Account - INDIVIDUALS", "Product"),
+        ("Mandate of Account", "Account Operation Mode", "Single", "Text"),
+        ("source of fund", "Source of Income", "Salary", "Text"),
+        ("City / State", "City", "LAYYAH", "Text"),
+    ]
+    schema = [
+        {"field": field, "pdf_label": field, "target_cell": f"E{index + 1}",
+         "value_type": value_type}
+        for index, (field, _label, _value, value_type) in enumerate(pairs)
+    ]
+    fields = [
+        {"english_label": label, "value": value, "page": 1,
+         "pairing_confidence": 0.99, "english_confidence": 1.0,
+         "value_confidence": 1.0, "source_english": "text",
+         "source_value": "text", "row_bbox": (0, index * 20, 200, index * 20 + 12)}
+        for index, (_field, label, value, _kind) in enumerate(pairs)
+    ]
+    candidates = map_nbp_fields_to_schema(fields, schema)
+    assert len(candidates) == len(pairs)
+    for candidate, (field, _label, expected, _kind) in zip(candidates, pairs):
+        assert candidate["field"] == field
+        assert candidate["not_found"] is False, (field, candidate)
+        assert candidate["value"] == expected, (field, candidate)
