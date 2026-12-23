@@ -175,3 +175,26 @@ def test_name_variations_do_not_trigger_hard_identity_conflict():
         {"field": "Title of Account", "value": "MUHAMMAD ALI"},
         {"field": "Name as per CNIC", "value": "MUHAMMAD ALI KHAN"},
     ]) == {}
+
+
+
+def test_secondary_holder_cnic_does_not_conflict_with_primary_holder():
+    candidates = [
+        {"field": "CNIC Number", "value": "11111-1111111-1", "holder_index": 1},
+        {"field": "CNIC Number", "value": "22222-2222222-2", "holder_index": 2},
+    ]
+    assert identity_conflicts_from_candidates(candidates) == {}
+    assert candidates_to_identity(candidates) == {
+        "cnic": "11111-1111111-1",
+    }
+
+
+def test_explicit_joint_applicant_identity_is_not_used_as_primary_identity():
+    candidates = [
+        {"field": "Joint Applicant CNIC", "value": "22222-2222222-2"},
+        {"field": "CNIC Number", "value": "11111-1111111-1"},
+    ]
+    assert candidates_to_identity(candidates) == {
+        "cnic": "11111-1111111-1",
+    }
+    assert identity_conflicts_from_candidates(candidates) == {}
