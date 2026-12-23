@@ -144,9 +144,9 @@ def test_pipeline_maps_native_pdf_text_into_data_schema(tmp_path):
     result = run_pdf_extraction(fixture, workbook_path)
     category = next(item for item in result["candidates"]
                     if item["field"] == "Document Category")
-    assert category["value"] == "Current", "candidate=%r fields=%r schema=%r" % (account_type, result["fields"], result["schema"])
-    assert account_type["source"] == "Native PDF text"
-    assert account_type["page"] == 1
+    assert category["value"] == "Current", "candidate=%r fields=%r schema=%r" % (category, result["fields"], result["schema"])
+    assert category["source"] == "Native PDF text"
+    assert category["page"] == 1
 
 
 
