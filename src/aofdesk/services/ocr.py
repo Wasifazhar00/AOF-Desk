@@ -91,15 +91,17 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
             temporary_path = Path(handle.name)
         image.save(temporary_path, format="PNG")
-        environment = os.environ.copy()
-        environment["TESSDATA_PREFIX"] = str(tessdata)
+        # Pass the exact bundled tessdata directory to each child process.
+        # TESSDATA_PREFIX has platform/version-specific prefix semantics and
+        # can make a valid adjacent tessdata folder resolve incorrectly.
         command = [
             str(binary), str(temporary_path), "stdout",
+            "--tessdata-dir", str(tessdata),
             "-l", language, "--oem", "1", "--psm", str(int(psm)), "tsv",
         ]
         completed = subprocess.run(
             command, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", env=environment, check=False,
+            errors="replace", check=False,
         )
         if completed.returncode:
             raise pytesseract.TesseractError(
