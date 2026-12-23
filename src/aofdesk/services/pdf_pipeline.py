@@ -181,7 +181,8 @@ def _is_review_only_rule(item: dict) -> bool:
 
 def _review_only_candidates(fields: list[dict], configured: list[dict],
                             catalog: dict[str, list[str]],
-                            data_schema: list[dict] | None = None) -> list[dict]:
+                            data_schema: list[dict] | None = None,
+                            mapped_candidates: list[dict] | None = None) -> list[dict]:
     """Expose useful PDF fields that have no Data destination, without making them writable."""
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.workbook_data import parse_occurrence
@@ -230,9 +231,18 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             int(entry[0].get("page", 0)), tuple(entry[0].get("row_bbox") or ())
         ))
 
-    # Compute the writable source occurrences once. A verify-only candidate is
-    # suppressed only when the exact same source occurrence is already mapped.
+    # Compute writable source occurrences from both exact configured aliases
+    # and the actual mapped candidates. Semantic aliases may map a source label
+    # even when it is not present in the workbook's literal alias catalog.
     writable_source_keys = set()
+    for candidate in mapped_candidates or []:
+        if not candidate.get("target_cell") or not candidate.get("source_label"):
+            continue
+        writable_source_keys.add((
+            int(candidate.get("page", 0)),
+            normalize_label(candidate.get("source_label", "")),
+            tuple(candidate.get("source_bbox") or ()),
+        ))
     for data_item in data_schema or []:
         matches = matches_for(data_item)
         occurrence, _warning = parse_occurrence(
@@ -650,7 +660,9 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "business_nature_filled": enrich_business_nature(candidates),
         "mode": "offline_rules",
     }
-    review_only = _review_only_candidates(fields, configured, catalog, schema)
+    review_only = _review_only_candidates(
+        fields, configured, catalog, schema, mapped_candidates=candidates,
+    )
     candidates.extend(review_only)
     stage_timings["candidate_mapping_seconds"] = round(
         time.perf_counter() - mapping_started, 4
