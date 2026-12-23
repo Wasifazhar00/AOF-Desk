@@ -606,7 +606,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     stage_started = time.perf_counter()
     recovery_schema = schema + [
         item for item in configured
-        if "verify only" in str(item.get("target_cell", "")).casefold()
+        if _is_review_only_rule(item)
     ]
     recovered_fields = extract_schema_guided_text_fields(
         str(pdf_path), recovery_schema, catalog, learning_store, form_scope,
@@ -620,7 +620,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         item for item in configured
         if "verify only" in str(item.get("target_cell", "")).casefold()
     ]
-    fields = _exclude_unrequested_fields(fields)
+    fields = _exclude_unrequested_fields(fields, schema)
     stage_timings["schema_guided_recovery_seconds"] = round(
         time.perf_counter() - stage_started, 4
     )
