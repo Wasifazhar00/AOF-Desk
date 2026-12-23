@@ -396,3 +396,42 @@ def test_read_master_data_warns_when_aof_blocks_have_no_style_cues(tmp_path, cap
     assert "style cues did not pass detection" in caplog.text
     assert "alternating-pair fallback" in caplog.text
 
+
+
+
+def test_invalid_occurrence_configuration_is_reported_without_aborting(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_extraction_schema, read_data_extraction_schema
+
+    path = tmp_path / "invalid-occurrence.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "PDF_Extractor"
+    ws["C7"] = "Account Number"
+    ws["F7"] = "E6"
+    ws["G7"] = "Account Number"
+    ws["I7"] = "second"
+    data = wb.create_sheet("Data")
+    data["D6"] = "Account Number"
+    data["E6"] = ""
+    wb.save(path)
+    wb.close()
+
+    configured = read_extraction_schema(path)
+    assert configured[0]["occurrence"] == 1
+    assert "positive whole number" in configured[0]["configuration_warning"]
+    schema = read_data_extraction_schema(path, configured)
+    assert schema[0]["occurrence"] == 1
+    assert "positive whole number" in schema[0]["configuration_warning"]
+
+
+def test_occurrence_parser_accepts_only_positive_whole_numbers():
+    from aofdesk.services.workbook_data import parse_occurrence
+
+    assert parse_occurrence(None) == (1, "")
+    assert parse_occurrence("2") == (2, "")
+    assert parse_occurrence(3.0) == (3, "")
+    for invalid in ("second", "1.5", "0", -1, True):
+        occurrence, warning = parse_occurrence(invalid)
+        assert occurrence == 1
+        assert "positive whole number" in warning
