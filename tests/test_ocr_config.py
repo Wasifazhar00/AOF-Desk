@@ -3,25 +3,30 @@ import os
 from aofdesk.services import ocr
 
 
-def test_tesseract_data_directory_uses_environment_for_paths_with_spaces(monkeypatch, tmp_path):
+def test_tesseract_data_directory_is_child_process_only_for_paths_with_spaces(monkeypatch, tmp_path):
+    from PIL import Image
     tessdata = tmp_path / "AOF Desk Portable" / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
     binary = tessdata.parent / "tesseract.exe"
     captured = {}
-
-    def fake_image_to_data(image, *, lang, config, output_type):
-        captured.update(lang=lang, config=config, output_type=output_type)
-        return {"text": [], "conf": []}
-
-    monkeypatch.setattr(ocr.pytesseract, "image_to_data", fake_image_to_data)
     monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
 
-    ocr._run_pass(object(), binary, "eng+urd", 6)
+    class Completed:
+        returncode = 0
+        stdout = "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
+        stderr = ""
 
-    assert os.environ["TESSDATA_PREFIX"] == str(tessdata)
-    assert "--tessdata-dir" not in captured["config"]
-    assert '"' not in captured["config"]
-    assert captured["lang"] == "eng+urd"
+    def fake_run(command, **kwargs):
+        captured.update(command=command, **kwargs)
+        return Completed()
+
+    monkeypatch.setattr(ocr.subprocess, "run", fake_run)
+    ocr._run_pass(Image.new("RGB", (8, 8), "white"), binary, "eng+urd", 6)
+
+    assert captured["env"]["TESSDATA_PREFIX"] == str(tessdata)
+    assert os.environ.get("TESSDATA_PREFIX") is None
+    assert captured["command"][-1] == "tsv"
+    assert "eng+urd" in captured["command"]
 
 
 def test_tesseract_data_directory_missing_is_actionable(tmp_path):
