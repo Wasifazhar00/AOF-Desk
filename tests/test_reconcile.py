@@ -198,3 +198,10 @@ def test_explicit_joint_applicant_identity_is_not_used_as_primary_identity():
         "cnic": "11111-1111111-1",
     }
     assert identity_conflicts_from_candidates(candidates) == {}
+
+
+
+def test_joint_account_number_remains_a_primary_account_identifier():
+    assert candidates_to_identity([
+        {"field": "Joint Account Number", "value": "1234567890"},
+    ]) == {"account_number": "1234567890"}
