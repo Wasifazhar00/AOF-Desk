@@ -99,3 +99,35 @@ def identity_conflicts_from_candidates(candidates: list[dict]) -> dict[str, list
         for key, values in readings.items()
         if len(values) > 1
     }
+
+
+
+def combine_identity_reconciliation(
+    baseline: dict | None,
+    candidate_conflicts: dict[str, list[str]] | None,
+) -> dict | None:
+    """Combine cross-document identity checks with conflicting readings in one PDF."""
+    conflicts = candidate_conflicts or {}
+    if not conflicts:
+        return baseline
+
+    conflict_keys = sorted(conflicts)
+    result = dict(baseline or {
+        "blocked": False, "conflicts": [], "matches": [], "missing": [],
+    })
+    result["blocked"] = True
+    result["conflicts"] = sorted(set(result.get("conflicts", [])) | set(conflict_keys))
+    result["candidate_conflicts"] = {
+        key: list(values) for key, values in conflicts.items()
+    }
+    details = "; ".join(
+        f"{key.replace('_', ' ')}: {' / '.join(values)}"
+        for key, values in conflicts.items()
+    )
+    baseline_reason = str((baseline or {}).get("reason") or "").strip()
+    result["reason"] = " ".join(part for part in (
+        baseline_reason,
+        "Conflicting identity readings were found within this PDF. "
+        "Verify the source pages and correct the review rows before saving. " + details,
+    ) if part)
+    return result
