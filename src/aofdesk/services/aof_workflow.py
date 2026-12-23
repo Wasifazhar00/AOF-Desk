@@ -32,7 +32,7 @@ def classify_aof_document(page_texts: list[str]) -> dict:
     """Classify supported AOF PDFs and describe their likely content sections."""
     count = len(page_texts)
     joined = "\n".join(page_texts).casefold()
-    markers = ("account opening form", "account opening", "national bank of pakistan", "nbp")
+    markers = ("account opening form", "account opening")
     matched = [marker for marker in markers if marker in joined]
     has_aof_heading = bool(re.search(r"account\s+opening(?:\s+form)?", joined))
     if count not in AOF_PAGE_COUNTS or not has_aof_heading:
