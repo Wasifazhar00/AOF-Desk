@@ -385,6 +385,13 @@ class MainWindowPages:
         box.addWidget(self.candidate_table, 1)
 
         action_row = QHBoxLayout()
+        self.view_document_text_button = QPushButton("View full PDF text")
+        self.view_document_text_button.setToolTip(
+            "Open all extracted text blocks from every PDF page, including OCR-derived text, "
+            "with page context. This view does not write to Excel."
+        )
+        self.view_document_text_button.clicked.connect(self.show_extracted_document_text)
+        action_row.addWidget(self.view_document_text_button)
         self.extract_button = QPushButton("Run extraction again")
         self.extract_button.setObjectName("primaryButton")
         self.extract_button.clicked.connect(self.run_extraction)
