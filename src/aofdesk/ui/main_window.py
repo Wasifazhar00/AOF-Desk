@@ -3329,11 +3329,12 @@ class MainWindow(MainWindowPages, QMainWindow):
             page_text = "\\n".join(
                 str(item.get("text") or "").strip() for item in page_blocks
             ).strip() or str(getattr(page, "text", "") or "").strip()
-            source = (
-                "OCR text · verify against the page"
-                if any(item.get("source") == "full_page_ocr" for item in page_blocks)
-                else "Embedded PDF text"
-            )
+            if any(item.get("source") == "full_page_ocr" for item in page_blocks):
+                source = "OCR text · verify against the page"
+            elif any(item.get("source") == "urdu_crop_ocr" for item in page_blocks):
+                source = "Embedded PDF text + Urdu OCR labels · verify"
+            else:
+                source = "Embedded PDF text"
             page_sections.append(f"===== PAGE {page_number} · {source} =====\\n{page_text}")
 
         dialog = QDialog(self)
