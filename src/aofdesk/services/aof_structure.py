@@ -22,22 +22,23 @@ ROLE_PATTERNS = {
     "data": (
         r"customer\s+information", r"account\s+information",
         r"next\s+of\s+kin", r"customer\s+details", r"account\s+details",
+        r"کسٹمر معلومات", r"اکاؤنٹ کی معلومات", r"قریبی رشتہ دار",
     ),
     "declaration": (
         r"terms\s*(?:and|&)\s*conditions", r"account\s*holder\s+declaration",
-        r"declaration", r"undertaking", r"customer\s+acknowledg",
+        r"declaration", r"undertaking", r"customer\s+acknowledg", r"اعلان",
     ),
     "specimen": (
         r"specimen\s+signature", r"signature\s+card",
-        r"specimen\s+sign", r"signature\s*/\s*thumb",
+        r"specimen\s+sign", r"signature\s*/\s*thumb", r"نمونہ دستخط",
     ),
     "branch_verification": (
         r"branch\s+use", r"for\s+office\s+use", r"branch\s+manager",
-        r"verified\s+by", r"officer\s+name", r"checklist",
+        r"verified\s+by", r"officer\s+name", r"checklist", r"صرف برائے استعمال برانچ",
     ),
     "annexure_kyc": (
         r"annexure", r"fatca", r"crs", r"tax\s+residency",
-        r"beneficial\s+owner", r"source\s+of\s+funds",
+        r"beneficial\s+owner", r"source\s+of\s+funds", r"ضمیمہ",
     ),
 }
 SECTION_PATTERNS = (
