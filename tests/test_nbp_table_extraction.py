@@ -1461,3 +1461,40 @@ def test_uppercase_cif_no_label_is_not_misclassified_as_section_heading():
         ("CUSTOMER INFORMATION", (10, 40, 200, 60)),
         ("", (200, 40, 240, 60)),
     ]) is True
+
+
+def test_user_workbook_data_labels_have_conservative_nbp_aliases():
+    from aofdesk.services.field_semantics import semantic_aliases_for_field
+    from aofdesk.services.learning import normalize_label
+
+    cases = {
+        "Account holder name": "Name as per CNIC",
+        "Father Name": "Father/ Husband Name",
+        "CNIC": "Identity No",
+        "Contact No. (Pakistan)": "Mobile No",
+        "Profession / Occupation": "Occupation",
+        "Mandate of Account": "Account Operation Mode",
+        "Account Type / Product Choosen": "Account Type",
+        "source of fund": "Source of Income",
+        "Title": "Title of Account",
+    }
+    for destination, expected in cases.items():
+        aliases = {normalize_label(value) for value in semantic_aliases_for_field(destination)}
+        assert normalize_label(expected) in aliases, (destination, expected, aliases)
+
+
+def test_business_label_hints_are_not_bound_to_fixed_data_coordinates(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "moved-business-fields.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws["D5"], ws["E5"] = "Name of Customer’s Business", "Example Shop"
+    ws["D6"], ws["E6"] = "Nature of Customer’s Business", "Retail"
+    wb.save(path)
+    schema = read_data_extraction_schema(path)
+    by_field = {item["field"]: item for item in schema}
+    assert by_field["Name of Customer’s Business"]["pdf_label"] == "Business Name"
+    assert by_field["Nature of Customer’s Business"]["pdf_label"] == "Nature of Business"
