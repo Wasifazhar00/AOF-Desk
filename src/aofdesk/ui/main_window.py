@@ -3345,12 +3345,29 @@ class MainWindow(MainWindowPages, QMainWindow):
         browser.setPlainText("\\n\\n".join(page_sections))
         layout.addWidget(browser, 1)
         actions = QHBoxLayout()
+        export_button = QPushButton("Export text…", dialog)
+        def export_text():
+            target, _selected = QFileDialog.getSaveFileName(
+                dialog, "Export extracted PDF text", "extracted_document.txt",
+                "Text files (*.txt);;All files (*)",
+            )
+            if not target:
+                return
+            try:
+                Path(target).write_text(browser.toPlainText(), encoding="utf-8")
+            except OSError as exc:
+                QMessageBox.warning(
+                    dialog, "Text export failed",
+                    explain_error(exc, "Saving extracted PDF text"),
+                )
+        export_button.clicked.connect(export_text)
         copy_button = QPushButton("Copy all text", dialog)
         copy_button.clicked.connect(
             lambda: QApplication.clipboard().setText(browser.toPlainText())
         )
         close_button = QPushButton("Close", dialog)
         close_button.clicked.connect(dialog.accept)
+        actions.addWidget(export_button)
         actions.addWidget(copy_button)
         actions.addStretch()
         actions.addWidget(close_button)
