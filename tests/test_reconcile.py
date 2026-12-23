@@ -414,3 +414,16 @@ def test_family_member_cnic_does_not_enter_primary_identity():
             "target_sheet": "Data",
         },
     ]) == {"cnic": "22222-2222222-2"}
+
+
+
+def test_combined_identity_sources_do_not_report_same_key_as_match_and_conflict():
+    result = compare_identity_sources(
+        {"account_number": "111111"},
+        {"account_number": "111111", "cnic": "22222-2222222-2"},
+        {"account_number": "999999", "cnic": "22222-2222222-2"},
+    )
+    assert result is not None
+    assert result["blocked"] is True
+    assert result["conflicts"] == ["account_number"]
+    assert result["matches"] == ["cnic"]
