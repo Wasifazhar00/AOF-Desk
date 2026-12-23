@@ -6,7 +6,6 @@ import io
 import os
 import subprocess
 import tempfile
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
@@ -126,7 +125,7 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
                         except ProcessLookupError:
                             pass
                         stdout, stderr = process.communicate()
-                    raise InterruptedError("OCR cancelled during recognition.")
+                    raise InterruptedError("OCR cancelled during recognition.") from None
         if process.returncode:
             raise pytesseract.TesseractError(
                 process.returncode,
