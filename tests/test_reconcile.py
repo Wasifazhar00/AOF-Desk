@@ -398,3 +398,19 @@ def test_manual_correction_can_reconcile_incoming_identity_to_workbook():
     )
     assert result is not None
     assert result["blocked"] is False
+
+
+
+def test_family_member_cnic_does_not_enter_primary_identity():
+    assert candidates_to_identity([
+        {
+            "field": "Father CNIC",
+            "value": "11111-1111111-1",
+            "target_sheet": "Data",
+        },
+        {
+            "field": "CNIC",
+            "value": "22222-2222222-2",
+            "target_sheet": "Data",
+        },
+    ]) == {"cnic": "22222-2222222-2"}
