@@ -15,7 +15,7 @@ def test_aof_classifier_accepts_two_through_six_pages_and_detects_sections():
         pages = ["National Bank of Pakistan - Account Opening Form",
                  "Customer Information / Account Information / Next of Kin",
                  "Terms and Conditions / Declaration",
-                 "Specimen Signature Card", "Customer signature"]
+                 "Specimen Signature Card", "Customer signature", "Additional AOF information"]
         result = classify_aof_document(pages[:count])
         assert result["document_type"] == "AOF"
         assert result["page_count"] == count
