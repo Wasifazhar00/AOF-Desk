@@ -4,8 +4,8 @@ from aofdesk.services.workbook_data import read_data_extraction_schema, read_mas
 
 
 
-def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
-    path = tmp_path / "aof-master.xlsx"
+def test_master_data_reads_dynamic_label_value_blocks(tmp_path):
+    path = tmp_path / "generic-master.xlsx"
     wb = Workbook()
     ws = wb.active
     ws.title = "Data"
@@ -13,12 +13,12 @@ def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
 
     label_fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     for label_cell, value_cell, label, value in [
-        ("D1", "E1", "Account Number", "4520105044"),
-        ("D2", "E2", "Customer Name", "EXAMPLE PERSON"),
-        ("G1", "H1", "Branch Name", "CHOWK AZAM"),
-        ("G2", "H2", "Branch Code", "001"),
-        ("J1", "K1", "Remitter Name", "EXAMPLE PERSON"),
-        ("J2", "K2", "Remitter CNIC", "12345"),
+        ("B1", "C1", "Reference Number", "REF-2048-A"),
+        ("B2", "C2", "Customer Name", "EXAMPLE PERSON"),
+        ("E1", "F1", "Project Code", "PRJ-001"),
+        ("E2", "F2", "Region", "North"),
+        ("H1", "I1", "Start Date", "01/12/2026"),
+        ("H2", "I2", "Email Address", "person@example.test"),
     ]:
         ws[label_cell] = label
         ws[label_cell].fill = label_fill
@@ -29,12 +29,12 @@ def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
     values = read_master_data(path)
 
     assert values == {
-        "Account Number": "4520105044",
+        "Reference Number": "REF-2048-A",
         "Customer Name": "EXAMPLE PERSON",
-        "Branch Name": "CHOWK AZAM",
-        "Branch Code": "001",
-        "Remitter Name": "EXAMPLE PERSON",
-        "Remitter CNIC": "12345",
+        "Project Code": "PRJ-001",
+        "Region": "North",
+        "Start Date": "01/12/2026",
+        "Email Address": "person@example.test",
     }
 
 def test_data_sheet_labels_are_fallback_targets(tmp_path):
