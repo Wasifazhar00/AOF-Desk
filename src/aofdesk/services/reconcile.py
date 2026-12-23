@@ -43,6 +43,12 @@ def compare_identity(master: dict, incoming: dict) -> dict:
 def identity_key_for_label(label: str) -> str | None:
     """Classify identity fields from semantic labels, not workbook coordinates."""
     compact = re.sub(r"[^a-z0-9]+", "", str(label or "").casefold())
+    # Dates and document metadata are not the identity number itself.
+    if any(token in compact for token in (
+        "issuedate", "expirydate", "expirationdate", "validitydate",
+        "dateofissue", "dateofexpiry", "documenttype", "cniccopy",
+    )):
+        return None
     # Account-holder labels can include "(CNIC)" as a qualification; classify
     # the whole label as a name before checking the identity-number tokens.
     if any(token in compact for token in (
