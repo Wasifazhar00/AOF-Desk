@@ -447,6 +447,7 @@ def test_data_target_normalization_handles_absolute_and_sheet_qualified_refs():
 
     assert normalize_data_target("$E$6") == "E6"
     assert normalize_data_target("'Data'!$E$6") == "E6"
+    assert normalize_data_target("Data!$E$6") == "E6"
     assert normalize_data_target('"Data"!E6') == "E6"
     assert normalize_data_target("Other!$E$6") == ""
 
