@@ -93,7 +93,8 @@ def _is_primary_identity_candidate(item: dict) -> bool:
         r"co[ -]?applicant|joint\s+(?:applicant|holder)|"
         r"(?:secondary|additional)\s+(?:applicant|holder)|"
         r"holder\s*(?:[2-9]|\d{2,})|applicant\s*(?:[2-9]|\d{2,})|"
-        r"guarantor|nominee|witness|introducer|employer)\b",
+        r"guarantor|nominee|witness|introducer|employer|father|mother|spouse|"
+        r"parent|guardian|son|daughter|brother|sister|beneficiary)\b",
         semantic_context,
     )
 
