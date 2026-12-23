@@ -10,8 +10,13 @@ _IDENTITY_DIGIT_TRANSLATION = str.maketrans({
 
 
 def normalize(value) -> str:
-    """Normalize identity values across Latin, Arabic-Indic and Persian digits."""
-    translated = str(value or "").translate(_IDENTITY_DIGIT_TRANSLATION).upper()
+    """Normalize identity values across Excel numeric cells and bilingual digits."""
+    if isinstance(value, float) and value.is_integer():
+        raw = format(value, ".0f")
+    else:
+        raw = str(value or "").strip()
+    raw = re.sub(r"(?<=\\d)\\.0+$", "", raw)
+    translated = raw.translate(_IDENTITY_DIGIT_TRANSLATION).upper()
     return re.sub(r"[^A-Z0-9]", "", translated)
 
 
@@ -84,6 +89,7 @@ def candidates_to_identity(candidates: list[dict]) -> dict:
     for item in candidates:
         if (
             not item.get("value")
+            or str(item.get("value") or "").strip().startswith("=")
             or item.get("not_found")
             or item.get("review_only")
             or str(item.get("target_sheet") or "Data").casefold() != "data"
