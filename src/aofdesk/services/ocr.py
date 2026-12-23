@@ -146,8 +146,11 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
             temporary_path.unlink(missing_ok=True)
 
 
-def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
-    return _run_tesseract_image_to_data(image, binary, language, psm)
+def _run_pass(image: Image.Image, binary: Path, language: str, psm: int,
+              cancel_token=None) -> dict:
+    return _run_tesseract_image_to_data(
+        image, binary, language, psm, cancel_token=cancel_token
+    )
 
 
 
@@ -227,7 +230,8 @@ def ocr_pdf_page(path: str | Path, page_index: int, languages: str = "eng+urd") 
 def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
                                 languages: str = "eng+urd",
                                 thorough: bool = False,
-                                indra_enabled: bool | None = None) -> dict:
+                                indra_enabled: bool | None = None,
+                                cancel_token=None) -> dict:
     """Use a fast three-pass OCR path, with an explicit thorough fallback option."""
     binary = bundled_tesseract()
     if binary is None:
@@ -247,7 +251,9 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     engine_errors: list[str] = []
     primary_language = languages or "eng+urd"
     try:
-        primary = _run_pass(enhanced, binary, primary_language, 6)
+        primary = _run_pass(
+            enhanced, binary, primary_language, 6, cancel_token=cancel_token
+        )
         attempts.append((_ocr_quality(primary, primary_language, 6), primary, primary_language))
     except pytesseract.TesseractError as exc:
         engine_errors.append(str(exc))
@@ -264,8 +270,12 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     if not primary_words or not primary_scores or sum(primary_scores) / len(primary_scores) < 68:
         fallback_image = ImageOps.autocontrast(enhanced)
         for lang, psm in _ocr_fallback_passes(thorough=thorough):
+            if cancel_token and cancel_token.is_cancelled():
+                raise InterruptedError("PDF OCR cancelled between recognition passes.")
             try:
-                data = _run_pass(fallback_image, binary, lang, psm)
+                data = _run_pass(
+                    fallback_image, binary, lang, psm, cancel_token=cancel_token
+                )
                 attempts.append((_ocr_quality(data, lang, psm), data, lang))
             except pytesseract.TesseractError as exc:
                 engine_errors.append(str(exc))
@@ -433,9 +443,15 @@ def _cached_page_ocr(path: str, mtime_ns: int, ctime_ns: int, inode: int, size: 
 
 
 def ocr_pdf_page_data(path: str | Path, page_index: int,
-                      languages: str = "eng+urd") -> dict:
-    """Return cached OCR for an unchanged PDF file and page."""
+                      languages: str = "eng+urd", *, cancel_token=None) -> dict:
+    """Return cached OCR for an unchanged page, or run cancellable OCR."""
     source = Path(path).expanduser().resolve()
+    if cancel_token is not None:
+        return _ocr_pdf_page_data_uncached(
+            source, int(page_index), languages,
+            _thorough_ocr_enabled(), _indra_second_opinion_enabled(),
+            cancel_token=cancel_token,
+        )
     stat = source.stat()
     return dict(_cached_page_ocr(
         str(source), stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino,
