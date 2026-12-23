@@ -407,7 +407,9 @@ def write_extraction_candidates_with_excel(path: str | Path,
             review_range = ws.Range(f"A2:P{last_row}")
             # Excel comments/notes survive ClearContents and would otherwise
             # describe a different candidate after the review rows are replaced.
-            review_range.ClearComments()
+            clear_comments = getattr(review_range, "ClearComments", None)
+            if callable(clear_comments):
+                clear_comments()
             review_range.ClearContents()
 
         rows = []
