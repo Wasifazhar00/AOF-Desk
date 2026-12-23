@@ -98,12 +98,16 @@ def identity_conflicts_from_candidates(candidates: list[dict]) -> dict[str, list
     """
     readings: dict[str, dict[str, str]] = {}
     for item in candidates:
+        is_review_evidence = bool(item.get("review_only"))
+        is_data_candidate = (
+            str(item.get("target_sheet") or "Data").casefold() == "data"
+        )
         if (
             not item.get("value")
             or item.get("not_found")
-            or item.get("review_only")
             or item.get("ambiguous")
-            or str(item.get("target_sheet") or "Data").casefold() != "data"
+            or (not is_review_evidence and not is_data_candidate)
+            or (is_review_evidence and item.get("manual_verified"))
             or not _is_primary_identity_candidate(item)
         ):
             continue
