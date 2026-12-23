@@ -278,3 +278,13 @@ def test_structure_normalization_preserves_urdu_and_mixed_script_labels():
 
     assert normalize_text("اکاؤنٹ نمبر") == "اکاؤنٹ نمبر"
     assert normalize_text("Account نمبر") == "account نمبر"
+
+
+def test_urdu_only_section_heading_is_classified_and_indexed():
+    from aofdesk.services.aof_structure import _page_role, _section_headings
+
+    role, found, _confidence = _page_role("کسٹمر معلومات")
+    assert role == "data"
+    assert "data" in found
+    layout = {"blocks": [{"lines": [{"spans": [{"text": "کسٹمر معلومات"}], "bbox": (1, 10, 100, 25)}]}]}
+    assert _section_headings(layout) == [(10.0, "کسٹمر معلومات")]
