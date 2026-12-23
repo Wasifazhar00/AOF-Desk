@@ -93,7 +93,7 @@ def test_lynxtsr_can_be_explicitly_disabled(monkeypatch):
 
 
 def test_strong_native_table_skips_lynxtsr_even_when_enabled(monkeypatch, tmp_path):
-    from aofdesk.services import nbp_table_extraction as extraction
+    from aofdesk.services import pdf_content_extraction as extraction
 
     source = tmp_path / "strong-grid.pdf"
     document = fitz.open()
