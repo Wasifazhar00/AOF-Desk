@@ -29,6 +29,8 @@ def test_four_column_pdf_layout_maps_both_pairs_and_city_alias(tmp_path):
     workbook.close()
 
     result = run_pdf_extraction(fixture, workbook_path)
+    assert result["content_blocks"]
+    assert {block["page"] for block in result["content_blocks"]} == {1, 2, 3, 4}
     candidates = {item["field"]: item for item in result["candidates"]}
     assert candidates["Account Number"]["value"] == "1234567890"
     assert candidates["CIF Number"]["value"] == "98765432"
