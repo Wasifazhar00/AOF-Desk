@@ -252,3 +252,22 @@ def test_signature_presence_is_unknown_without_a_drawn_field_boundary(tmp_path):
     assert result["detected"] is True
     assert result["present"] is None
     assert result["ink_ratio"] is None
+
+
+def test_signature_ink_ratio_masks_preprinted_words_inside_drawn_box(tmp_path):
+    from aofdesk.services.aof_structure import _region_presence
+
+    path = tmp_path / "printed-label-in-signature-box.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.draw_rect(fitz.Rect(40, 90, 260, 150), color=(0, 0, 0), width=0.8)
+    page.insert_text((48, 112), "Signature of Applicant", fontsize=10)
+    doc.save(path)
+    doc.close()
+
+    with fitz.open(path) as document:
+        result = _region_presence(
+            document[0], ("Signature of Applicant",), "signature"
+        )
+    assert result["detected"] is True
+    assert result["present"] is False
