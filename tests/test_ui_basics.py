@@ -350,7 +350,7 @@ def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
         }
         for index in range(500)
     ]
-    window._apply_nbp_extraction_result({
+    window._apply_pdf_extraction_result({
         "pages": [SimpleNamespace(word_count=100)],
         "schema": candidates, "candidates": candidates, "fields": [],
         "master_identity": {},
@@ -616,7 +616,7 @@ def test_urdu_label_ocr_is_automatic_for_every_pdf_or_explicit_retry(qapp):
         manually_requested=True
     ) is True
     settings.setValue("engine/urdu_label_ocr", False)
-    assert window._should_ocr_urdu_labels(is_nbp_aof=True) is False
+    assert window._should_ocr_urdu_labels() is False
     window.close()
 
 
