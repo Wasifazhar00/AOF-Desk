@@ -357,6 +357,18 @@ def test_third_party_cnic_labels_do_not_enter_primary_customer_identity():
             "target_sheet": "Data",
             "target_cell": "E20",
         },
+        {
+            "field": "Remitter CNIC",
+            "value": "55555-5555555-5",
+            "target_sheet": "Data",
+            "target_cell": "K8",
+        },
+        {
+            "field": "CNIC (declaration)",
+            "value": "22222-2222222-2",
+            "review_only": True,
+            "confidence": 98,
+        },
     ]
     assert candidates_to_identity(candidates) == {
         "cnic": "22222-2222222-2",
