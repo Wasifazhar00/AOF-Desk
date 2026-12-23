@@ -63,8 +63,7 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         return {"valid": False, "issues": ["Value is empty."], "warnings": [], "normalized": ""}
 
     if (("cnic" in label and not any(token in label for token in ("issue", "expiry", "name")))
-            or "identity number" in label or "identity no" in label
-            or "national identity" in label or kind == "cnic"):
+            or kind in {"cnic", "pk_cnic"}):
         digits = _digits(text)
         if not _matches_numeric_format(text):
             issues.append("CNIC may contain digits, spaces and hyphens only.")
