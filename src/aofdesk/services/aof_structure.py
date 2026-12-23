@@ -142,6 +142,21 @@ def _ink_ratio(page: fitz.Page, rect: fitz.Rect | None) -> float | None:
         return None
     pix = page.get_pixmap(matrix=fitz.Matrix(1.2, 1.2), clip=clipped, colorspace=fitz.csGRAY, alpha=False)
     image = Image.open(io.BytesIO(pix.tobytes("png"))).convert("L")
+    # Printed labels and pre-printed instructions are not evidence of a
+    # signature/photo. Mask every native PDF text word before measuring ink.
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(image)
+    scale = 1.2
+    for word in page.get_text("words", clip=clipped, sort=True) or []:
+        x0, y0, x1, y1 = map(float, word[:4])
+        bounds = (
+            max(0, int((x0 - clipped.x0) * scale) - 2),
+            max(0, int((y0 - clipped.y0) * scale) - 2),
+            min(image.width - 1, int((x1 - clipped.x0) * scale) + 2),
+            min(image.height - 1, int((y1 - clipped.y0) * scale) + 2),
+        )
+        if bounds[2] >= bounds[0] and bounds[3] >= bounds[1]:
+            draw.rectangle(bounds, fill=255)
     pixels = list(image.getdata())
     if not pixels:
         return None
