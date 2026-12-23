@@ -506,7 +506,7 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     )
     if progress_cb:
         progress_cb("document analysis", 0, 0, None,
-                    "Classifying document pages and identifying data-bearing sections…")
+                    "Preparing page-wide text and layout context…")
     analysis_started = time.perf_counter()
     structure_config = load_aof_structure_config()
     page_texts = [page.text for page in pages]
