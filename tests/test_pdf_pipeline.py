@@ -500,3 +500,30 @@ def test_pdf_content_is_extracted_without_any_destination_schema(tmp_path):
     assert any(item["field"] == "Reference Number" and item["value"] == "REF-123456"
                for item in read_only)
     assert all(not item.get("target_cell") for item in read_only)
+
+
+def test_pdf_pipeline_processes_every_page_without_form_page_count_limits(tmp_path):
+    import fitz
+    from openpyxl import Workbook
+    from aofdesk.services.pdf_pipeline import run_pdf_extraction
+
+    pdf_path = tmp_path / "seven-page-general-document.pdf"
+    document = fitz.open()
+    for page_number in range(1, 8):
+        page = document.new_page(width=595, height=842)
+        page.insert_text((40, 80), f"General document page {page_number}", fontsize=12)
+        page.insert_text((40, 115), f"Reference {page_number}: REF-{page_number:04d}", fontsize=10)
+    document.save(pdf_path)
+    document.close()
+
+    workbook_path = tmp_path / "empty-schema.xlsx"
+    workbook = Workbook()
+    workbook.active.title = "Data"
+    workbook.save(workbook_path)
+    workbook.close()
+
+    result = run_pdf_extraction(pdf_path, workbook_path)
+
+    assert len(result["pages"]) == 7
+    assert {block["page"] for block in result["content_blocks"]} == set(range(1, 8))
+    assert result["diagnostics"]["document_profile"]["page_count"] == 7
