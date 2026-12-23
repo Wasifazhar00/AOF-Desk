@@ -605,7 +605,19 @@ def _is_section_header_row(cells: list[tuple[str, tuple | None]]) -> bool:
         heading, re.I,
     ):
         return True
-    return len(cells) > 1 and heading.isupper() and len(heading.split()) >= 2
+    # Do not classify arbitrary uppercase labels such as "CIF NO" as
+    # section headings. The fallback is restricted to known standalone AOF
+    # section titles; unknown uppercase text remains eligible as a field.
+    known_headings = {
+        "customer information", "account information", "customer details",
+        "account details", "next of kin", "specimen signature card",
+        "terms and conditions", "declaration", "undertaking",
+        "branch use", "for office use", "fatca", "fatca information",
+        "crs", "annexure kyc", "tax residency", "beneficial owner",
+        "source of funds",
+    }
+    heading_key = re.sub(r"\\s+", " ", heading.casefold()).strip(" :-")
+    return len(cells) > 1 and heading_key in known_headings
 
 
 def _urdu_only_subrow_aliases(cells: list[tuple[str, tuple | None]]) -> dict[int, str]:
