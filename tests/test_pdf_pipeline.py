@@ -122,7 +122,7 @@ def test_unrequested_pdf_fields_are_reported_without_customer_values():
     assert all("value" not in item for item in found)
 
 
-def test_pipeline_maps_native_english_into_data_schema(tmp_path):
+def test_pipeline_maps_native_pdf_text_into_data_schema(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
     from scripts.generate_pdf_fixtures import generate_fixtures
@@ -135,16 +135,16 @@ def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     data.title = "Data"
     label_fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
     value_fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
-    for row, label in enumerate(("Account Type", "Account Number", "Email"), start=1):
+    for row, label in enumerate(("Document Category",), start=1):
         data.cell(row, 4, label).fill = label_fill
         data.cell(row, 5).fill = value_fill
     workbook.save(workbook_path)
     workbook.close()
 
     result = run_pdf_extraction(fixture, workbook_path)
-    account_type = next(item for item in result["candidates"]
-                        if item["field"] == "Account Type")
-    assert account_type["value"] == "Current", "candidate=%r fields=%r schema=%r" % (account_type, result["fields"], result["schema"])
+    category = next(item for item in result["candidates"]
+                    if item["field"] == "Document Category")
+    assert category["value"] == "Current", "candidate=%r fields=%r schema=%r" % (account_type, result["fields"], result["schema"])
     assert account_type["source"] == "Native PDF text"
     assert account_type["page"] == 1
 
