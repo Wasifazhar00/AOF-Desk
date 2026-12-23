@@ -512,3 +512,26 @@ def test_data_schema_retains_section_context_for_third_party_identity_fields(tmp
     applicant = next(item for item in schema if item["target_cell"] == "E8")
     assert "REMITTNACE" in remitter["section_context"]
     assert applicant["section_context"] == ""
+
+
+def test_pdf_extractor_supports_explicit_review_only_flag(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_extraction_schema
+
+    source = tmp_path / "review-flag.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "PDF_Extractor"
+    ws.cell(6, 3).value = "Data Field"
+    ws.cell(6, 6).value = "Destination Cell"
+    ws.cell(6, 7).value = "PDF Label"
+    ws.cell(6, 11).value = "Review Only"
+    ws.cell(7, 3).value = "Declaration"
+    ws.cell(7, 6).value = "A1"
+    ws.cell(7, 7).value = "Declaration"
+    ws.cell(7, 11).value = "Yes"
+    wb.save(source)
+    wb.close()
+
+    schema = read_extraction_schema(source)
+    assert schema[0]["review_only"] is True
