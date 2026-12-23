@@ -295,7 +295,7 @@ def test_learning_urdu_alias_and_field_type_hint_are_used_for_mapping_and_valida
     assert candidates[0]["validation_error"]
 
 
-def test_unrequested_account_opening_date_is_removed_before_mapping():
+def test_account_opening_date_is_preserved_as_general_document_content():
     from aofdesk.services.pdf_pipeline import _exclude_unrequested_fields
 
     fields = [
@@ -306,7 +306,7 @@ def test_unrequested_account_opening_date_is_removed_before_mapping():
     ]
     result = _exclude_unrequested_fields(fields)
     assert [item["english_label"] for item in result] == [
-        "Account Number", "Branch Date"
+        "Account Opening Date", "Date of Account Opening", "Account Number", "Branch Date"
     ]
 
 
@@ -453,11 +453,60 @@ def test_account_opening_date_is_retained_when_workbook_schema_maps_it():
     ]
     schema = [{"field": "Account Opening Date", "target_cell": "E20"}]
     result = _exclude_unrequested_fields(fields, schema)
-    assert [item["english_label"] for item in result] == ["Account Opening Date"]
+    assert [item["english_label"] for item in result] == [
+        "Account Opening Date", "Date of Account Opening"
+    ]
 
 
-def test_account_opening_date_remains_excluded_without_workbook_destination():
+def test_account_opening_date_is_preserved_without_workbook_destination():
     from aofdesk.services.pdf_pipeline import _exclude_unrequested_fields
 
     fields = [{"english_label": "Account Opening Date", "value": "2026-12-01"}]
-    assert _exclude_unrequested_fields(fields, []) == []
+    assert _exclude_unrequested_fields(fields, []) == fields
+
+
+
+def test_unmapped_pdf_fields_are_exposed_as_read_only_candidates_without_schema():
+    from aofdesk.services.pdf_pipeline import _review_only_candidates
+
+    fields = [{
+        "english_label": "Reference Number",
+        "urdu_label": "",
+        "value": "REF-2026-001",
+        "page": 2,
+        "row_bbox": (20, 40, 300, 60),
+        "pairing_confidence": 0.98,
+        "english_confidence": 1.0,
+        "value_confidence": 0.99,
+        "source_english": "text",
+        "source_value": "text",
+    }]
+    result = _review_only_candidates(fields, [], {}, data_schema=[], mapped_candidates=[])
+
+    assert len(result) == 1
+    assert result[0]["field"] == "Reference Number"
+    assert result[0]["value"] == "REF-2026-001"
+    assert result[0]["page"] == 2
+    assert result[0]["review_only"] is True
+    assert result[0]["target_cell"] == ""
+    assert result[0]["not_found"] is False
+
+
+def test_mapped_semantic_alias_is_not_duplicated_as_unmapped_content():
+    from aofdesk.services.pdf_pipeline import _review_only_candidates
+
+    fields = [{
+        "english_label": "Name as per CNIC",
+        "value": "SAMPLE PERSON",
+        "page": 1,
+        "row_bbox": (20, 40, 300, 60),
+    }]
+    mapped = [{
+        "field": "Customer Name",
+        "source_label": "Name as per CNIC",
+        "page": 1,
+        "source_bbox": (20, 40, 300, 60),
+        "target_cell": "E5",
+    }]
+    result = _review_only_candidates(fields, [], {}, data_schema=[], mapped_candidates=mapped)
+    assert result == []
