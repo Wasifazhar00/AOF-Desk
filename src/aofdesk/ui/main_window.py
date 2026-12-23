@@ -3642,6 +3642,24 @@ class MainWindow(MainWindowPages, QMainWindow):
                 )
             )
         ]
+        current_incoming_identity = candidates_to_identity(
+            current_identity_candidates
+        )
+        current_master_identity = candidates_to_identity([
+            {
+                **item,
+                "value": item.get("existing_excel_value"),
+                "not_found": False,
+                "ambiguous": False,
+            }
+            for item in self.candidates
+            if not item.get("review_only")
+        ])
+        self.identity_baseline_reconciliation = compare_identity_sources(
+            current_master_identity,
+            current_incoming_identity,
+            self.customer_identity_baseline,
+        )
         self.identity_candidate_conflicts = identity_conflicts_from_candidates(
             current_identity_candidates
         )
