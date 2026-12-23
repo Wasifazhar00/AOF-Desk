@@ -3422,8 +3422,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             and not item.get("ambiguous")
             and not item.get("not_found")
-            # Verification-only identity rows are read-only evidence, not
-            # writable Data destinations. Keep them in the conflict scan.
+            and not item.get("review_only")
             and item.get("confidence") is not None
             # Identity comparison is a safety gate, not an approval to write.
             # Include high-quality native-text identifiers even when their
@@ -3638,12 +3637,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                 f"{name}: {count}" for name, count in status_counts.items()
             ) + "\n\n"
         ) + (
-            f"{len(self.pages)} pages · {total_words} native text words · "
+            f"{len(self.pages)} pages · {total_words} PDF words indexed · "
             f"{len(result['fields'])} paired PDF fields · {found} matched / "
             f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
-            "English values are read from native PDF text first. PDF Urdu label OCR uses cached "
-            "bounding-box crops; mixed image regions are handled separately. Review every value "
-            "against its page, provenance and source coordinates before approval."
+            "Native text is preferred; OCR supplements scanned or weak-text pages and Urdu label regions. "
+            "Review every proposed value against its page, provenance and source coordinates. "
+            "Use View full PDF text to inspect or export the complete extracted page content."
         )
         unrequested = result.get("diagnostics", {}).get("unrequested_pdf_fields", [])
         if unrequested:
