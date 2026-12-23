@@ -474,3 +474,26 @@ def test_mapped_semantic_alias_is_not_duplicated_as_unmapped_content():
     }]
     result = _review_only_candidates(fields, [], {}, data_schema=[], mapped_candidates=mapped)
     assert result == []
+
+
+def test_pdf_content_is_extracted_without_any_destination_schema(tmp_path):
+    from openpyxl import Workbook
+    from scripts.generate_pdf_fixtures import generate_fixtures
+    from aofdesk.services.pdf_pipeline import run_pdf_extraction
+
+    fixture = generate_fixtures(tmp_path / "pdfs")[-1]
+    workbook_path = tmp_path / "empty-destinations.xlsx"
+    workbook = Workbook()
+    workbook.active.title = "Data"
+    workbook.save(workbook_path)
+    workbook.close()
+
+    result = run_pdf_extraction(fixture, workbook_path)
+
+    assert result["fields"]
+    assert result["content_blocks"]
+    read_only = [item for item in result["candidates"] if item.get("review_only")]
+    assert read_only
+    assert any(item["field"] == "Reference Number" and item["value"] == "REF-123456"
+               for item in read_only)
+    assert all(not item.get("target_cell") for item in read_only)
