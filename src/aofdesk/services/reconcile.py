@@ -64,8 +64,8 @@ def _is_primary_identity_candidate(item: dict) -> bool:
         return False
     label = str(item.get("field") or "").casefold()
     return not re.search(
-        r"\b(?:joint|additional|secondary|second|co[ -]?applicant|"
-        r"holder\s*[2-9]|applicant\s*[2-9])\b",
+        r"\b(?:additional|secondary|second|co[ -]?applicant|joint\s+(?:applicant|holder)|"
+        r"holder\s*(?:[2-9]|\d{2,})|applicant\s*(?:[2-9]|\d{2,}))\b",
         label,
     )
 
