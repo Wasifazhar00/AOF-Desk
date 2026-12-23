@@ -19,7 +19,9 @@ from aofdesk.services.backup import list_backups, delete_working_copy
 from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
-from aofdesk.services.reconcile import compare_identity, candidates_to_identity
+from aofdesk.services.reconcile import (
+    compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
+)
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
 from aofdesk.services.practice import create_practice_files
@@ -3365,6 +3367,12 @@ class MainWindow(MainWindowPages, QMainWindow):
             and item.get("confidence", 0) >= 90
         ]
         incoming_identity = candidates_to_identity(identity_candidates)
+        # Repeated identity fields can occur across pages. Identical readings
+        # are harmless, but conflicting high-confidence readings must block
+        # the session even when there is no previous customer baseline.
+        candidate_identity_conflicts = identity_conflicts_from_candidates(
+            identity_candidates
+        )
         strong_keys = ("account_number", "cif", "cnic")
         if self.customer_identity_baseline:
             # Compare successive PDFs in the same active customer session,
@@ -3374,9 +3382,32 @@ class MainWindow(MainWindowPages, QMainWindow):
             self.identity_reconciliation = compare_identity(
                 self.customer_identity_baseline, incoming_identity
             )
-        elif any(incoming_identity.get(key) for key in strong_keys):
+        elif not candidate_identity_conflicts and any(
+            incoming_identity.get(key) for key in strong_keys
+        ):
             self.customer_identity_baseline = incoming_identity
             self.identity_reconciliation = None
+
+        if candidate_identity_conflicts:
+            conflict_keys = sorted(candidate_identity_conflicts)
+            existing = self.identity_reconciliation or {
+                "blocked": False, "conflicts": [], "matches": [], "missing": [],
+            }
+            existing["blocked"] = True
+            existing["conflicts"] = sorted(
+                set(existing.get("conflicts", [])) | set(conflict_keys)
+            )
+            existing["candidate_conflicts"] = candidate_identity_conflicts
+            details = "; ".join(
+                f"{key.replace('_', ' ')}: {' / '.join(values)}"
+                for key, values in candidate_identity_conflicts.items()
+            )
+            existing["reason"] = (
+                "Conflicting identity readings were found within this PDF. "
+                "Verify the source pages and correct the review rows before saving. "
+                + details
+            )
+            self.identity_reconciliation = existing
         self.applicant_review = review_applicant_structure(
             [item for item in self.candidates if not item.get("review_only")],
             self.current_form_scope()
