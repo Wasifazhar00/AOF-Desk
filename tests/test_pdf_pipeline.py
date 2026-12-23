@@ -11,7 +11,7 @@ def test_generic_four_column_pdf_layout_maps_multiple_fields(tmp_path):
     data = workbook.active
     data.title = "Data"
     labels = ("Reference Number", "Case ID", "Status",
-              "Category", "Mailing Address", "City")
+              "Category", "Mailing Address", "Department")
     for row, label in enumerate(labels, start=1):
         data.cell(row, 4, label).fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
         data.cell(row, 5).fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
@@ -33,7 +33,7 @@ def test_generic_four_column_pdf_layout_maps_multiple_fields(tmp_path):
     assert candidates["Status"]["value"] == "Open"
     assert candidates["Category"]["value"] == "Individual"
     assert candidates["Mailing Address"]["value"] == "12 MODEL STREET"
-    assert candidates["City"]["value"] == "CENTRAL CITY"
+    assert candidates["Department"]["value"] == "Research"
     assert all(item["needs_review"] for item in candidates.values())
 
 
