@@ -106,17 +106,21 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace",
         )
-        while process.poll() is None:
-            if cancel_token and cancel_token.is_cancelled():
-                process.terminate()
-                try:
-                    process.wait(timeout=1.0)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-                raise InterruptedError("OCR cancelled during recognition.")
-            time.sleep(0.05)
-        stdout, stderr = process.communicate()
+        while True:
+            try:
+                # communicate(timeout=...) drains both pipes while polling;
+                # poll() alone can deadlock if full-page TSV fills stdout.
+                stdout, stderr = process.communicate(timeout=0.05)
+                break
+            except subprocess.TimeoutExpired:
+                if cancel_token and cancel_token.is_cancelled():
+                    process.terminate()
+                    try:
+                        stdout, stderr = process.communicate(timeout=1.0)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        stdout, stderr = process.communicate()
+                    raise InterruptedError("OCR cancelled during recognition.")
         if process.returncode:
             raise pytesseract.TesseractError(
                 process.returncode,
