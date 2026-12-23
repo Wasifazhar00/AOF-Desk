@@ -1588,6 +1588,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.field_extract import is_suspicious_value
     from aofdesk.services.urdu_quality import confidence_threshold
+    from aofdesk.services.workbook_data import parse_occurrence
 
     catalog = label_catalog or {}
     prepared = []
@@ -1732,7 +1733,13 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             if city_matches:
                 matches = city_matches
         matches.sort(key=lambda field: (int(field.get("page", 0)), field.get("row_bbox", ())))
-        occurrence = max(1, int(item.get("occurrence") or 1))
+        occurrence, occurrence_warning = parse_occurrence(
+            item.get("occurrence", 1)
+        )
+        configuration_warning = (
+            str(item.get("configuration_warning") or "").strip()
+            or occurrence_warning
+        )
         selected = matches[occurrence - 1] if occurrence <= len(matches) else None
         target = str(item.get("target_cell", "")).strip().upper()
         target_sheet = item.get("target_sheet") or "Data"
@@ -1747,7 +1754,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             if not other_na and selected_match_labels.intersection(other_normalized)
         ]
         owner_occurrences = [
-            max(1, int(other.get("occurrence") or 1))
+            parse_occurrence(other.get("occurrence", 1))[0]
             for other in selected_owners
         ]
         # Repeated generic labels are safe only when the workbook explicitly
@@ -1787,6 +1794,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                 "not_found": True,
                 "not_applicable": False,
                 "ambiguous": ambiguous,
+                "configuration_warning": configuration_warning,
+                "validation_error": configuration_warning,
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": False,
             })
@@ -1813,6 +1822,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         if ambiguous:
             collision_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
             validation_error = f"{validation_error} {collision_error}".strip()
+        if configuration_warning:
+            validation_error = f"{validation_error} {configuration_warning}".strip()
         # Keep the source evidence for correction, but do not prefill a value
         # when the label collision or banking-field validation is unsafe.
         if validation_error:
@@ -1887,6 +1898,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "not_applicable": explicit_not_applicable,
             "ambiguous": ambiguous,
             "validation_error": validation_error,
+            "configuration_warning": configuration_warning,
             "value_type": validation_item.get("value_type", "Text"),
             "suspicious_value": is_suspicious_value(str(selected.get("value", "") or "")),
         })
