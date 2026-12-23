@@ -44,6 +44,8 @@ SECTION_PATTERNS = (
     "customer information", "account information", "account holder declaration", "accountholder declaration",
     "next of kin", "fatca", "crs", "declaration", "specimen signature",
     "branch use", "annexure", "employment details", "business details",
+    "کسٹمر معلومات", "اکاؤنٹ کی معلومات", "قریبی رشتہ دار", "اعلان",
+    "نمونہ دستخط", "صرف برائے استعمال برانچ", "ضمیمہ",
 )
 HOLDER_PATTERNS = (
     r"(?:joint\s+)?(?:second|2nd|third|3rd|fourth|4th)\s+(?:account\s+)?holder",
