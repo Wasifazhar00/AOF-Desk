@@ -637,9 +637,11 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
         return []
-    joined = " ".join(text for text, _ in cells).casefold()
-    if any(token in joined for token in
-           ("© nbp", "print date & time", "officer name", "branch manager")):
+    # Suppress only standalone page furniture. These phrases can be valid
+    # field labels or values (for example, Occupation = Branch Manager).
+    nonempty = [text.strip().casefold() for text, _ in cells if text.strip()]
+    furniture = {"© nbp", "print date & time", "officer name", "branch manager"}
+    if len(nonempty) == 1 and nonempty[0] in furniture:
         return []
     if _is_section_header_row(cells):
         return []
