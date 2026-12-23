@@ -617,8 +617,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     diagnostics["schema_guided_recovery_fields"] = len(recovered_fields)
     diagnostics["paired_field_count_after_recovery"] = len(fields)
     review_schema = schema + [
-        item for item in configured
-        if "verify only" in str(item.get("target_cell", "")).casefold()
+        item for item in configured if _is_review_only_rule(item)
     ]
     fields = _exclude_unrequested_fields(fields, schema)
     stage_timings["schema_guided_recovery_seconds"] = round(
