@@ -86,7 +86,9 @@ def identity_conflicts_from_candidates(candidates: list[dict]) -> dict[str, list
         ):
             continue
         key = identity_key_for_label(str(item.get("field") or ""))
-        if not key:
+        # Names can legitimately differ between account title and CNIC-name
+        # labels. Only strong numeric identifiers are safe hard-stop signals.
+        if key not in {"account_number", "cif", "cnic"}:
             continue
         value = str(item.get("value") or "").strip()
         normalized = normalize(value)
