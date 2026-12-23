@@ -1,5 +1,6 @@
 from aofdesk.services.reconcile import (
     compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
+    combine_identity_reconciliation,
 )
 
 
@@ -127,3 +128,42 @@ def test_identity_conflict_scan_ignores_empty_and_non_identity_values():
         {"field": "Account Number", "value": "---"},
     ])
     assert result == {}
+
+
+
+def test_combined_identity_guard_blocks_and_preserves_baseline_details():
+    baseline = {
+        "blocked": False, "conflicts": [], "matches": ["cif"],
+        "missing": ["cnic"], "reason": "At least one identifier matched.",
+    }
+    result = combine_identity_reconciliation(
+        baseline, {"account_number": ["100", "200"]}
+    )
+    assert result["blocked"] is True
+    assert result["conflicts"] == ["account_number"]
+    assert result["matches"] == ["cif"]
+    assert result["candidate_conflicts"] == {"account_number": ["100", "200"]}
+    assert "At least one identifier matched." in result["reason"]
+
+
+def test_combined_identity_guard_clears_only_pdf_conflicts_after_correction():
+    baseline = {
+        "blocked": False, "conflicts": [], "matches": ["account_number"],
+        "missing": [], "reason": "At least one identifier matched.",
+    }
+    assert combine_identity_reconciliation(
+        baseline, {}
+    ) is baseline
+
+
+def test_combined_identity_guard_keeps_cross_document_mismatch_blocked():
+    baseline = {
+        "blocked": True, "conflicts": ["cnic"], "matches": ["cif"],
+        "missing": [], "reason": "Conflicting identity fields: cnic",
+    }
+    result = combine_identity_reconciliation(
+        baseline, {"account_number": ["100", "200"]}
+    )
+    assert result["blocked"] is True
+    assert set(result["conflicts"]) == {"account_number", "cnic"}
+    assert "Conflicting identity fields: cnic" in result["reason"]
