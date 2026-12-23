@@ -478,9 +478,11 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
             # from field candidates. This is the schema-independent content
             # layer used for review, search and future structured exports.
             for block in page.get_text("blocks", sort=True) or []:
-                if len(block) < 5:
+                if len(block) < 5 or not isinstance(block[4], str):
                     continue
-                block_text = str(block[4] or "").strip()
+                if len(block) > 6 and int(block[6] or 0) != 0:
+                    continue
+                block_text = block[4].strip()
                 if not block_text:
                     continue
                 content_blocks.append({
