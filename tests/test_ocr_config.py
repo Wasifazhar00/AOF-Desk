@@ -1,5 +1,3 @@
-import os
-
 from aofdesk.services import ocr
 
 
@@ -23,10 +21,12 @@ def test_tesseract_data_directory_is_child_process_only_for_paths_with_spaces(mo
     monkeypatch.setattr(ocr.subprocess, "run", fake_run)
     ocr._run_pass(Image.new("RGB", (8, 8), "white"), binary, "eng+urd", 6)
 
-    assert captured["env"]["TESSDATA_PREFIX"] == str(tessdata)
+    command = captured["command"]
+    tessdata_index = command.index("--tessdata-dir")
+    assert command[tessdata_index + 1] == str(tessdata)
     assert os.environ.get("TESSDATA_PREFIX") is None
-    assert captured["command"][-1] == "tsv"
-    assert "eng+urd" in captured["command"]
+    assert command[-1] == "tsv"
+    assert "eng+urd" in command
 
 
 def test_tesseract_data_directory_missing_is_actionable(tmp_path):
