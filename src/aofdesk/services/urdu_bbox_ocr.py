@@ -11,8 +11,6 @@ import unicodedata
 
 import fitz
 from PIL import Image, ImageOps
-import pytesseract
-from pytesseract import Output
 
 from aofdesk.services.ocr import bundled_tesseract
 from aofdesk.services.urdu_quality import postprocess_urdu_ocr, calibrate_confidence
