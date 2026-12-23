@@ -82,8 +82,11 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
         baseline = ys[row_index] + 28
         for col_index, value in enumerate(values):
             page.insert_text((xs[col_index] + 4, baseline), value, fontsize=7.5)
-    for _ in range(3):
-        doc.new_page(width=595, height=842)
+    for page_number in range(2, 5):
+        continuation = doc.new_page(width=595, height=842)
+        continuation.insert_text(
+            (40, 35), f"Continuation page {page_number}", fontsize=10
+        )
     path = root / "document_pattern_E_four_column_real_layout.pdf"
     doc.save(path, deflate=True)
     doc.close()
