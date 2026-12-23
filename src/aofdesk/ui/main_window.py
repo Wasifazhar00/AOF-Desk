@@ -3294,9 +3294,73 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.filter_review_candidates()
         self.status.setText(f"Restored {changed} ignored PDF detection(s).")
 
+    def show_extracted_document_text(self):
+        """Show complete page text independently of workbook field mapping."""
+        from PySide6.QtWidgets import QTextBrowser
+
+        pages = getattr(self, "pages", []) or []
+        blocks = getattr(self, "document_content_blocks", []) or []
+        if not pages and not blocks:
+            QMessageBox.information(
+                self, "PDF text not available",
+                "Run PDF extraction first. The full-text view is populated from every processed page.",
+            )
+            return
+
+        by_page = {}
+        for block in blocks:
+            try:
+                page_number = int(block.get("page") or 0)
+            except (TypeError, ValueError):
+                continue
+            if page_number > 0 and str(block.get("text") or "").strip():
+                by_page.setdefault(page_number, []).append(block)
+
+        page_sections = []
+        for index, page in enumerate(pages, start=1):
+            page_number = int(getattr(page, "page_number", index) or index)
+            page_blocks = sorted(
+                by_page.get(page_number, []),
+                key=lambda item: (
+                    float((item.get("bbox") or (0, 0, 0, 0))[1]),
+                    float((item.get("bbox") or (0, 0, 0, 0))[0]),
+                ),
+            )
+            page_text = "\\n".join(
+                str(item.get("text") or "").strip() for item in page_blocks
+            ).strip() or str(getattr(page, "text", "") or "").strip()
+            source = (
+                "OCR text · verify against the page"
+                if any(item.get("source") == "full_page_ocr" for item in page_blocks)
+                else "Embedded PDF text"
+            )
+            page_sections.append(f"===== PAGE {page_number} · {source} =====\\n{page_text}")
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Full extracted PDF text")
+        dialog.resize(960, 720)
+        layout = QVBoxLayout(dialog)
+        browser = QTextBrowser(dialog)
+        browser.setOpenExternalLinks(False)
+        browser.setPlainText("\\n\\n".join(page_sections))
+        layout.addWidget(browser, 1)
+        actions = QHBoxLayout()
+        copy_button = QPushButton("Copy all text", dialog)
+        copy_button.clicked.connect(
+            lambda: QApplication.clipboard().setText(browser.toPlainText())
+        )
+        close_button = QPushButton("Close", dialog)
+        close_button.clicked.connect(dialog.accept)
+        actions.addWidget(copy_button)
+        actions.addStretch()
+        actions.addWidget(close_button)
+        layout.addLayout(actions)
+        dialog.exec()
+
     @_batch_candidate_table_updates
     def _apply_pdf_extraction_result(self, result):
         self.pages = result["pages"]
+        self.document_content_blocks = result.get("content_blocks", [])
         self.schema = result["schema"]
         self.candidates = result["candidates"]
         from aofdesk.services.field_semantics import review_group_for_field
