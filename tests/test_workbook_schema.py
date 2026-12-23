@@ -479,3 +479,36 @@ def test_absolute_configured_target_still_joins_to_data_schema(tmp_path):
     assert schema[0]["target_cell"] == "E6"
     assert schema[0]["pdf_label"] == "Account No"
     assert schema[0]["occurrence"] == 2
+
+
+
+def test_data_schema_retains_section_context_for_third_party_identity_fields(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "section-context.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    label_fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    rows = [
+        (6, 4, "Account Number", "111111", "E6"),
+        (7, 7, "CIF Number", "222222", "H7"),
+        (6, 10, "E REMITTNACE ANEXURE 10", None, None),
+        (7, 10, "REMITTER NAME", "Example", "K7"),
+        (8, 10, "cnic", "33333-3333333-3", "K8"),
+        (8, 4, "CNIC", "44444-4444444-4", "E8"),
+    ]
+    for row, col, label, value, _target in rows:
+        ws.cell(row, col, label).fill = label_fill
+        if value is not None:
+            ws.cell(row, col + 1, value)
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path)
+    remitter = next(item for item in schema if item["target_cell"] == "K8")
+    applicant = next(item for item in schema if item["target_cell"] == "E8")
+    assert "REMITTNACE" in remitter["section_context"]
+    assert applicant["section_context"] == ""
