@@ -147,11 +147,30 @@ def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
             return []
         ws = wb["PDF_Extractor"]
         schema = []
+        # Newer workbooks can use an explicit Review Only / Verify Only column.
+        # Existing workbooks remain compatible with the historical target-cell
+        # marker until their configuration is migrated by the operator.
+        flag_columns = {}
+        for header_row in range(1, min(6, ws.max_row) + 1):
+            for column in range(1, ws.max_column + 1):
+                header = str(ws.cell(header_row, column).value or "").strip().casefold()
+                if header in {"review only", "verify only", "review_only"}:
+                    flag_columns[column] = header_row
         for row in range(7, ws.max_row + 1):
             field, target, label = ws.cell(row, 3).value, ws.cell(row, 6).value, ws.cell(row, 7).value
             if not field or not target or not label:
                 continue
             occurrence, occurrence_warning = parse_occurrence(ws.cell(row, 9).value)
+            explicit_review_only = False
+            for column, header_row in flag_columns.items():
+                flag = ws.cell(row, column).value
+                if isinstance(flag, bool):
+                    explicit_review_only = explicit_review_only or flag
+                else:
+                    explicit_review_only = explicit_review_only or str(flag or "").strip().casefold() in {
+                        "yes", "true", "1", "on", "review only", "verify only",
+                    }
+            legacy_review_only = "verify only" in str(target).casefold()
             schema.append({
                 "field": str(field).strip(), "target_cell": str(target).strip(),
                 "pdf_label": str(label).strip(),
@@ -159,6 +178,7 @@ def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
                 "occurrence": occurrence,
                 "configuration_warning": occurrence_warning,
                 "value_type": str(ws.cell(row, 10).value or "Text").strip(),
+                "review_only": explicit_review_only or legacy_review_only,
                 "extractor_row": row,
             })
         return schema
