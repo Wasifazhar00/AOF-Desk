@@ -165,7 +165,7 @@ finally {
 # Report actual distributable footprint and keep it with the portable build.
 $PortableFiles = Get-ChildItem "dist\AOF-Desk" -File -Recurse
 $PortableBytes = ($PortableFiles | Measure-Object -Property Length -Sum).Sum
-$InstallerBytes = (Get-Item "dist\installer\AOF-Desk-Setup-x64.exe").Length
+
 $PortableRoot = (Resolve-Path "dist\AOF-Desk").Path
 $TesseractBytes = (Get-ChildItem (Join-Path $PortableRoot "tesseract") -File -Recurse | Measure-Object -Property Length -Sum).Sum
 $ModelBytes = (Get-ChildItem (Join-Path $PortableRoot "_internal\models") -File -Recurse | Measure-Object -Property Length -Sum).Sum
