@@ -240,6 +240,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._single_form_generation = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.identity_baseline_reconciliation = None
+        self.identity_candidate_conflicts = {}
         self.applicant_review = {}
         self.batch_pdf_paths = []
         self.batch_pdf_index = -1
@@ -1816,6 +1818,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.native_excel_mode = bool(payload.get("native"))
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.identity_baseline_reconciliation = None
+        self.identity_candidate_conflicts = {}
         self.xlsx_label.setText(template_path.name + "  ·  saved app template / isolated working copy")
         self.summary.setRowCount(len(info["sheets"]))
         self.forms_list.clear()
@@ -1921,6 +1925,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.form_field_discovery = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.identity_baseline_reconciliation = None
+        self.identity_candidate_conflicts = {}
         self.applicant_review = {}
         self.candidate_table.setRowCount(0)
         self._reset_review_history()
@@ -3374,40 +3380,24 @@ class MainWindow(MainWindowPages, QMainWindow):
             identity_candidates
         )
         strong_keys = ("account_number", "cif", "cnic")
+        self.identity_baseline_reconciliation = None
         if self.customer_identity_baseline:
             # Compare successive PDFs in the same active customer session,
             # but never compare the incoming customer with old values already
             # present in the reusable Data sheet. Those mapped cells are meant
             # to be replaced after the operator reviews this extraction.
-            self.identity_reconciliation = compare_identity(
+            self.identity_baseline_reconciliation = compare_identity(
                 self.customer_identity_baseline, incoming_identity
             )
         elif not candidate_identity_conflicts and any(
             incoming_identity.get(key) for key in strong_keys
         ):
             self.customer_identity_baseline = incoming_identity
-            self.identity_reconciliation = None
 
+        self.identity_candidate_conflicts = candidate_identity_conflicts
+        self.identity_reconciliation = self.identity_baseline_reconciliation
         if candidate_identity_conflicts:
-            conflict_keys = sorted(candidate_identity_conflicts)
-            existing = self.identity_reconciliation or {
-                "blocked": False, "conflicts": [], "matches": [], "missing": [],
-            }
-            existing["blocked"] = True
-            existing["conflicts"] = sorted(
-                set(existing.get("conflicts", [])) | set(conflict_keys)
-            )
-            existing["candidate_conflicts"] = candidate_identity_conflicts
-            details = "; ".join(
-                f"{key.replace('_', ' ')}: {' / '.join(values)}"
-                for key, values in candidate_identity_conflicts.items()
-            )
-            existing["reason"] = (
-                "Conflicting identity readings were found within this PDF. "
-                "Verify the source pages and correct the review rows before saving. "
-                + details
-            )
-            self.identity_reconciliation = existing
+            self._refresh_identity_reconciliation()
         self.applicant_review = review_applicant_structure(
             [item for item in self.candidates if not item.get("review_only")],
             self.current_form_scope()
@@ -3612,7 +3602,52 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
 
 
+    def _refresh_identity_reconciliation(self):
+        """Combine batch identity checks with current within-PDF evidence conflicts."""
+        baseline = self.identity_baseline_reconciliation
+        conflicts = self.identity_candidate_conflicts or {}
+        if not conflicts:
+            self.identity_reconciliation = baseline
+            return
+
+        conflict_keys = sorted(conflicts)
+        existing = dict(baseline or {
+            "blocked": False, "conflicts": [], "matches": [], "missing": [],
+        })
+        existing["blocked"] = True
+        existing["conflicts"] = sorted(
+            set(existing.get("conflicts", [])) | set(conflict_keys)
+        )
+        existing["candidate_conflicts"] = dict(conflicts)
+        details = "; ".join(
+            f"{key.replace('_', ' ')}: {' / '.join(values)}"
+            for key, values in conflicts.items()
+        )
+        baseline_reason = str((baseline or {}).get("reason") or "").strip()
+        existing["reason"] = " ".join(part for part in (
+            baseline_reason,
+            "Conflicting identity readings were found within this PDF. "
+            "Verify the source pages and correct the review rows before saving. " + details,
+        ) if part)
+        self.identity_reconciliation = existing
+
     def save_reviewed_workbook(self):
+        # Re-evaluate intra-PDF identity conflicts after operator edits. This
+        # lets a corrected review row clear the safety hold without requiring
+        # a fresh extraction, while preserving any separate batch identity
+        # mismatch against the active customer baseline.
+        current_identity_candidates = [
+            item for item in self.candidates
+            if not item.get("ambiguous")
+            and not item.get("not_found")
+            and not item.get("review_only")
+            and item.get("confidence") is not None
+            and item.get("confidence", 0) >= 90
+        ]
+        self.identity_candidate_conflicts = identity_conflicts_from_candidates(
+            current_identity_candidates
+        )
+        self._refresh_identity_reconciliation()
         if not self.workbook_path or not self.candidates:
             QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
             return
