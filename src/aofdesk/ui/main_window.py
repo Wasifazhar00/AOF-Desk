@@ -3641,8 +3641,13 @@ class MainWindow(MainWindowPages, QMainWindow):
             if not item.get("ambiguous")
             and not item.get("not_found")
             and not item.get("review_only")
-            and item.get("confidence") is not None
-            and item.get("confidence", 0) >= 90
+            and (
+                item.get("manual_verified")
+                or (
+                    item.get("confidence") is not None
+                    and item.get("confidence", 0) >= 90
+                )
+            )
         ]
         self.identity_candidate_conflicts = identity_conflicts_from_candidates(
             current_identity_candidates
