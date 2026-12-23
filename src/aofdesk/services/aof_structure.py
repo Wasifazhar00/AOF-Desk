@@ -59,7 +59,7 @@ PHOTO_LABELS = ("passport size photograph", "passport photograph", "photograph",
 
 def normalize_text(value: Any) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+    return " ".join("".join(char if char.isalnum() else " " for char in text).split())
 
 
 def _page_role(text: str) -> tuple[str, list[str], float]:
