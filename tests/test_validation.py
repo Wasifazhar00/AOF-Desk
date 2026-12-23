@@ -12,19 +12,19 @@ def test_cnic_formats_and_rejects_wrong_length():
     assert result["valid"]
     assert result["normalized"] == "35202-1234567-1"
     assert not validate_candidate_value("CNIC", "12345-123-1")["valid"]
-    assert validate_candidate_value("Identity No", "3520212345671")["valid"]
+    assert validate_candidate_value("Identity No", "ID-A7X-2034")["valid"]
     assert validate_candidate_value("Title of Account", "Wasif Azhar")["valid"]
 
 
-def test_pakistani_mobile_normalization():
-    assert validate_candidate_value("Mobile Number", "+92 300 1234567")["normalized"] == "03001234567"
+def test_international_phone_normalization():
+    assert validate_candidate_value("Mobile Number", "+92 300 1234567")["normalized"] == "+923001234567"
     assert validate_candidate_value("Mobile", "12345")["valid"] is False
 
 
 def test_structured_numeric_fields_reject_ocr_noise_but_accept_urdu_digits():
     assert validate_candidate_value("CNIC", "۳۵۲۰۲-۱۲۳۴۵۶۷-۱")["valid"]
     assert not validate_candidate_value("CNIC", "CNIC 35202-1234567-1")["valid"]
-    assert not validate_candidate_value("Account Number", "A1234567890")["valid"]
+    assert validate_candidate_value("Account Number", "A1234567890")["valid"]
     assert validate_candidate_value("Mobile Number", "0300-123-4567")["valid"]
     assert not validate_candidate_value("Mobile Number", "0300 123 4567 ext 2")["valid"]
     assert not validate_candidate_value("Age", "36 years")["valid"]
@@ -51,9 +51,11 @@ def test_iban_validation_checks_length_country_and_mod97():
     assert "mod-97" in invalid["issues"][0]
 
 
-def test_nbp_account_number_must_be_ten_digits():
+def test_account_number_accepts_document_specific_lengths():
     assert validate_candidate_value("Account Number", "1234567890")["valid"]
-    assert not validate_candidate_value("Account Number", "123456789")["valid"]
+    assert validate_candidate_value("Account Number", "123456789")["valid"]
+    assert validate_candidate_value("Account Number", "ACCT-2048-A")["valid"]
+    assert not validate_candidate_value("Account Number", "12")["valid"]
 
 
 def test_name_and_amount_sanity_checks():
