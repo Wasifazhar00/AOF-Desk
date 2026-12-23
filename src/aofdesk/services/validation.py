@@ -85,13 +85,13 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     elif any(token in label for token in (
         "mobile", "cell number", "cell no", "contact number", "contact no", "phone"
     )) or kind in {"phone", "mobile"}:
-        digits = _digits(text)
-        if not re.fullmatch(r"\+?[0-9\s().-]{7,24}", text):
-            issues.append("Phone number contains unsupported characters.")
-        elif not 7 <= len(digits) <= 15:
-            issues.append("Phone number must contain between 7 and 15 digits.")
+        compact = re.sub(r"[\s().-]", "", text)
+        if not re.fullmatch(r"\+?[0-9]{7,15}", compact):
+            issues.append(
+                "Phone number must contain 7–15 digits and an optional leading plus sign."
+            )
         else:
-            normalized = ("+" if text.lstrip().startswith("+") else "") + digits
+            normalized = compact
     elif "age" in label or kind == "age":
         digits = _digits(text)
         if not _matches_numeric_format(text, r"\s"):
