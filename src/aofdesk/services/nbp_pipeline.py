@@ -275,6 +275,8 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     # Normalize and sort source fields once. The previous implementation
     # repeatedly normalized and sorted the complete field list inside every
     # verify-only field and every Data destination (O(R*D*F log F)).
+    from collections import defaultdict
+
     indexed_fields = [
         (field, normalize_label(field.get("english_label", "")), source_key(field))
         for field in fields
@@ -282,6 +284,10 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     indexed_fields.sort(key=lambda entry: (
         int(entry[0].get("page", 0)), tuple(entry[0].get("row_bbox") or ())
     ))
+    fields_by_label = defaultdict(list)
+    for entry in indexed_fields:
+        if entry[1]:
+            fields_by_label[entry[1]].append(entry)
 
     def matches_for(item):
         labels = [str(item.get("field", "")).strip(),
@@ -289,7 +295,16 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
         for label in tuple(labels):
             labels.extend(catalog.get(label, []))
         aliases = {normalize_label(label) for label in labels if normalize_label(label)}
-        return [entry for entry in indexed_fields if entry[1] in aliases]
+        matches = []
+        seen_sources = set()
+        for alias in aliases:
+            for entry in fields_by_label.get(alias, ()):
+                if entry[2] not in seen_sources:
+                    seen_sources.add(entry[2])
+                    matches.append(entry)
+        return sorted(matches, key=lambda entry: (
+            int(entry[0].get("page", 0)), tuple(entry[0].get("row_bbox") or ())
+        ))
 
     # Compute the writable source occurrences once. A verify-only candidate is
     # suppressed only when the exact same source occurrence is already mapped.
