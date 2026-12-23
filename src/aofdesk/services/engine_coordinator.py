@@ -36,12 +36,12 @@ def collect_engine_inventory() -> list[dict]:
     }, {
         "name": "Indra multilingual OCR agent",
         "role": "Independent OCR second opinion for scanned pages; never silently replaces primary text",
-        "available": False, "enabled": _enabled("AOF_INDRA_SECOND_OPINION", True),
+        "available": False, "enabled": _enabled("AOF_INDRA_SECOND_OPINION", False),
         "state": "checking",
     }, {
         "name": "LynxTSR table-structure agent",
         "role": "Table cell/row geometry; native PDF text remains authoritative",
-        "available": False, "enabled": _enabled("AOF_LYNXTSR_ENABLED", True),
+        "available": False, "enabled": _enabled("AOF_LYNXTSR_ENABLED", False),
         "state": "checking",
     }, {
         "name": "Tiny AI field-mapping agent",
