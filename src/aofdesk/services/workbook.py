@@ -221,8 +221,8 @@ def prepare_working_copy(source: str | Path, working_dir: str | Path | None = No
         else:
             ws = wb["AOF_Extraction"]
             expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
-            actual = [ws.cell(1, column).value for column in range(1, 11)]
-            if actual != expected[:10]:
+            actual = [ws.cell(1, column).value for column in range(1, 17)]
+            if actual != expected:
                 raise ValueError("A sheet named AOF_Extraction already exists with a different layout. Rename it in the working copy; AOF Desk will not overwrite it.")
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = "A1:P1"
@@ -511,8 +511,8 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         if "AOF_Extraction" not in wb.sheetnames:
             return {}
         ws = wb["AOF_Extraction"]
-        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction"]
-        actual = [ws.cell(1, column).value for column in range(1, 11)]
+        expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
+        actual = [ws.cell(1, column).value for column in range(1, 17)]
         if actual != expected:
             raise ValueError("The AOF_Extraction sheet has a different layout.")
         corrections = {}
