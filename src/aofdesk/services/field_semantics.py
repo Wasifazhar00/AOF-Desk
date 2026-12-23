@@ -30,7 +30,7 @@ _FIELD_ALIASES = {
     # Explicit sample-workbook labels and common document synonyms. These are
     # label-only aliases; values still pass
     # through the normal semantic and confidence checks.
-    "accounttitle": ("Title of Account", "Account Title", "Title"),
+    "accounttitle": ("Title of Account", "Account Title"),
     "accountnumber": ("Account Number", "Account No", "Account No."),
     "customername": ("Name as per CNIC", "Name as per NIC", "Customer Name"),
     "fathername": ("Father/ Husband Name", "Father/Husband Name", "Father Name"),
@@ -69,7 +69,7 @@ def semantic_aliases_for_field(field: str, value_type: str = "") -> list[str]:
     if key in {"sourceoffunds", "sourceofincome", "fundprovider", "remitter", "sourceoffund"} or kind == "sourceoffunds":
         return list(_FIELD_ALIASES["sourceoffunds"])
     aliases_by_key = {
-        "title": "accounttitle", "accounttitle": "accounttitle",
+        "accounttitle": "accounttitle",
         "accountnumber": "accountnumber", "accountno": "accountnumber",
         "accountholdername": "customername", "customername": "customername",
         "nameaspercnic": "customername", "fathername": "fathername",
