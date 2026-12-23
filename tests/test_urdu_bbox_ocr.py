@@ -143,7 +143,7 @@ def test_indra_second_opinion_is_not_called_when_not_opted_in(tmp_path, monkeypa
     document.close()
     monkeypatch.setattr(
         urdu_bbox_ocr, "_run_best_urdu_pass",
-        lambda image: {"text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True},
+        lambda image, cancel_token=None: {"text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True},
     )
 
     result = urdu_bbox_ocr.ocr_urdu_bbox(path, 0, (5, 5, 80, 40))
