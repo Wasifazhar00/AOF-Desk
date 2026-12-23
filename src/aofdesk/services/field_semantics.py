@@ -27,6 +27,19 @@ _FIELD_ALIASES = {
         "Source of Funds", "Source of Income", "Source of Wealth",
         "Fund Provider", "Remitter", "Provider of Funds",
     ),
+    # Explicit labels used by the supplied bilingual NBP AOF and the user's
+    # Data master sheet. These are label-only aliases; values still pass
+    # through the normal semantic and confidence checks.
+    "accounttitle": ("Title of Account", "Account Title", "Title"),
+    "accountnumber": ("Account Number", "Account No", "Account No."),
+    "customername": ("Name as per CNIC", "Name as per NIC", "Customer Name"),
+    "fathername": ("Father/ Husband Name", "Father/Husband Name", "Father Name"),
+    "cnic": ("Identity No", "Identity Number", "CNIC Number", "CNIC No"),
+    "cif": ("CIF No", "CIF Number", "Customer Information File Number"),
+    "mobile": ("Mobile No", "Mobile Number", "Cell No"),
+    "occupation": ("Occupation", "Profession", "Profession / Occupation"),
+    "accountmandate": ("Account Operation Mode", "Mode of Account Operation"),
+    "city": ("City", "City / Tehsil", "Tehsil"),
 }
 
 
@@ -53,8 +66,25 @@ def semantic_aliases_for_field(field: str, value_type: str = "") -> list[str]:
         return list(_FIELD_ALIASES["businessnature"])
     if key in {"businessname", "nameofbusiness", "tradename", "shopname"} or kind == "businessname":
         return list(_FIELD_ALIASES["businessname"])
-    if key in {"sourceoffunds", "sourceofincome", "fundprovider", "remitter"} or kind == "sourceoffunds":
+    if key in {"sourceoffunds", "sourceofincome", "fundprovider", "remitter", "sourceoffund"} or kind == "sourceoffunds":
         return list(_FIELD_ALIASES["sourceoffunds"])
+    aliases_by_key = {
+        "title": "accounttitle", "accounttitle": "accounttitle",
+        "accountnumber": "accountnumber", "accountno": "accountnumber",
+        "accountholdername": "customername", "customername": "customername",
+        "nameaspercnic": "customername", "fathername": "fathername",
+        "fatherhusbandname": "fathername", "cnic": "cnic",
+        "cnicnumber": "cnic", "identitynumber": "cnic",
+        "cif": "cif", "cifnumber": "cif",
+        "contactnopakistan": "mobile", "mobileno": "mobile",
+        "mobilenumber": "mobile", "professionoccupation": "occupation",
+        "profession": "occupation", "occupation": "occupation",
+        "mandateofaccount": "accountmandate", "citystate": "city",
+        "city": "city",
+    }
+    alias_key = aliases_by_key.get(key)
+    if alias_key:
+        return list(_FIELD_ALIASES[alias_key])
     return []
 
 
