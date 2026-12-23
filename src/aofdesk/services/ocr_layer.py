@@ -50,7 +50,7 @@ def _ocr_one(job):
     path, index, _tesseract = job
     from aofdesk.services.ocr import ocr_pdf_page_data
 
-    data = ocr_pdf_page_data(path, index, languages="eng+urd")
+    data = ocr_pdf_page_data(path, index, languages="eng+urd", cancel_token=cancel_token)
     indra = data.get("indra_second_opinion")
     indra_enabled = os.environ.get("AOF_INDRA_SECOND_OPINION", "0").strip().casefold() not in {
         "0", "false", "no", "off",
