@@ -1,7 +1,11 @@
 """Bundled, fully offline Tesseract OCR for mixed Urdu/English PDF pages."""
 from pathlib import Path
 from functools import lru_cache
+import csv
+import io
 import os
+import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
@@ -183,7 +187,7 @@ def _thorough_ocr_enabled() -> bool:
 
 def _ocr_fallback_passes(*, thorough: bool, fast: bool = False) -> tuple[tuple[str, int], ...]:
     if fast or not thorough:
-        return (("eng", 6), ("urd", 6))
+        return (("eng+urd", 6), ("eng", 6), ("urd", 6))
     return (
         ("eng+urd", 6), ("eng+urd", 11),
         ("eng", 6), ("eng", 11),
