@@ -433,6 +433,7 @@ def test_occurrence_parser_accepts_only_positive_whole_numbers():
 
     assert parse_occurrence(None) == (1, "")
     assert parse_occurrence("2") == (2, "")
+    assert parse_occurrence("٢") == (2, "")
     assert parse_occurrence(3.0) == (3, "")
     for invalid in ("second", "1.5", "0", -1, True):
         occurrence, warning = parse_occurrence(invalid)
