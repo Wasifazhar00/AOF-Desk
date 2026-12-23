@@ -3625,6 +3625,10 @@ class MainWindow(MainWindowPages, QMainWindow):
                 or (
                     item.get("confidence") is not None
                     and item.get("confidence", 0) >= 90
+                    and not confidence_requires_review(
+                        item.get("source"), item.get("confidence"),
+                        item.get("low_confidence_words", 0),
+                    )
                 )
             )
         ]
