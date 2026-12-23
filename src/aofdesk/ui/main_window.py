@@ -3366,7 +3366,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             and not item.get("ambiguous")
             and not item.get("not_found")
-            and not item.get("review_only")
+            # Verification-only identity rows are read-only evidence, not
+            # writable Data destinations. Keep them in the conflict scan.
             and item.get("confidence") is not None
             # Identity comparison is a safety gate, not an approval to write.
             # Include high-quality native-text identifiers even when their
@@ -3619,7 +3620,6 @@ class MainWindow(MainWindowPages, QMainWindow):
             item for item in self.candidates
             if not item.get("ambiguous")
             and not item.get("not_found")
-            and not item.get("review_only")
             and (
                 item.get("manual_verified")
                 or (
