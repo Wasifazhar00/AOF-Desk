@@ -449,3 +449,32 @@ def test_data_target_normalization_handles_absolute_and_sheet_qualified_refs():
     assert normalize_data_target("'Data'!$E$6") == "E6"
     assert normalize_data_target('"Data"!E6') == "E6"
     assert normalize_data_target("Other!$E$6") == ""
+
+
+
+def test_absolute_configured_target_still_joins_to_data_schema(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "absolute-target.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws["D6"] = "Account Number"
+    ws["E6"] = ""
+    ws["D6"].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    ws["E6"].fill = PatternFill(fill_type="solid", fgColor="FFFFFFFF")
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path, [{
+        "field": "Account Number",
+        "target_cell": "'Data'!$E$6",
+        "pdf_label": "Account No",
+        "occurrence": 2,
+    }])
+    assert len(schema) == 1
+    assert schema[0]["target_cell"] == "E6"
+    assert schema[0]["pdf_label"] == "Account No"
+    assert schema[0]["occurrence"] == 2
