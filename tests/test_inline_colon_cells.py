@@ -61,13 +61,13 @@ def test_regular_two_cell_pattern_a_keeps_an_empty_value_cell():
 
 
 def test_full_table_extractor_reads_date_from_merged_first_row(tmp_path, monkeypatch):
-    from aofdesk.services.pdf_content_extraction import extract_nbp_table_fields
+    from aofdesk.services.pdf_content_extraction import extract_pdf_table_fields
 
     monkeypatch.setenv("AOF_LYNXTSR_ENABLED", "0")
     path = tmp_path / "merged-date-aof.pdf"
     document = fitz.open()
     page = document.new_page(width=612, height=792)
-    # Reproduce the NBP layout: first row spans the full table width, while
+    # Reproduce a four-column PDF layout: first row spans the full table width, while
     # the following rows use two columns.
     for y in (40, 80, 120, 160):
         page.draw_line((40, y), (550, y), color=(0, 0, 0), width=0.7)
@@ -82,7 +82,7 @@ def test_full_table_extractor_reads_date_from_merged_first_row(tmp_path, monkeyp
     document.save(path)
     document.close()
 
-    fields = extract_nbp_table_fields(str(path), ocr_urdu_labels=False)
+    fields = extract_pdf_table_fields(str(path), ocr_urdu_labels=False)
     date_field = next(
         field for field in fields
         if field["english_label"] == "Account Opening Date"
