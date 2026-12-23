@@ -7,6 +7,17 @@ import logging
 import copy
 from openpyxl import load_workbook
 
+def normalize_data_target(value) -> str:
+    """Normalize a Data destination cell, including absolute/sheet-qualified refs."""
+    target = str(value or "").strip().replace("$", "")
+    if "!" in target:
+        sheet, target = target.rsplit("!", 1)
+        sheet = sheet.strip().strip("'").strip('"').casefold()
+        if sheet != "data":
+            return ""
+    return target.strip().upper()
+
+
 def parse_occurrence(value) -> tuple[int, str]:
     """Parse a positive whole-number occurrence without aborting workbook import."""
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -234,8 +245,9 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             )
         ws = wb["Data"]
         configured_by_target = {
-            str(item.get("target_cell", "")).strip().upper(): item
-            for item in (configured_schema or []) if item.get("target_cell")
+            normalize_data_target(item.get("target_cell")): item
+            for item in (configured_schema or [])
+            if normalize_data_target(item.get("target_cell"))
         }
         section_terms = (
             "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION", "CHECKLIST",
