@@ -54,12 +54,33 @@ def identity_key_for_label(label: str) -> str | None:
     return None
 
 
+def _is_primary_identity_candidate(item: dict) -> bool:
+    """Exclude explicit joint/secondary-holder identity fields from primary identity."""
+    try:
+        holder_index = int(item.get("holder_index") or 1)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    if holder_index != 1:
+        return False
+    label = str(item.get("field") or "").casefold()
+    return not re.search(
+        r"\\b(?:joint|additional|secondary|second|co[ -]?applicant|"
+        r"holder\\s*[2-9]|applicant\\s*[2-9])\\b",
+        label,
+    )
+
+
 def candidates_to_identity(candidates: list[dict]) -> dict:
     """Extract identity values from semantic Data labels, independent of cell layout."""
     identity = {}
     for item in candidates:
-        if (not item.get("value") or item.get("not_found") or item.get("review_only")
-                or str(item.get("target_sheet") or "Data").casefold() != "data"):
+        if (
+            not item.get("value")
+            or item.get("not_found")
+            or item.get("review_only")
+            or str(item.get("target_sheet") or "Data").casefold() != "data"
+            or not _is_primary_identity_candidate(item)
+        ):
             continue
         key = identity_key_for_label(str(item.get("field") or ""))
         if key and key not in identity:
@@ -83,6 +104,7 @@ def identity_conflicts_from_candidates(candidates: list[dict]) -> dict[str, list
             or item.get("review_only")
             or item.get("ambiguous")
             or str(item.get("target_sheet") or "Data").casefold() != "data"
+            or not _is_primary_identity_candidate(item)
         ):
             continue
         key = identity_key_for_label(str(item.get("field") or ""))
