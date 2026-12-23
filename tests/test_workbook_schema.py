@@ -17,15 +17,15 @@ def test_workbook_schema_uses_label_aliases_and_target_cell():
 def test_branch_name_and_code_split_from_one_shared_pdf_label():
     pages = [ExtractedPage(1, "Branch: 1894 - Central Office", False, 6)]
     schema = [
-        {"field": "Office Name", "target_cell": "H6", "pdf_label": "Location",
+        {"field": "Branch Name", "target_cell": "H6", "pdf_label": "Branch",
          "match_mode": "Exact", "occurrence": 1},
-        {"field": "Branch Code", "target_cell": "H7", "pdf_label": "Location",
+        {"field": "Branch Code", "target_cell": "H7", "pdf_label": "Branch",
          "match_mode": "Exact", "occurrence": 1},
     ]
     result = extract_from_workbook_schema(pages, schema)
     assert len(result) == 2
     assert {item["field"]: item["value"] for item in result} == {
-        "Office Name": "Central Office",
+        "Branch Name": "Central Office",
         "Branch Code": "1894",
     }
     assert not any(item["ambiguous"] for item in result)
@@ -102,10 +102,10 @@ def test_native_text_is_preferred_and_ocr_is_used_as_fallback():
 
 def test_generic_word_in_prose_is_not_treated_as_a_field_label():
     pages = [ExtractedPage(1, "FOR BRANCH USE", False, 3)]
-    schema = [{"field": "Office Name", "target_cell": "H6", "pdf_label": "Location",
+    schema = [{"field": "Branch Name", "target_cell": "H6", "pdf_label": "Branch",
                "match_mode": "Exact", "occurrence": 1}]
     result = extract_from_workbook_schema(
-        pages, schema, {"Location": ["Location"], "Customer Type": ["Customer Type"]})
+        pages, schema, {"Branch": ["Branch"], "Customer Type": ["Customer Type"]})
     assert len(result) == 1
     assert result[0]["not_found"] is True
 
@@ -210,18 +210,18 @@ def test_branch_manager_label_does_not_override_actual_branch_value():
         9,
     )]
     schema = [
-        {"field": "Office Name", "target_cell": "H6", "pdf_label": "Location",
+        {"field": "Branch Name", "target_cell": "H6", "pdf_label": "Branch",
          "match_mode": "Exact", "occurrence": 1},
-        {"field": "Branch Code", "target_cell": "H7", "pdf_label": "Location",
+        {"field": "Branch Code", "target_cell": "H7", "pdf_label": "Branch",
          "match_mode": "Exact", "occurrence": 1},
     ]
     labels = {
-        "Location": ["Location"],
+        "Branch": ["Branch"],
         "Account Opening Officer": ["Account Opening Officer"],
     }
     result = extract_from_workbook_schema(pages, schema, labels)
     assert {item["field"]: item["value"] for item in result} == {
-        "Office Name": "Main Office",
+        "Branch Name": "Main Office",
         "Branch Code": "1894",
     }
 
