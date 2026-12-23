@@ -7,7 +7,7 @@ Intended use
 - Private, personal use by the owner on the owner's own Windows computer.
 - No commercial, employer, bank, customer-service, or third-party deployment is intended.
 - Keep all bundled third-party licence notices and follow their personal-use conditions.
-- Do not redistribute the installer, portable folder, model weights, or model-derived outputs.
+- Do not redistribute the portable folder, model weights, or model-derived outputs.
 
 Latest application source
 - Commit: 1368cc58ebadcfaf88fd735e8fe45d2f026ba100
@@ -20,8 +20,8 @@ Latest application source
 Windows package validation
 - Run: https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601555
 - At last status check: in progress; package artifacts not uploaded yet.
-- Do not use an older installer as though it contains this source commit.
-- Publish the installer and portable package only after this exact source commit's Windows workflow succeeds.
+- Do not use an older package as though it contains this source commit.
+- Publish the portable package only after this exact source commit's Windows workflow succeeds.
 
 Remaining acceptance gates
 1. Install and launch the package on the owner's Windows 11 computer without Python or developer tools.
@@ -41,4 +41,4 @@ Safety and workflow guarantees
 
 Release naming
 - Keep this file as a validation record until every acceptance gate above has been completed.
-- Only then rename the build/release status to FINAL VERSION and attach verified Windows installer and portable artifacts.
+- Only then rename the build/release status to FINAL VERSION and attach verified portable Windows artifact.
