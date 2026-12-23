@@ -186,7 +186,23 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str, thresh
             "ink_ratio": round(ratio, 4), "status": "ink detected" if present else "appears empty"}
 
 
-def _section_for_field(field: dict, page_layout: dict) -> str:
+def _section_headings(page_layout: dict) -> list[tuple[float, str]]:
+    """Extract section headings once per page for reuse by every field."""
+    headings = []
+    normalized_terms = tuple(normalize_text(term) for term in SECTION_PATTERNS)
+    for block in page_layout.get("blocks", []):
+        for line in block.get("lines", []):
+            value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
+            key = normalize_text(value)
+            if key and any(key == term or key.startswith(term + " ")
+                           for term in normalized_terms):
+                line_bbox = line.get("bbox") or (0, 0, 0, 0)
+                headings.append((float(line_bbox[1]), value.strip(" :-")))
+    return sorted(headings, key=lambda item: item[0])
+
+
+def _section_for_field(field: dict, page_layout: dict,
+                       headings: list[tuple[float, str]] | None = None) -> str:
     bbox = field.get("row_bbox") or field.get("source_bbox")
     if not bbox:
         return "Unassigned"
@@ -194,16 +210,8 @@ def _section_for_field(field: dict, page_layout: dict) -> str:
         field_y = float(bbox[1])
     except (TypeError, ValueError, IndexError):
         return "Unassigned"
-    headings = []
-    for block in page_layout.get("blocks", []):
-        for line in block.get("lines", []):
-            value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
-            key = normalize_text(value)
-            if key and any(key == normalize_text(term) or key.startswith(normalize_text(term) + " ")
-                           for term in SECTION_PATTERNS):
-                line_bbox = line.get("bbox") or (0, 0, 0, 0)
-                headings.append((float(line_bbox[1]), value.strip(" :-")))
-    preceding = [item for item in headings if item[0] <= field_y]
+    page_headings = headings if headings is not None else _section_headings(page_layout)
+    preceding = [item for item in page_headings if item[0] <= field_y]
     return max(preceding, key=lambda item: item[0])[1] if preceding else "Unassigned"
 
 
@@ -535,6 +543,10 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     # Tag every extracted field with page role, section and holder context.
     with fitz.open(pdf_path) as section_doc:
         section_page_map = {index + 1: page.get_text("dict", sort=True) for index, page in enumerate(section_doc)}
+    section_heading_map = {
+        number: _section_headings(layout)
+        for number, layout in section_page_map.items()
+    }
     for field in extracted_fields:
         try:
             number = int(field.get("page") or 0)
@@ -544,7 +556,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             page = pages[number - 1]
             field["page_role"] = page["role"]
             field["holder_index"] = _holder_index_for_field(field, section_page_map[number], page["holder_index"])
-            field["section"] = _section_for_field(field, section_page_map[number])
+            field["section"] = _section_for_field(field, section_page_map[number], section_heading_map[number])
     # Compare repeated labels within each holder; joint-holder values are not echoes of one another.
     by_label = defaultdict(list)
     for field in extracted_fields:
