@@ -35,7 +35,7 @@ from aofdesk.services.ui_tasks import (
     make_legacy_extraction_task, make_approximate_pdf_render_task,
     make_print_render_task, make_startup_asset_check_task,
 )
-from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
+from aofdesk.services.nbp_pipeline import run_nbp_extraction
 from aofdesk.services.aof_workflow import (
     analyze_aof_candidates, auto_accept_eligible, export_candidates,
     write_reconciliation_report, append_batch_register, export_learning_audit,
@@ -2178,29 +2178,21 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
 
         def task(progress, cancel_token):
-            # PDF profile detection also opens/reads the document, so it belongs
-            # in this worker rather than the GUI event handler.
-            is_nbp_profile = bool(
-                workbook_path
-                and Path(pdf_path).suffix.casefold() == ".pdf"
-                and is_nbp_aof_pdf(pdf_path, workbook_path)
-            )
-            use_urdu_label_ocr = self._should_ocr_urdu_labels(
-                is_nbp_aof=is_nbp_profile,
-                manually_requested=ocr_urdu_labels,
-            )
-            if (
-                workbook_path
-                and Path(pdf_path).suffix.casefold() == ".pdf"
-                and (is_nbp_profile or use_urdu_label_ocr)
-            ):
+            # Every PDF uses the same schema-independent document extraction
+            # pipeline. Workbook labels are optional mapping hints; they do not
+            # decide whether a PDF is supported or which pages are inspected.
+            if workbook_path and Path(pdf_path).suffix.casefold() == ".pdf":
+                use_urdu_label_ocr = self._should_ocr_urdu_labels(
+                    is_nbp_aof=False,
+                    manually_requested=ocr_urdu_labels,
+                )
                 result = run_nbp_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
                     cancel_token=cancel_token,
                     ocr_urdu_labels=use_urdu_label_ocr,
                 )
-                return {"mode": "nbp", "result": result}
+                return {"mode": "pdf", "result": result}
             return legacy_task(progress, cancel_token)
         try:
             self.progress_controller.start(task)
