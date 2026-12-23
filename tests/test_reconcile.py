@@ -439,3 +439,20 @@ def test_combined_identity_sources_do_not_report_same_key_as_match_and_conflict(
     assert result["blocked"] is True
     assert result["conflicts"] == ["account_number"]
     assert result["matches"] == ["cnic"]
+
+
+
+def test_ambiguous_identity_candidate_is_not_used_for_customer_baseline():
+    assert candidates_to_identity([
+        {
+            "field": "CNIC Number",
+            "value": "11111-1111111-1",
+            "target_sheet": "Data",
+            "ambiguous": True,
+        },
+        {
+            "field": "Account Number",
+            "value": "1234567890",
+            "target_sheet": "Data",
+        },
+    ]) == {"account_number": "1234567890"}
