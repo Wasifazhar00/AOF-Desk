@@ -205,3 +205,54 @@ def test_joint_account_number_remains_a_primary_account_identifier():
     assert candidates_to_identity([
         {"field": "Joint Account Number", "value": "1234567890"},
     ]) == {"account_number": "1234567890"}
+
+
+
+def test_verification_only_identity_evidence_can_block_conflicting_data_reading():
+    result = identity_conflicts_from_candidates([
+        {
+            "field": "CNIC Number",
+            "value": "11111-1111111-1",
+            "target_sheet": "Data",
+            "target_cell": "E6",
+            "confidence": 99,
+        },
+        {
+            "field": "CNIC Number",
+            "value": "22222-2222222-2",
+            "review_only": True,
+            "confidence": 98,
+        },
+    ])
+    assert result == {"cnic": ["11111-1111111-1", "22222-2222222-2"]}
+
+
+def test_manually_verified_review_only_identity_evidence_resolves_ocr_conflict():
+    result = identity_conflicts_from_candidates([
+        {
+            "field": "CNIC Number",
+            "value": "11111-1111111-1",
+            "target_sheet": "Data",
+            "target_cell": "E6",
+            "confidence": 99,
+        },
+        {
+            "field": "CNIC Number",
+            "value": "22222-2222222-2",
+            "review_only": True,
+            "manual_verified": True,
+            "confidence": 98,
+        },
+    ])
+    assert result == {}
+
+
+def test_identity_normalization_supports_arabic_and_persian_digits():
+    assert compare_identity(
+        {"cnic": "12345-1234567-1"},
+        {"cnic": "١٢٣٤٥-١٢٣٤٥٦٧-١"},
+    )["matches"] == ["cnic"]
+    assert compare_identity(
+        {"account_number": "1234567890"},
+        {"account_number": "۱۲۳۴۵۶۷۸۹۰"},
+    )["matches"] == ["account_number"]
