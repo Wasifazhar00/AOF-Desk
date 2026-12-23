@@ -414,6 +414,9 @@ def test_invalid_occurrence_configuration_is_reported_without_aborting(tmp_path)
     data = wb.create_sheet("Data")
     data["D6"] = "Account Number"
     data["E6"] = ""
+    from openpyxl.styles import PatternFill
+    data["D6"].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    data["E6"].fill = PatternFill(fill_type="solid", fgColor="FFFFFFFF")
     wb.save(path)
     wb.close()
 
