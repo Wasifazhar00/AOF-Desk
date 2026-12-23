@@ -108,6 +108,7 @@ def candidates_to_identity(candidates: list[dict]) -> dict:
             or str(item.get("value") or "").strip().startswith("=")
             or item.get("not_found")
             or item.get("review_only")
+            or item.get("ambiguous")
             or str(item.get("target_sheet") or "Data").casefold() != "data"
             or not _is_primary_identity_candidate(item)
         ):
