@@ -162,14 +162,15 @@ def test_joint_holder_blocks_are_not_misreported_as_echo_conflicts(tmp_path):
     assert result["holder_fields"][0]["holder_index"] == 2
 
 
-def test_revision_fingerprint_includes_urdu_label_changes():
+def test_revision_fingerprint_ignores_extraction_variance_but_tracks_template_headings():
     from aofdesk.services.aof_structure import _fingerprint
 
     pages = ["CUSTOMER INFORMATION", "TERMS AND CONDITIONS", "SPECIMEN SIGNATURE CARD"]
     english_label = {"english_label": "Customer Name", "urdu_label": "کسٹمر نام"}
     changed_urdu = {"english_label": "Customer Name", "urdu_label": "صارف کا نام"}
-    assert _fingerprint([english_label], pages) != _fingerprint([changed_urdu], pages)
-    assert _fingerprint([english_label], pages) != _fingerprint([english_label], pages + ["Additional text"])
+    assert _fingerprint([english_label], pages) == _fingerprint([changed_urdu], pages)
+    assert _fingerprint([english_label], pages) == _fingerprint([], pages)
+    assert _fingerprint([english_label], pages) != _fingerprint([english_label], pages + ["FATCA"])
 
 
 
@@ -232,3 +233,22 @@ def test_revision_approval_is_persisted_with_operator_and_timestamp(tmp_path, mo
     assert item["status"] == "approved"
     assert item["approved_by"] == "Branch Operator"
     assert item["approved_at"]
+
+
+def test_signature_presence_is_unknown_without_a_drawn_field_boundary(tmp_path):
+    from aofdesk.services.aof_structure import _rect_for_label, _region_presence
+
+    path = tmp_path / "printed-signature-label.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((40, 80), "Signature of Applicant")
+    page.insert_text((40, 105), "Applicant Name")
+    doc.save(path)
+    doc.close()
+    with fitz.open(path) as document:
+        page = document[0]
+        assert _rect_for_label(page, "Signature of Applicant") is None
+        result = _region_presence(page, ("Signature of Applicant",), "signature")
+    assert result["detected"] is True
+    assert result["present"] is None
+    assert result["ink_ratio"] is None
