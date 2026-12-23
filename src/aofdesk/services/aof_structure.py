@@ -125,9 +125,9 @@ def _rect_for_label(page: fitz.Page, label: str):
             if candidates:
                 rect = min(candidates, key=lambda r: abs(r.y0 - y0) + max(0, r.x0 - x0) * 0.08)
                 return rect
-            return fitz.Rect(max(0, x0 - 4), max(0, y0 - 2),
-                             min(page.rect.width, x0 + 220),
-                             min(page.rect.height, y1 + 65))
+            # No drawn field boundary: do not invent a crop that can include
+            # printed labels or neighbouring text and report them as ink.
+            return None
     return None
 
 
@@ -253,7 +253,13 @@ def load_aof_structure_config() -> dict:
         "photo_ink_threshold": 0.035,
     }
     if not path.exists():
-        path.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            temporary.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
         return default
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -653,12 +659,6 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                                     and str(item.get("page")) == str(source_occurrence.get("page"))), None)
             if matching_source:
                 source_occurrence["holder_index"] = matching_source.get("holder_index", 1)
-        for source_occurrence in candidate.get("source_occurrences") or []:
-            matching_source = next((item for item in extracted_fields
-                                    if normalize_text(item.get("english_label") or item.get("field")) == key
-                                    and str(item.get("page")) == str(source_occurrence.get("page"))), None)
-            if matching_source:
-                source_occurrence["holder_index"] = matching_source.get("holder_index", 1)
         candidate["source_page"] = candidate.get("page")
         candidate["source_bbox"] = candidate.get("source_bbox") or candidate.get("row_bbox")
         source_method = str(candidate.get("source_value") or candidate.get("source") or "").casefold()
@@ -677,7 +677,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             1 for item in page_candidates
             if item.get("validation_error") or item.get("ambiguous")
             or item.get("not_found") or item.get("suspicious_value") or item.get("review_only")
-            or item.get("cross_page_conflict") or item.get("review_only")
+            or item.get("cross_page_conflict")
         )
         checks_total = page["candidate_count"]
         checks_passed = page["candidate_count"] - page["flagged_count"]
@@ -716,6 +716,6 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         "signature_present_count": signature_present_count,
         "signature_count_warning": signature_count_warning,
         "form_fingerprint": fingerprint, "stitched_suggestions": stitched,
-        "new_revision_candidate": True,
+        "new_revision_candidate": None,
         "revision_note": "Compare this fingerprint with the saved AOF profile before applying revision-scoped rules.",
     }
