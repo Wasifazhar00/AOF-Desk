@@ -47,7 +47,7 @@ def _is_scan(page: pymupdf.Page) -> bool:
 
 def _ocr_one(job):
     """Run primary OCR plus an independent Indra pass on every scanned page."""
-    path, index, _tesseract = job
+    path, index, _tesseract, cancel_token = job
     from aofdesk.services.ocr import ocr_pdf_page_data
 
     data = ocr_pdf_page_data(path, index, languages="eng+urd", cancel_token=cancel_token)
@@ -127,7 +127,7 @@ def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
             if progress_cb:
                 progress_cb("full-page OCR", completed - 1, len(scans), None,
                             f"Recognizing scanned page {index + 1} ({completed} of {len(scans)})…")
-            ocr_result = _ocr_one((str(source), index, tesseract))
+            ocr_result = _ocr_one((str(source), index, tesseract, cancel_token))
             # Preserve compatibility with integrations/tests that provide the
             # historical two-item OCR worker result.
             if len(ocr_result) == 2:
