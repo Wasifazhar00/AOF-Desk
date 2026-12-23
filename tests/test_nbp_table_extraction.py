@@ -1375,3 +1375,34 @@ def test_schema_mapping_preserves_existing_data_value_for_identity_guard():
     )
     assert result[0]["value"] == "22222-2222222-2"
     assert result[0]["existing_excel_value"] == "11111-1111111-1"
+
+
+
+def test_remittance_section_context_survives_schema_mapping_for_identity_guard():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.reconcile import identity_conflicts_from_candidates
+
+    result = map_nbp_fields_to_schema(
+        [{
+            "english_label": "CNIC",
+            "urdu_label": "شناختی کارڈ",
+            "value": "11111-1111111-1",
+            "page": 1,
+            "pairing_confidence": 0.99,
+            "english_confidence": 0.99,
+            "value_confidence": 0.99,
+            "source_english": "text",
+            "source_urdu": "text",
+            "source_value": "text",
+            "row_bbox": (1, 1, 100, 20),
+        }],
+        [{
+            "field": "cnic",
+            "pdf_label": "CNIC",
+            "target_cell": "K8",
+            "section_context": "E REMITTNACE ANEXURE 10",
+            "data_value": "22222-2222222-2",
+        }],
+    )
+    assert result[0]["section_context"] == "E REMITTNACE ANEXURE 10"
+    assert identity_conflicts_from_candidates(result) == {}
