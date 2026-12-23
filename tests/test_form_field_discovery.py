@@ -67,3 +67,24 @@ def test_discovery_requires_a_selected_form_sheet(tmp_path):
     wb.close()
     with pytest.raises(ValueError, match="Select at least one"):
         find_data_fields_used_by_sheets(path, [], [])
+
+
+def test_large_data_range_uses_full_schema_instead_of_partial_first_cell(tmp_path):
+    path = tmp_path / "large-range.xlsx"
+    wb = Workbook()
+    wb.active.title = "Data"
+    form = wb.create_sheet("Selected")
+    form["A1"] = "=SUM(Data!E6:E10007)"
+    wb.save(path)
+    wb.close()
+
+    schema = [
+        {"field": "Account Number", "target_cell": "E6"},
+        {"field": "Customer Name", "target_cell": "E7"},
+        {"field": "Branch Name", "target_cell": "H6"},
+    ]
+    result = find_data_fields_used_by_sheets(path, ["Selected"], schema)
+    assert result["used_full_schema_fallback"] is True
+    assert result["matched_fields"] == 3
+    assert result["fields"] == schema
+    assert result["unresolved_ranges"] == ["Data!E6:E10007"]

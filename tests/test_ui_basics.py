@@ -279,12 +279,20 @@ def test_candidate_decisions_do_not_allocate_three_buttons_per_row(qapp):
 
 
 
-def test_manual_region_ocr_is_submitted_to_background_worker(qapp, monkeypatch):
+def test_manual_region_ocr_is_submitted_to_background_worker(qapp, monkeypatch, tmp_path):
+    import fitz
     from PySide6.QtWidgets import QDialog
     import aofdesk.ui.extraction_actions as actions
 
+    pdf_path = tmp_path / "sample.pdf"
+    document = fitz.open()
+    page = document.new_page(width=600, height=800)
+    page.insert_text((30, 30), "Sample account opening form")
+    document.save(pdf_path)
+    document.close()
+
     window = MainWindow()
-    window.pdf_path = Path("sample.pdf")
+    window.pdf_path = pdf_path
     window.candidates = [{"page": 1}]
     window.candidate_table.setRowCount(1)
     window.candidate_table.setCurrentCell(0, 0)
@@ -322,6 +330,8 @@ def test_manual_region_ocr_is_submitted_to_background_worker(qapp, monkeypatch):
     assert payload["mode"] == "manual_region_ocr"
     assert payload["result"]["text"] == "Verified value"
     assert len(ocr_calls) == 1
+    assert payload["selection"]["template_fingerprint"]
+    assert payload["selection"]["page_size"] == [600.0, 800.0]
     window.close()
 
 

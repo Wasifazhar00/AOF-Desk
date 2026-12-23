@@ -192,3 +192,10 @@ def test_partial_temp_write_is_removed_and_existing_destination_survives(tmp_pat
 
     assert destination.read_bytes() == b"existing-output"
     assert not list(tmp_path.glob(".reviewed.*.tmp.xlsx"))
+
+
+def test_formula_injection_detection_handles_unicode_leading_whitespace():
+    from aofdesk.services.excel_safety import is_formula_like_text
+
+    assert is_formula_like_text("\u00a0=HYPERLINK(\"https://example.invalid\")")
+    assert is_formula_like_text("\ufeff=SUM(1,2)")

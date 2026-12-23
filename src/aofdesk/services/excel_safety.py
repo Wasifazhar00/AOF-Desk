@@ -14,7 +14,7 @@ def is_formula_like_text(value: object) -> bool:
     """Detect spreadsheet formula-injection prefixes after leading whitespace."""
     if not isinstance(value, str):
         return False
-    stripped = value.lstrip(" \t\r\n")
+    stripped = value.lstrip().lstrip("\ufeff").lstrip()
     return bool(stripped and stripped[0] in _FORMULA_PREFIXES)
 
 

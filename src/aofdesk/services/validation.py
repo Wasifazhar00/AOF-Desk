@@ -7,12 +7,12 @@ from datetime import date, datetime
 
 
 LOW_CONFIDENCE_THRESHOLD = 70.0
+_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 
 
 def _translated_digits(value: str) -> str:
     """Normalize Urdu, Persian and Arabic-Indic digits before validation."""
-    translation = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
-    return str(value).translate(translation)
+    return str(value).translate(_DIGIT_TRANSLATION)
 
 
 def _digits(value: str) -> str:
@@ -25,7 +25,7 @@ def _matches_numeric_format(value: str, allowed: str = r"\s-") -> bool:
 
 
 def _parse_date(value: str) -> date | None:
-    text = str(value or "").strip()
+    text = _translated_digits(str(value or "").strip())
     for pattern in ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y",
                     "%Y-%m-%d", "%Y/%m/%d", "%d %b %Y",
                     "%d %B %Y", "%b %d, %Y", "%B %d, %Y"):
@@ -113,7 +113,8 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
     elif any(token in label for token in (
         "amount", "balance", "monthly income", "annual income", "income amount", "salary", "turnover", "deposit", "withdrawal"
     )) or kind == "amount":
-        compact = re.sub(r"(?i)^(?:PKR|Rs\.?|Rupees?)\s*", "", text)
+        compact = _translated_digits(text)
+        compact = re.sub(r"(?i)^(?:PKR|Rs\.?|Rupees?)\s*", "", compact)
         compact = re.sub(r"(?i)\s*(?:PKR|Rs\.?|Rupees?)$", "", compact)
         compact = compact.replace(",", "").strip()
         if not re.fullmatch(r"\d+(?:\.\d{1,2})?", compact):

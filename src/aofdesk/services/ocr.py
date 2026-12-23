@@ -434,9 +434,9 @@ def ocr_pdf_pages_data(path: str | Path, page_indices: list[int],
                        progress_callback=None) -> tuple[dict, dict]:
     """OCR pages concurrently and optionally report each completed page.
 
-    The callback runs on the calling thread (not inside OCR worker threads) and
-    receives (completed_count, total_count, page_index, succeeded). This makes
-    it safe for a Qt caller to update its UI while futures finish.
+    The callback runs on the orchestration thread (not OCR worker threads) and
+    receives (completed_count, total_count, page_index, succeeded). Callers that
+    use Qt must relay progress through worker signals rather than touch widgets.
     """
     indices = list(dict.fromkeys(int(index) for index in page_indices))
     if not indices:

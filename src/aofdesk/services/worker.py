@@ -1,7 +1,6 @@
 """Reusable Qt worker and progress primitives for responsive offline operations."""
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 import threading
 import time
@@ -51,9 +50,8 @@ class OperationCancelled(Exception):
 class ProgressEstimator:
     """EMA of recent per-item durations; emits unknown ETA until work exists."""
 
-    def __init__(self, alpha: float = 0.25, history: int = 12) -> None:
+    def __init__(self, alpha: float = 0.25) -> None:
         self.alpha = alpha
-        self._durations: deque[float] = deque(maxlen=history)
         self._ema: float | None = None
         self._last = time.monotonic()
 
@@ -61,7 +59,6 @@ class ProgressEstimator:
         now = time.monotonic()
         if current > 0:
             duration = max(0.0, now - self._last)
-            self._durations.append(duration)
             self._ema = duration if self._ema is None else (
                 self.alpha * duration + (1 - self.alpha) * self._ema
             )

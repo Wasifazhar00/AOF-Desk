@@ -74,8 +74,9 @@ $PyInstallerArgs = @(
     "--collect-all", "lynxtsr",
     "--collect-all", "indra_ocr",
     "--collect-all", "huggingface_hub",
-    "--collect-all", "pypdfium2",
-    "--collect-all", "numpy",
+    # Indra receives in-memory image arrays; its PDFium PDF reader is not used.
+    # Keep pypdfium2 installed as an Indra dependency, but do not collect its entire package tree.
+    # PyInstaller has a dedicated NumPy hook; avoid copying the entire package tree.
     "--hidden-import", "win32com.client",
     "src/aofdesk/__main__.py"
 )
@@ -216,6 +217,20 @@ Remove-Item $InstallSmokeDir -Recurse -Force -ErrorAction SilentlyContinue
 $PortableFiles = Get-ChildItem "dist\AOF-Desk" -File -Recurse
 $PortableBytes = ($PortableFiles | Measure-Object -Property Length -Sum).Sum
 $InstallerBytes = (Get-Item "dist\installer\AOF-Desk-Setup-x64.exe").Length
+$PortableRoot = (Resolve-Path "dist\AOF-Desk").Path
+$TesseractBytes = (Get-ChildItem (Join-Path $PortableRoot "tesseract") -File -Recurse | Measure-Object -Property Length -Sum).Sum
+$ModelBytes = (Get-ChildItem (Join-Path $PortableRoot "_internal\models") -File -Recurse | Measure-Object -Property Length -Sum).Sum
+$RuntimeBytes = $PortableBytes - $TesseractBytes
+$RuntimeBytes -= $ModelBytes
+$GroupReport = @(
+    "Tesseract runtime and English/Urdu data: $TesseractBytes bytes ($([math]::Round($TesseractBytes / 1MB, 2)) MiB)",
+    "Offline AI models: $ModelBytes bytes ($([math]::Round($ModelBytes / 1MB, 2)) MiB)",
+    "Remaining Python/Qt runtime: $RuntimeBytes bytes ($([math]::Round($RuntimeBytes / 1MB, 2)) MiB)"
+)
+$LargestFiles = $PortableFiles | Sort-Object Length -Descending | Select-Object -First 25 | ForEach-Object {
+    $RelativePath = $_.FullName.Substring($PortableRoot.Length).TrimStart([char]92)
+    "$RelativePath : $([math]::Round($_.Length / 1MB, 2)) MiB"
+}
 $SizeReport = @(
     "AOF Desk Windows x64 build size report",
     "Portable folder bytes: $PortableBytes",
@@ -226,7 +241,12 @@ $SizeReport = @(
     "Tesseract traineddata commit: $TessdataCommit",
     "OCR languages: eng, urd",
     "LynxTSR: 0.2.0 CPU FP32, SHA-256 verified",
-    "Indra OCR: 1.3.1 CPU, default multilingual v1.2.0, modified OpenRAIL-M (personal use)"
-)
+    "Indra OCR: 1.3.1 CPU, default multilingual v1.2.0, modified OpenRAIL-M (personal use)",
+    "",
+    "Component size breakdown:"
+) + $GroupReport + @(
+    "",
+    "25 largest bundled files:"
+) + $LargestFiles
 $SizeReport | Set-Content "dist\AOF-Desk\RELEASE-SIZES.txt" -Encoding UTF8
 Write-Host ($SizeReport -join "`n")

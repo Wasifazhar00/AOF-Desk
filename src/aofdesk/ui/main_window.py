@@ -1,4 +1,5 @@
 from pathlib import Path
+from functools import wraps
 import copy
 import os
 import sys
@@ -125,6 +126,25 @@ QLineEdit:focus, QComboBox:focus { border: 1px solid #5b8ed5; }
 
 
 
+
+def _batch_candidate_table_updates(method):
+    """Avoid repeated Qt repaints and sorting while rebuilding a large review table."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        table = getattr(self, "candidate_table", None)
+        if table is None:
+            return method(self, *args, **kwargs)
+        sorting_enabled = table.isSortingEnabled()
+        table.setUpdatesEnabled(False)
+        table.setSortingEnabled(False)
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            table.setSortingEnabled(sorting_enabled)
+            table.setUpdatesEnabled(True)
+            table.viewport().update()
+
+    return wrapped
 
 class WorkflowButtonNavigation(QWidget):
     """Accessible workflow navigation built from large explanatory buttons."""
@@ -2569,6 +2589,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                     f"Processed {len(pages)} page(s) and prepared {len(candidates)} review rows. Check every value before approving changes.",
                 )
             return
+        if payload.get("mode") == "region_anchor_preview":
+            self._finish_region_anchor_preview(payload)
+            return
         if payload.get("mode") == "manual_region_ocr":
             try:
                 complete_manual_region_ocr(self, payload)
@@ -2811,6 +2834,17 @@ class MainWindow(MainWindowPages, QMainWindow):
                 "Close the workbook in Excel and retry the sync. Data values have not been approved or changed.",
             )
             return
+        if mode == "region_anchor_preview":
+            self._background_mode = None
+            self._workflow_failed(
+                "Saved PDF region scan", RuntimeError(detail),
+                "Check that the selected PDF is readable and that saved learning rules are intact. Invalid or out-of-page regions are ignored.",
+            )
+            QMessageBox.warning(
+                self, "Saved region scan failed",
+                explain_error(RuntimeError(detail), "scanning saved PDF regions"),
+            )
+            return
         if mode == "manual_region_ocr":
             self._background_mode = None
             self._workflow_failed(
@@ -2904,6 +2938,14 @@ class MainWindow(MainWindowPages, QMainWindow):
             self._background_mode = None
             self.status.setText(
                 "Review worksheet sync cancelled · candidate values remain in the review table"
+            )
+            return
+        if mode == "region_anchor_preview":
+            self._background_mode = None
+            self.status.setText("Saved region scan cancelled · no learning rules changed")
+            self.workflow_panel.show_step(
+                "Saved region scan cancelled",
+                "No saved region was applied and no learning rule or workbook value was changed.",
             )
             return
         if mode == "manual_region_ocr":
@@ -3251,6 +3293,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.filter_review_candidates()
         self.status.setText(f"Restored {changed} ignored PDF detection(s).")
 
+    @_batch_candidate_table_updates
     def _apply_nbp_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]
@@ -4175,77 +4218,97 @@ class MainWindow(MainWindowPages, QMainWindow):
         apply_saved_region_anchor(self)
 
     def preview_saved_region_anchors(self):
-        """Show only saved regions whose full page fingerprint matches this PDF."""
+        """Find exact saved-region matches without scanning PDFs on the UI thread."""
         table = getattr(self, "learning_region_preview_table", None)
         if table is None:
             return
-        table.setRowCount(0)
         if not self.pdf_path or not self.pdf_path.is_file():
             QMessageBox.information(
                 self, "Choose a PDF first",
                 "Select the form PDF in Import Files, then scan for reusable region anchors.",
             )
             return
+        if self.progress_controller.is_running:
+            QMessageBox.information(
+                self, "Operation already running",
+                "Wait for the current background task to finish before scanning saved regions.",
+            )
+            return
+        table.setRowCount(0)
+        from aofdesk.services.ui_tasks import make_region_anchor_preview_task
+        source = str(Path(self.pdf_path).expanduser().resolve())
+        form = self.current_form_scope()
+        rules = [dict(rule) for rule in self.learning.rules]
+        self._background_mode = "region_anchor_preview"
+        self._workflow_start(
+            "Scan saved PDF regions",
+            "Checking page layout fingerprints in the background. No OCR or workbook changes are made.",
+        )
+        self._show_background_progress()
+        self.workflow_panel.set_busy(
+            "Scan saved PDF regions",
+            "Comparing saved region rules with each page's dimensions and static text.",
+        )
         try:
-            import fitz
-            from aofdesk.services.learning import LabelLearningStore
-            form = self.current_form_scope()
-            matched = 0
-            with fitz.open(str(self.pdf_path)) as document:
-                for page_index, page in enumerate(document):
-                    fingerprint = LabelLearningStore.page_template_fingerprint(
-                        [float(page.rect.width), float(page.rect.height)],
-                        page.get_text("text"),
-                    )
-                    rules = self.learning.matching_region_anchors(
-                        form=form, template_fingerprint=fingerprint
-                    )
-                    for rule in rules:
-                        anchor = rule.get("region_anchor") or {}
-                        rect = anchor.get("rect") or []
-                        if len(rect) != 4:
-                            continue
-                        row = table.rowCount()
-                        table.insertRow(row)
-                        values = [
-                            rule.get("alias", ""),
-                            f"Page {page_index + 1}",
-                            ", ".join(f"{float(value):.3f}" for value in rect),
-                            rule.get("form", "*"),
-                            "Exact match",
-                        ]
-                        for column, value in enumerate(values):
-                            item = QTableWidgetItem(str(value))
-                            item.setData(Qt.ItemDataRole.UserRole, {
-                                "page_index": page_index,
-                                "rect": list(rect),
-                                "page_size": [float(page.rect.width), float(page.rect.height)],
-                                "template_fingerprint": fingerprint,
-                                "alias": rule.get("alias", ""),
-                                "field": rule.get("field", ""),
-                                "target_sheet": rule.get("target_sheet", "Data"),
-                                "target_cell": rule.get("target_cell", ""),
-                                "form": rule.get("form", "*"),
-                            })
-                            table.setItem(row, column, item)
-                        matched += 1
-            if matched:
-                QMessageBox.information(
-                    self, "Matching saved regions found",
-                    f"Found {matched} exact page-layout match(es) in this PDF. "
-                    "Review the page and coordinates before using a saved region. "
-                    "Pages with changed dimensions or static text are excluded.",
-                )
-            else:
-                QMessageBox.information(
-                    self, "No exact region matches",
-                    "No saved region anchor matched this PDF's page dimensions and static text. "
-                    "Use Read selected PDF area to teach a fresh region; no approximate match was applied.",
-                )
-        except Exception as exc:
-            QMessageBox.warning(
-                self, "Region preview unavailable",
-                explain_error(exc, "scanning saved PDF region anchors"),
+            self.progress_controller.start(
+                make_region_anchor_preview_task(source, form, rules)
+            )
+        except RuntimeError as exc:
+            self._background_mode = None
+            self._hide_background_progress()
+            QMessageBox.information(self, "Operation already running", str(exc))
+
+    def _finish_region_anchor_preview(self, payload):
+        """Populate the learning preview from worker-produced plain data."""
+        self._hide_background_progress()
+        self._background_mode = None
+        self.cancel_operation_button.show()
+        table = getattr(self, "learning_region_preview_table", None)
+        if table is None:
+            return
+        if not self.pdf_path or str(Path(self.pdf_path).expanduser().resolve()) != payload.get("source"):
+            self.workflow_panel.show_step(
+                "Saved region scan discarded",
+                "The selected PDF changed while the scan was running. No stale region matches were applied.",
+            )
+            return
+        table.setRowCount(0)
+        for match in payload.get("matches", []):
+            row = table.rowCount()
+            table.insertRow(row)
+            rect = match["rect"]
+            values = [
+                match["alias"],
+                f"Page {int(match['page_index']) + 1}",
+                ", ".join(f"{float(value):.3f}" for value in rect),
+                match["form"],
+                "Exact match",
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setData(Qt.ItemDataRole.UserRole, dict(match))
+                table.setItem(row, column, item)
+        matched = table.rowCount()
+        if matched:
+            self._workflow_complete(
+                "Matching saved regions found",
+                f"Found {matched} exact page-layout match(es). Review the page and coordinates before using a saved region.",
+            )
+            QMessageBox.information(
+                self, "Matching saved regions found",
+                f"Found {matched} exact page-layout match(es) in this PDF. "
+                "Review the page and coordinates before using a saved region. "
+                "Pages with changed dimensions or static text are excluded.",
+            )
+        else:
+            self._workflow_complete(
+                "No exact region matches",
+                "No saved region anchor matched this PDF's page dimensions and static text. No approximate match was applied.",
+            )
+            QMessageBox.information(
+                self, "No exact region matches",
+                "No saved region anchor matched this PDF's page dimensions and static text. "
+                "Use Read selected PDF area to teach a fresh region; no approximate match was applied.",
             )
 
     def choose_learning_conflict_winner(self):

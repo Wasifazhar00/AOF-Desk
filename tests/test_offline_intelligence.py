@@ -31,3 +31,16 @@ def test_offline_matcher_ranks_related_english_labels_without_auto_approval():
 
 def test_offline_matcher_returns_no_suggestions_for_empty_label():
     assert rank_field_suggestions("   ", [{"field": "Account Number"}]) == []
+
+
+def test_exact_label_reason_is_not_overwritten_by_a_weaker_alias():
+    suggestions = rank_field_suggestions(
+        "Account Number",
+        [{
+            "field": "Account Number",
+            "pdf_label": "Account No",
+            "target_cell": "E6",
+        }],
+    )
+    assert suggestions[0]["score"] == 1.0
+    assert suggestions[0]["reason"] == "exact normalized label"

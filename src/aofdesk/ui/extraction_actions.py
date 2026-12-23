@@ -50,17 +50,36 @@ def select_pdf_region(window):
     window._background_mode = "manual_region_ocr"
 
     def task(progress, cancel_token):
+        import fitz
+
         cancel_token.raise_if_cancelled()
-        progress("Manual region OCR", 0, 0, None, "Preparing the selected PDF region…")
+        progress("Manual region OCR", 0, 0, None, "Checking the selected PDF page layout…")
+        page_index = int(selection["page_index"])
+        from aofdesk.services.learning import LabelLearningStore
+        with fitz.open(pdf_path) as document:
+            if page_index < 0 or page_index >= len(document):
+                raise IndexError("The selected PDF page is no longer available.")
+            page = document[page_index]
+            worker_selection = dict(selection)
+            worker_selection["page_size"] = [
+                float(page.rect.width), float(page.rect.height)
+            ]
+            worker_selection["template_fingerprint"] = (
+                LabelLearningStore.page_template_fingerprint(
+                    worker_selection["page_size"], page.get_text("text")
+                )
+            )
+        cancel_token.raise_if_cancelled()
+        progress("Manual region OCR", 0, 0, None, "Recognizing the selected value area…")
         result = ocr_pdf_region_data(
-            pdf_path, selection["page_index"], tuple(selection["rect"])
+            pdf_path, page_index, tuple(selection["rect"])
         )
         cancel_token.raise_if_cancelled()
         progress("Manual region OCR", 1, 1, 0, "Selected region OCR finished.")
         return {
             "mode": "manual_region_ocr",
             "row": row,
-            "selection": selection,
+            "selection": worker_selection,
             "result": result,
         }
 
@@ -208,16 +227,14 @@ def complete_manual_region_ocr(window, payload):
     candidate["ambiguous"] = False
     candidate["validation_error"] = ""
     candidate["mapping_resolution"] = "Operator-selected PDF region"
-    selection["page_size"] = result.get("page_size", [])
-    try:
-        import fitz
-        with fitz.open(str(window.pdf_path)) as document:
-            page = document[int(selection["page_index"])]
-            selection["template_fingerprint"] = LabelLearningStore.page_template_fingerprint(
-                [float(page.rect.width), float(page.rect.height)], page.get_text("text")
-            )
-    except Exception:
-        selection["template_fingerprint"] = ""
+    selection["page_size"] = result.get(
+        "page_size", selection.get("page_size", [])
+    )
+    # The worker already captured the exact page fingerprint before OCR. Avoid
+    # reopening and reparsing a potentially large PDF in the GUI completion slot.
+    selection["template_fingerprint"] = str(
+        selection.get("template_fingerprint") or ""
+    )
     candidate["region_anchor"] = selection
     was_loading = getattr(window, "_loading_candidates", False)
     window._loading_candidates = True

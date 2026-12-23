@@ -18,23 +18,6 @@ def _enabled(name: str, default: bool = False) -> bool:
     return value.strip().casefold() in {"1", "true", "yes", "on"}
 
 
-def _runtime_status(loader, label: str) -> dict:
-    try:
-        result = loader()
-        return {
-            "name": label,
-            "available": bool(result.get("package_version") and result.get("model_files_found")),
-            "enabled": True,
-            "state": "ready" if result.get("package_version") and result.get("model_files_found") else "unavailable",
-            "details": result,
-        }
-    except Exception as exc:
-        return {
-            "name": label, "available": False, "enabled": True,
-            "state": "error", "reason": f"{type(exc).__name__}: {str(exc)[:240]}",
-        }
-
-
 def collect_engine_inventory() -> list[dict]:
     """Return truthful availability and activation status for every core module."""
     engines = [{
@@ -143,7 +126,7 @@ def compare_ocr_text(primary: str, independent: str) -> dict:
     # changed digit in a ten-digit account number can still score above 0.97.
     # Compare digit-bearing tokens independently and always route a mismatch
     # to review, even when the surrounding sentence is otherwise identical.
-    digit_token = re.compile(r"\\w*\\d\\w*", re.UNICODE)
+    digit_token = re.compile(r"\w*\d\w*", re.UNICODE)
     primary_identifiers = digit_token.findall(left)
     independent_identifiers = digit_token.findall(right)
     identifier_mismatch = primary_identifiers != independent_identifiers

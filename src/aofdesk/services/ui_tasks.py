@@ -6,6 +6,7 @@ Python data so the GUI thread can apply results safely after completion.
 from __future__ import annotations
 
 from pathlib import Path
+from math import isfinite
 
 
 def _com_initialize():
@@ -455,6 +456,82 @@ def make_print_render_task(html, printer):
 
     return task
 
+
+
+def _validated_region_rect(rect, page_size):
+    """Return a finite, positive rectangle fully inside its PDF page, or None."""
+    try:
+        values = [float(value) for value in rect]
+        width, height = (float(value) for value in page_size)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if len(values) != 4 or not all(isfinite(value) for value in values):
+        return None
+    if not isfinite(width) or not isfinite(height) or width <= 0 or height <= 0:
+        return None
+    x0, y0, x1, y1 = values
+    if x0 < 0 or y0 < 0 or x1 <= x0 or y1 <= y0:
+        return None
+    if x1 > width or y1 > height:
+        return None
+    return values
+
+
+def make_region_anchor_preview_task(pdf_path, form, rules):
+    """Find exact page-layout matches for saved region rules off the GUI thread."""
+    source = str(Path(pdf_path).expanduser().resolve())
+    selected_form = str(form or "*")
+    rule_snapshot = [dict(rule) for rule in (rules or []) if isinstance(rule, dict)]
+
+    def task(progress, cancel_token):
+        import fitz
+        from .learning import LabelLearningStore
+
+        cancel_token.raise_if_cancelled()
+        rules_by_fingerprint = {}
+        for rule in rule_snapshot:
+            anchor = rule.get("region_anchor") or {}
+            fingerprint = str(anchor.get("template_fingerprint") or "")
+            if (not fingerprint or not rule.get("enabled", True)
+                    or rule.get("form", "*") not in ("*", selected_form)):
+                continue
+            rules_by_fingerprint.setdefault(fingerprint, []).append(rule)
+
+        matches = []
+        with fitz.open(source) as document:
+            total = max(len(document), 1)
+            for page_index, page in enumerate(document):
+                cancel_token.raise_if_cancelled()
+                page_size = [float(page.rect.width), float(page.rect.height)]
+                fingerprint = LabelLearningStore.page_template_fingerprint(
+                    page_size, page.get_text("text")
+                )
+                for rule in rules_by_fingerprint.get(fingerprint, ()):
+                    cancel_token.raise_if_cancelled()
+                    anchor = rule.get("region_anchor") or {}
+                    normalized_rect = _validated_region_rect(
+                        anchor.get("rect") or [], page_size
+                    )
+                    if normalized_rect is None:
+                        continue
+                    matches.append({
+                        "page_index": page_index, "rect": normalized_rect,
+                        "page_size": page_size, "template_fingerprint": fingerprint,
+                        "alias": str(rule.get("alias", "")),
+                        "field": str(rule.get("field", "")),
+                        "target_sheet": str(rule.get("target_sheet") or "Data"),
+                        "target_cell": str(rule.get("target_cell", "")),
+                        "form": str(rule.get("form") or "*"),
+                    })
+                progress(
+                    "Saved region scan", page_index + 1, total, None,
+                    f"Checked page {page_index + 1} of {len(document)} for exact saved-layout matches.",
+                )
+        cancel_token.raise_if_cancelled()
+        return {"mode": "region_anchor_preview", "source": source,
+                "form": selected_form, "matches": matches}
+
+    return task
 
 
 def make_startup_asset_check_task(*, frozen=False):
