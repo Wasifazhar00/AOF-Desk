@@ -21,7 +21,7 @@ from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
 from aofdesk.services.reconcile import (
     compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
-    combine_identity_reconciliation, combine_identity_reconciliations,
+    combine_identity_reconciliation, compare_identity_sources,
 )
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
@@ -3395,17 +3395,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             for item in self.candidates
             if not item.get("review_only")
         ])
-        master_reconciliation = (
-            compare_identity(master_identity, incoming_identity)
-            if any(master_identity.get(key) for key in strong_keys)
-            else None
-        )
-        batch_reconciliation = (
-            compare_identity(self.customer_identity_baseline, incoming_identity)
-            if self.customer_identity_baseline else None
-        )
-        self.identity_baseline_reconciliation = combine_identity_reconciliations(
-            master_reconciliation, batch_reconciliation
+        self.identity_baseline_reconciliation = compare_identity_sources(
+            master_identity, incoming_identity, self.customer_identity_baseline
         )
         if (
             not self.identity_baseline_reconciliation
