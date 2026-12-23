@@ -27,8 +27,8 @@ _FIELD_ALIASES = {
         "Source of Funds", "Source of Income", "Source of Wealth",
         "Fund Provider", "Remitter", "Provider of Funds",
     ),
-    # Explicit labels used by the supplied bilingual NBP AOF and the user's
-    # Data master sheet. These are label-only aliases; values still pass
+    # Explicit sample-workbook labels and common document synonyms. These are
+    # label-only aliases; values still pass
     # through the normal semantic and confidence checks.
     "accounttitle": ("Title of Account", "Account Title", "Title"),
     "accountnumber": ("Account Number", "Account No", "Account No."),
