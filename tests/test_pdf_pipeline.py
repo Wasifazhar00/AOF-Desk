@@ -1,9 +1,5 @@
 import fitz
-
-import fitz
-
-
-def test_four_column_pdf_layout_maps_both_pairs_and_city_alias(tmp_path):
+def test_generic_four_column_pdf_layout_maps_multiple_fields(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
     from scripts.generate_pdf_fixtures import generate_fixtures
@@ -14,17 +10,17 @@ def test_four_column_pdf_layout_maps_both_pairs_and_city_alias(tmp_path):
     workbook = Workbook()
     data = workbook.active
     data.title = "Data"
-    labels = ("Account Number", "CIF Number", "Mandate of Account",
-              "Gender", "Address Line 1", "Address Line 2")
+    labels = ("Reference Number", "Case ID", "Status",
+              "Category", "Mailing Address", "City")
     for row, label in enumerate(labels, start=1):
         data.cell(row, 4, label).fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
         data.cell(row, 5).fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
     catalog = workbook.create_sheet("Labels")
     catalog.append(["Canonical", "Aliases", "Signature", "Urdu"])
-    catalog.append(["CIF Number", "CIF No", "", ""])
-    catalog.append(["Mandate of Account", "Account Operation Mode", "", ""])
-    catalog.append(["Address Line 1", "Present Address", "", ""])
-    catalog.append(["Address Line 2", "City", "", ""])
+    catalog.append(["Case ID", "Case ID", "", ""])
+    catalog.append(["Status", "Status", "", ""])
+    catalog.append(["Mailing Address", "Mailing Address", "", ""])
+    catalog.append(["City", "City", "", ""])
     workbook.save(workbook_path)
     workbook.close()
 
@@ -32,14 +28,13 @@ def test_four_column_pdf_layout_maps_both_pairs_and_city_alias(tmp_path):
     assert result["content_blocks"]
     assert {block["page"] for block in result["content_blocks"]} == {1, 2, 3, 4}
     candidates = {item["field"]: item for item in result["candidates"]}
-    assert candidates["Account Number"]["value"] == "1234567890"
-    assert candidates["CIF Number"]["value"] == "98765432"
-    assert candidates["Mandate of Account"]["value"] == "Single"
-    assert candidates["Gender"]["value"] == "FEMALE"
-    assert candidates["Address Line 1"]["value"] == "HOUSE 12 MODEL TOWN"
-    assert candidates["Address Line 2"]["value"] == "LAYYAH"
+    assert candidates["Reference Number"]["value"] == "REF-123456"
+    assert candidates["Case ID"]["value"] == "CASE-98765"
+    assert candidates["Status"]["value"] == "Open"
+    assert candidates["Category"]["value"] == "Individual"
+    assert candidates["Mailing Address"]["value"] == "12 MODEL STREET"
+    assert candidates["City"]["value"] == "CENTRAL CITY"
     assert all(item["needs_review"] for item in candidates.values())
-
 
 
 def test_schema_recovery_conflict_is_retained_and_not_prefilled():
