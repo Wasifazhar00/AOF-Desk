@@ -227,7 +227,7 @@ def test_verification_only_identity_evidence_can_block_conflicting_data_reading(
     assert result == {"cnic": ["11111-1111111-1", "22222-2222222-2"]}
 
 
-def test_manually_verified_review_only_identity_evidence_resolves_ocr_conflict():
+def test_manually_verified_review_only_identity_still_blocks_if_values_differ():
     result = identity_conflicts_from_candidates([
         {
             "field": "CNIC Number",
@@ -239,6 +239,26 @@ def test_manually_verified_review_only_identity_evidence_resolves_ocr_conflict()
         {
             "field": "CNIC Number",
             "value": "22222-2222222-2",
+            "review_only": True,
+            "manual_verified": True,
+            "confidence": 98,
+        },
+    ])
+    assert result == {"cnic": ["11111-1111111-1", "22222-2222222-2"]}
+
+
+def test_corrected_review_only_identity_evidence_resolves_ocr_conflict():
+    result = identity_conflicts_from_candidates([
+        {
+            "field": "CNIC Number",
+            "value": "11111-1111111-1",
+            "target_sheet": "Data",
+            "target_cell": "E6",
+            "confidence": 99,
+        },
+        {
+            "field": "CNIC Number",
+            "value": "11111 1111111 1",
             "review_only": True,
             "manual_verified": True,
             "confidence": 98,
