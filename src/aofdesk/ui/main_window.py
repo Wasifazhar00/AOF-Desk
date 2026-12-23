@@ -20,7 +20,7 @@ from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
 from aofdesk.services.reconcile import (
-    compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
+    candidates_to_identity, identity_conflicts_from_candidates,
     combine_identity_reconciliation, compare_identity_sources,
 )
 from aofdesk.services.applicants import review_applicant_structure
