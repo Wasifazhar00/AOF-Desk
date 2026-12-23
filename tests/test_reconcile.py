@@ -1,4 +1,6 @@
-from aofdesk.services.reconcile import compare_identity, candidates_to_identity
+from aofdesk.services.reconcile import (
+    compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
+)
 
 
 def test_conflicting_customer_identity_blocks_updates():
@@ -94,3 +96,34 @@ def test_account_holder_name_with_cnic_qualifier_is_not_misclassified_as_cnic():
         {"field": "CNIC Number", "value": "12345-1234567-1",
          "target_sheet": "Data", "target_cell": "F22"},
     ]) == {"name": "A Person", "cnic": "12345-1234567-1"}
+
+
+
+def test_conflicting_repeated_identity_readings_are_reported():
+    result = identity_conflicts_from_candidates([
+        {"field": "Account Number", "value": "123-456", "confidence": 99},
+        {"field": "Account No.", "value": "123456", "confidence": 98},
+        {"field": "Account Number", "value": "999-999", "confidence": 97},
+        {"field": "CNIC", "value": "11111-1111111-1", "confidence": 99},
+        {"field": "CNIC Number", "value": "11111 1111111 1", "confidence": 98},
+    ])
+    assert result == {"account_number": ["123-456", "999-999"]}
+
+
+def test_identity_conflict_scan_ignores_review_only_and_non_data_rows():
+    result = identity_conflicts_from_candidates([
+        {"field": "CNIC", "value": "11111-1111111-1", "review_only": True},
+        {"field": "CNIC", "value": "22222-2222222-2", "target_sheet": "Other"},
+        {"field": "CNIC", "value": "33333-3333333-3", "not_found": True},
+        {"field": "CNIC", "value": "44444-4444444-4", "ambiguous": True},
+    ])
+    assert result == {}
+
+
+def test_identity_conflict_scan_ignores_empty_and_non_identity_values():
+    result = identity_conflicts_from_candidates([
+        {"field": "Account Number", "value": ""},
+        {"field": "Branch Code", "value": "123"},
+        {"field": "Account Number", "value": "---"},
+    ])
+    assert result == {}
