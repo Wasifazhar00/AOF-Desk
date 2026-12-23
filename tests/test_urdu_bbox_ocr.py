@@ -109,7 +109,7 @@ def test_urdu_crop_cache_key_changes_when_indra_is_enabled(tmp_path, monkeypatch
     calls = []
     monkeypatch.setattr(
         urdu_bbox_ocr, "_run_best_urdu_pass",
-        lambda image: calls.append("tesseract") or {
+        lambda image, cancel_token=None: calls.append("tesseract") or {
             "text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True,
         },
     )
