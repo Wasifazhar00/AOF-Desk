@@ -2,7 +2,7 @@ name: NBP P0 extraction tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, deep-cleanup/2026-12-22]
   push:
     branches: [main]
     paths:
