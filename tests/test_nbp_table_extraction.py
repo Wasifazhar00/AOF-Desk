@@ -1406,3 +1406,45 @@ def test_remittance_section_context_survives_schema_mapping_for_identity_guard()
     )
     assert result[0]["section_context"] == "E REMITTNACE ANEXURE 10"
     assert identity_conflicts_from_candidates(result) == {}
+
+
+def test_urdu_only_fatca_subrow_is_recognized_as_alias_not_a_new_value_row():
+    from aofdesk.services.nbp_table_extraction import _urdu_only_subrow_aliases
+
+    aliases = _urdu_only_subrow_aliases([
+        ("ایف اے ٹی سی اے معلومات", (10, 40, 150, 60)),
+        ("", None),
+        ("ٹیکس شناختی نمبر", (200, 40, 320, 60)),
+        ("", None),
+    ])
+    assert aliases == {
+        0: "ایف اے ٹی سی اے معلومات",
+        2: "ٹیکس شناختی نمبر",
+    }
+
+
+def test_branch_manager_and_officer_name_values_are_not_discarded(monkeypatch):
+    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+
+    parts = CellParts(english="Occupation")
+    monkeypatch.setattr(
+        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        lambda *_args, **_kwargs: parts,
+    )
+    result = pair_table_row(
+        None, 1,
+        [("Occupation", (10, 10, 100, 30)), ("Branch Manager", (120, 10, 240, 30))],
+        (10, 10, 240, 30),
+    )
+    assert result
+    assert result[0]["english_label"] == "Occupation"
+    assert result[0]["value"] == "Branch Manager"
+
+
+def test_standalone_branch_furniture_is_still_filtered():
+    from aofdesk.services.nbp_table_extraction import pair_table_row
+
+    assert pair_table_row(
+        None, 1, [("Branch Manager", (10, 10, 120, 30))],
+        (10, 10, 120, 30),
+    ) == []
