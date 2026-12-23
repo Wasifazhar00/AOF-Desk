@@ -143,35 +143,6 @@ def _split_address_line_candidates(candidates: list[dict]) -> None:
     address2["semantic_inference"] = True
 
 
-def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
-    """Split the printed Branch: code/name header into its two Data destinations."""
-    match = re.search(
-        r"(?im)^\s*Branch\s*:\s*(?P<code>\d{2,8})\s*[-–—]\s*(?P<name>[^\r\n]+?)\s*(?=\s{2,}|$)",
-        page_text or "",
-    )
-    if not match:
-        return []
-    common = {
-        "urdu_label": "",
-        "source_english": "text",
-        "source_urdu": "none",
-        "source_value": "text",
-        "page": page_number,
-        "row_bbox": None,
-        "pairing_confidence": 1.0,
-        "english_confidence": 1.0,
-        "value_confidence": 1.0,
-        "urdu_confidence": None,
-    }
-    # The branch header includes a road suffix; the workbook's Branch Name
-    # destination is the branch locality selected by the operator.
-    branch_name = re.split(r"\s*[-–—]\s*", match.group("name").strip(), maxsplit=1)[0].strip()
-    return [
-        {**common, "english_label": "Branch Code", "value": match.group("code").strip()},
-        {**common, "english_label": "Branch Name", "value": branch_name},
-    ]
-
-
 def _is_review_only_rule(item: dict) -> bool:
     """Read an explicit workbook flag; support legacy target-cell markers on old files."""
     if item.get("review_only") is True:
