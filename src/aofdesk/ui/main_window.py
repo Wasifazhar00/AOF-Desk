@@ -35,7 +35,7 @@ from aofdesk.services.ui_tasks import (
     make_legacy_extraction_task, make_approximate_pdf_render_task,
     make_print_render_task, make_startup_asset_check_task,
 )
-from aofdesk.services.nbp_pipeline import run_nbp_extraction
+from aofdesk.services.pdf_pipeline import run_pdf_extraction
 from aofdesk.services.aof_workflow import (
     analyze_aof_candidates, auto_accept_eligible, export_candidates,
     write_reconciliation_report, append_batch_register, export_learning_audit,
@@ -587,7 +587,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             else:
                 os.environ.pop(environment_name, None)
 
-    def _should_ocr_urdu_labels(self, *, is_nbp_aof: bool, manually_requested: bool = False) -> bool:
+    def _should_ocr_urdu_labels(self, *, is_pdf_document: bool, manually_requested: bool = False) -> bool:
         """Use Urdu label OCR for every PDF profile when enabled, or on explicit retry."""
         if manually_requested:
             return True
@@ -2183,10 +2183,10 @@ class MainWindow(MainWindowPages, QMainWindow):
             # decide whether a PDF is supported or which pages are inspected.
             if workbook_path and Path(pdf_path).suffix.casefold() == ".pdf":
                 use_urdu_label_ocr = self._should_ocr_urdu_labels(
-                    is_nbp_aof=False,
+                    is_pdf_document=True,
                     manually_requested=ocr_urdu_labels,
                 )
-                result = run_nbp_extraction(
+                result = run_pdf_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
                     cancel_token=cancel_token,
@@ -2443,7 +2443,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             detected = result.get("effective_scope", result.get("detected_scope", "*"))
             if self.current_form_scope() in ("", "*") and detected not in ("", "*"):
                 self.form_scope_combo.setCurrentText(detected)
-            self._apply_nbp_extraction_result(result)
+            self._apply_pdf_extraction_result(result)
             pages = result["pages"]
             candidates = result["candidates"]
             schema = result["schema"]
@@ -2762,7 +2762,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if result.get("cancelled"):
             self._on_background_cancelled()
             return
-        self._apply_nbp_extraction_result(result)
+        self._apply_pdf_extraction_result(result)
         self.progress_bar.setValue(100)
         self.progress_stage.setText("Complete ✓")
         self.progress_eta.setText("")
@@ -3295,7 +3295,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.status.setText(f"Restored {changed} ignored PDF detection(s).")
 
     @_batch_candidate_table_updates
-    def _apply_nbp_extraction_result(self, result):
+    def _apply_pdf_extraction_result(self, result):
         self.pages = result["pages"]
         self.schema = result["schema"]
         self.candidates = result["candidates"]
@@ -3575,9 +3575,9 @@ class MainWindow(MainWindowPages, QMainWindow):
             ) + "\n\n"
         ) + (
             f"{len(self.pages)} pages · {total_words} native text words · "
-            f"{len(result['fields'])} paired NBP fields · {found} matched / "
+            f"{len(result['fields'])} paired PDF fields · {found} matched / "
             f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
-            "English values are read from native PDF text first. NBP Urdu label OCR uses cached "
+            "English values are read from native PDF text first. PDF Urdu label OCR uses cached "
             "bounding-box crops; mixed image regions are handled separately. Review every value "
             "against its page, provenance and source coordinates before approval."
         )
@@ -3599,9 +3599,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.applicant_review["issues"]
             )
         self.pdf_summary.setText(summary)
-        self.status.setText("NBP extraction complete · review values before updating Data")
+        self.status.setText("PDF extraction complete · review values before updating Data")
         self._workflow_complete(
-            "NBP extraction ready",
+            "PDF extraction ready",
             f"Prepared {len(data_candidates)} writable Data rows and {review_only_count} read-only PDF field detections. No read-only field can update Data.",
         )
 

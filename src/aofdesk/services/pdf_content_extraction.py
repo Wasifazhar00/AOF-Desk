@@ -1,4 +1,4 @@
-"""Offline NBP table extraction primitives for digitally generated PDFs.
+"""Offline PDF table extraction primitives for digitally generated PDFs.
 
 English text remains sourced from the PDF text layer. Urdu OCR is delegated to
 an injected crop reader so this module never performs page-wide OCR.
@@ -78,7 +78,7 @@ def split_cell_scripts(page: fitz.Page, bbox) -> CellParts:
                 chars = span.get("chars", [])
                 font_name = str(span.get("font", "")).casefold()
                 span_text = "".join(item.get("c", "") for item in chars)
-                # Some NBP PDFs have a broken ToUnicode map: Urdu glyphs are
+                # Some PDF PDFs have a broken ToUnicode map: Urdu glyphs are
                 # emitted as Greek/Latin symbols even though their visual font
                 # is the separate Arial Urdu run. Use that font boundary only
                 # as a fallback when non-ASCII glyphs occur.
@@ -645,21 +645,21 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
                    parts_cache: dict | None = None, source: str = "text",
                    source_confidence: float = 1.0,
                    ocr_diagnostics: dict | None = None) -> list[dict]:
-    """Pair one detected row using NBP Patterns A-F; retain blank value cells."""
+    """Pair one detected row using PDF Patterns A-F; retain blank value cells."""
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
         return []
     # Suppress only standalone page furniture. These phrases can be valid
     # field labels or values (for example, Occupation = Branch Manager).
     nonempty = [text.strip().casefold() for text, _ in cells if text.strip()]
-    furniture = {"© nbp", "print date & time", "officer name", "branch manager"}
+    furniture = {"© pdf", "print date & time", "officer name", "branch manager"}
     if len(nonempty) == 1 and nonempty[0] in furniture:
         return []
     if _is_section_header_row(cells):
         return []
 
     def inline_colon_result(text: str, bbox):
-        # Some NBP versions print a bilingual label followed by its value
+        # Some PDF versions print a bilingual label followed by its value
         # inside one merged cell, e.g. Urdu + "Account Opening Date: 09-12-2026".
         # The regular Pattern C parser expects Urdu after the value, so parse
         # the English font run as a conservative fallback.
@@ -772,7 +772,7 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
             english_confidence=source_confidence,
             value_confidence=source_confidence,
         ).to_dict()]
-    # NBP pages can place several label/value pairs on one visual row.
+    # PDF pages can place several label/value pairs on one visual row.
     # Keep the left-to-right pairing model but do not discard groups after
     # the second pair. An unmatched final label remains a blank candidate.
     pairs = [
@@ -895,7 +895,7 @@ def _page_text_dict_without_image_payload(page: fitz.Page) -> dict:
     return page_dict
 
 
-def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
+def extract_pdf_table_fields(pdf_path: str, *, ocr_reader: Callable | None = None,
                              ocr_urdu_labels: bool = False,
                              progress_cb: Callable | None = None,
                              cancel_token=None, diagnostics: dict | None = None,
@@ -1039,7 +1039,7 @@ def extract_nbp_table_fields(pdf_path: str, *, ocr_reader: Callable | None = Non
                     candidate_cells = [(text, bbox) for text, bbox in candidate_row if text or bbox]
                     if len(candidate_cells) >= 2:
                         # Every alternating pair starts with a label, including
-                        # third/fourth/etc. pairs in wide NBP rows.
+                        # third/fourth/etc. pairs in wide PDF rows.
                         label_indexes = list(range(0, len(candidate_cells), 2))
                     elif len(candidate_cells) == 1 and INLINE_PATTERN.match(candidate_cells[0][0]):
                         label_indexes = [0]
@@ -1595,7 +1595,7 @@ def extract_schema_guided_text_fields(
     return recovered
 
 
-def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
+def map_fields_to_schema(fields: list[dict], schema: list[dict],
                              label_catalog: dict | None = None,
                              learning_store=None, form: str = "*") -> list[dict]:
     """Map paired English PDF labels to Data destinations without order guessing."""

@@ -1,4 +1,4 @@
-"""Background-safe NBP AOF extraction orchestration with selective full-page OCR."""
+"""General-purpose PDF extraction orchestration with selective full-page OCR."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,76 +9,13 @@ import unicodedata
 import fitz
 
 from aofdesk.services.pdf_reader import ExtractedPage
-from aofdesk.services.nbp_table_extraction import (
-    extract_acroform_fields, extract_nbp_table_fields, extract_schema_guided_text_fields,
-    map_nbp_fields_to_schema,
+from aofdesk.services.pdf_content_extraction import (
+    extract_acroform_fields, extract_pdf_table_fields, extract_schema_guided_text_fields,
+    map_fields_to_schema,
 )
 from aofdesk.services.workbook_data import (
     read_data_extraction_schema, read_extraction_schema, read_label_catalog,
 )
-
-
-def is_nbp_aof_pdf(pdf_path: str | Path,
-                    workbook_path: str | Path | None = None) -> bool:
-    """Identify supported NBP AOFs, including scans, without broad scan routing.
-
-    Native-text PDFs use the printed AOF title. Image-only PDFs may use the
-    NBP route only when the selected workbook's Data schema contains several
-    independent, characteristic NBP fields. This keeps arbitrary scanned PDFs
-    on the legacy path while allowing a matching workbook to identify scans.
-    """
-    with fitz.open(pdf_path) as document:
-        if not 2 <= len(document) <= 6:
-            return False
-        text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
-        if re.search(r"account\s+opening(?:\s+form)?", text, re.I):
-            return True
-        # Scans can contain a small native text layer (page numbers, stamps,
-        # or a few selectable headings). Treat only substantial native text as
-        # a text PDF; sparse residue still permits schema-gated scan routing.
-        residual_text = re.sub(r"\s+", "", text)
-        if not workbook_path or len(residual_text) > 80:
-            return False
-
-    try:
-        schema = read_data_extraction_schema(workbook_path)
-    except Exception:
-        return False
-    distinctive = {
-        "accountnumber", "accounttype", "branchcode", "branchname",
-        "cnic", "cif", "iban", "titleofaccount", "dateofbirth",
-        "mobilenumber", "nameofcustomer",
-    }
-    # Common workbook/PDF shorthand is normalized to a small set of
-    # characteristic concepts. Generic labels such as "name" or "address"
-    # intentionally remain insufficient evidence on their own.
-    aliases = {
-        "accountno": "accountnumber",
-        "accountnum": "accountnumber",
-        "acctno": "accountnumber",
-        "customername": "nameofcustomer",
-        "applicantname": "nameofcustomer",
-        "nameofapplicant": "nameofcustomer",
-        "branch": "branchname",
-        "mobile": "mobilenumber",
-        "mobileno": "mobilenumber",
-        "cellno": "mobilenumber",
-        "contactnumber": "mobilenumber",
-        "dob": "dateofbirth",
-        "nationalid": "cnic",
-        "identitycardnumber": "cnic",
-        "customerid": "cif",
-        "accounttitle": "titleofaccount",
-    }
-    found = set()
-    for item in schema:
-        for key in ("field", "pdf_label"):
-            label = re.sub(r"[^a-z0-9]", "", str(item.get(key, "")).casefold())
-            canonical = aliases.get(label, label)
-            if canonical in distinctive:
-                found.add(canonical)
-    return len(found) >= 3
-
 
 
 def _unrequested_pdf_fields(fields: list[dict], schema: list[dict],
@@ -261,7 +198,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     """Expose useful PDF fields that have no Data destination, without making them writable."""
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.workbook_data import parse_occurrence
-    from aofdesk.services.nbp_table_extraction import (
+    from aofdesk.services.pdf_content_extraction import (
         _semantic_label_error, _semantic_value_error,
     )
 
@@ -491,7 +428,7 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
     return fields
 
 
-def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
+def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = False) -> dict:
@@ -570,7 +507,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         progress_cb("table layout", 0, 0, None,
                     "Detecting table rows and pairing native PDF labels with nearby values…")
     stage_started = time.perf_counter()
-    fields = extract_nbp_table_fields(
+    fields = extract_pdf_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
         diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
         skip_pages=skipped_pages,
@@ -642,7 +579,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         progress_cb("field matching", 0, 0, None,
                     "Matching extracted evidence to each required Data-sheet destination…")
     mapping_started = time.perf_counter()
-    candidates = map_nbp_fields_to_schema(
+    candidates = map_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
     # Carry the actual Data-sheet baseline into each candidate. A missing key
@@ -788,7 +725,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "diagnostics": diagnostics,
     }
 
-def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
+def run_pdf_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = False) -> dict:
@@ -834,7 +771,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         if cancel_token and cancel_token.is_cancelled():
             return {"cancelled": True}
         extraction_source = searchable_copy if scanned_indexes else source
-        result = _run_nbp_extraction_searchable(
+        result = _run_pdf_extraction_searchable(
             extraction_source,
             workbook,
             form_scope=form_scope,

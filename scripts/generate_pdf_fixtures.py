@@ -1,4 +1,4 @@
-"""Generate tiny, fully synthetic NBP AOF layout fixtures for offline tests."""
+"""Generate tiny, fully synthetic PDF document layout fixtures for offline tests."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +26,7 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     page.insert_text((45, 120), "Account Number", fontsize=9)
     page.insert_text((225, 120), "1234567890", fontsize=9)
     page.insert_text((45, 170), "Email", fontsize=9)
-    path = root / "nbp_pattern_A.pdf"
+    path = root / "document_pattern_A.pdf"
     doc.save(path, deflate=True)
     doc.close()
     created.append(path)
@@ -42,7 +42,7 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     for x, value in [(45, "Name"), (175, "Ali Khan"),
                      (305, "Mobile"), (435, "03001234567")]:
         page.insert_text((x, 120), value, fontsize=9)
-    path = root / "nbp_pattern_B.pdf"
+    path = root / "document_pattern_B.pdf"
     doc.save(path, deflate=True)
     doc.close()
     created.append(path)
@@ -57,17 +57,17 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
         page = doc.new_page(width=595, height=842)
         page.draw_rect(fitz.Rect(40, 90, 555, 150), color=(0, 0, 0), width=0.7)
         page.insert_text((45, 125), text, fontsize=10)
-        path = root / f"nbp_pattern_{pattern}.pdf"
+        path = root / f"document_pattern_{pattern}.pdf"
         doc.save(path, deflate=True)
         doc.close()
         created.append(path)
 
 
-    # Pattern E: NBP's real four-column layout (two independent
+    # Pattern E: PDF's real four-column layout (two independent
     # label/value pairs in one ruled row). All customer values are synthetic.
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
-    page.insert_text((40, 35), "National Bank of Pakistan - Account Opening Form", fontsize=10)
+    page.insert_text((40, 35), "General Document Extraction Fixture", fontsize=10)
     xs, ys = [40, 150, 275, 390, 555], [90, 135, 180, 225]
     for y in ys:
         _line(page, xs[0], y, xs[-1], y)
@@ -84,7 +84,7 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
             page.insert_text((xs[col_index] + 4, baseline), value, fontsize=7.5)
     for _ in range(3):
         doc.new_page(width=595, height=842)
-    path = root / "nbp_pattern_E_four_column_real_layout.pdf"
+    path = root / "document_pattern_E_four_column_real_layout.pdf"
     doc.save(path, deflate=True)
     doc.close()
     created.append(path)
@@ -96,7 +96,7 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="assets/nbp_aof_fixtures")
+    parser.add_argument("--output", default="assets/pdf_layout_fixtures")
     args = parser.parse_args()
     for fixture in generate_fixtures(args.output):
         print(fixture)

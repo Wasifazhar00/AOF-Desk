@@ -1,4 +1,4 @@
-"""Held-out NBP extraction benchmark. Reports aggregate metrics only; never prints field values."""
+"""Held-out PDF extraction benchmark. Reports aggregate metrics only; never prints field values."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-from aofdesk.services.nbp_pipeline import run_nbp_extraction
+from aofdesk.services.pdf_pipeline import run_pdf_extraction
 
 
 def normalize_value(value) -> str:
@@ -219,7 +219,7 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
         if not pdf_path.is_file():
             raise FileNotFoundError(f"Benchmark PDF is missing: {pdf_path.name}")
         expected = form.get("fields") or []
-        result = run_nbp_extraction(pdf_path, workbook)
+        result = run_pdf_extraction(pdf_path, workbook)
         metrics = score_form(expected, result["candidates"])
         totals["forms"] += 1
         for key in (
@@ -252,7 +252,7 @@ def run_benchmark(workbook: Path, truth_path: Path) -> dict:
             "all_forms_marked_held_out": True,
         },
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "benchmark_type": "held-out operator-verified NBP forms",
+        "benchmark_type": "held-out operator-verified PDF forms",
         "forms": totals["forms"],
         "expected_fields": totals["expected_fields"],
         "label_pairing_correct": totals["label_pairing_correct"],
@@ -295,7 +295,7 @@ def render_markdown(report: dict) -> str:
         return "N/A" if value is None else f"{value * 100:.2f}%"
 
     return "\n".join([
-        "# NBP held-out extraction benchmark",
+        "# PDF held-out extraction benchmark",
         "",
         f"- Generated (UTC): {report['generated_at_utc']}",
         f"- Forms: {report['forms']}",
@@ -339,7 +339,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workbook", required=True, type=Path, help="Local workbook containing the Data extraction schema.")
     parser.add_argument("--ground-truth", required=True, type=Path, help="Private operator-verified JSON ground truth.")
-    parser.add_argument("--output", type=Path, default=Path("nbp-benchmark-report.json"))
+    parser.add_argument("--output", type=Path, default=Path("pdf-benchmark-report.json"))
     args = parser.parse_args()
     report = run_benchmark(args.workbook.resolve(), args.ground_truth.resolve())
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

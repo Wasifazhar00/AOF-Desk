@@ -1,4 +1,4 @@
-from scripts.benchmark_nbp import score_form
+from scripts.benchmark_pdf import score_form
 
 
 def test_benchmark_scores_label_page_value_and_empty_correctness():
@@ -51,7 +51,7 @@ def test_benchmark_rejects_duplicate_candidates_as_ambiguous():
 
 
 def test_benchmark_qualification_requires_five_held_out_forms_and_100_fields():
-    from scripts.benchmark_nbp import benchmark_qualification
+    from scripts.benchmark_pdf import benchmark_qualification
 
     assert benchmark_qualification(1, 200, [True]) == "provisional"
     assert benchmark_qualification(5, 99, [True] * 5) == "provisional"

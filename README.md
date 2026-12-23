@@ -1,6 +1,6 @@
 # AOF Desk 0.3.0 release candidate
 
-Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX documents, text files and common raster images, then filling an Excel banking-form workbook. The selected document is the source of customer values; the workbook supplies the destination structure.
+Offline Windows 11 x64 desktop app for extracting structured content from PDFs, DOCX documents, text files and common raster images, then filling an Excel user-selected workbook. The selected document is the source of customer values; the workbook supplies the destination structure.
 
 ## Implemented in the current development build
 
@@ -10,13 +10,13 @@ Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX d
 - OCR performance defaults: scanned pages use 300-DPI mixed-language OCR plus two targeted fallback passes; automatic embedded-image OCR uses a bounded fast pass. The full six-pass 360-DPI fallback is disabled by default and can be enabled with `AOF_OCR_THOROUGH=1`. Indra's heavier multilingual second opinion is also disabled by default and requires explicit opt-in with `AOF_INDRA_SECOND_OPINION=1`.
 - Native PyMuPDF table detection is the default. LynxTSR is bundled as an optional structure-only second opinion but remains disabled by default until held-out AOF benchmarks pass; explicit opt-in is `AOF_LYNXTSR_ENABLED=1`. Repeated small embedded images are skipped as likely logos/watermarks, and repeated larger images are OCRed at most once per document.
 - Corrupted embedded-font text is excluded from field matching when the visible page is being OCR-processed, so symbol-like PDF text cannot silently outrank readable OCR candidates.
-- Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service. The NBP pipeline separately OCRs partial embedded-image regions; generic legacy PDFs with only a partial scan may require the manual Read selected PDF area recovery action.
+- Mixed English-label/Urdu-value lines remain Unicode text and can be reviewed without sending customer data to an online service. The PDF pipeline separately OCRs partial embedded-image regions; generic legacy PDFs with only a partial scan may require the manual Read selected PDF area recovery action.
 - **Data-first extraction:** every labelled destination in the workbook's `Data` sheet defines a field to search, including blank destination cells. `PDF_Extractor` supplies matching hints and value types only; it can never silently replace the Data field list. Additional PDF labels that are not mapped to Data are reported by label and page in the review summary; their customer values are not copied or approved automatically.
-- The supplied AOF workbook layout is detected across its D/E, G/H, and J/K label/value blocks (46 labelled destinations in the supplied template).
+- Workbook layouts are discovered from the selected workbook's configured destinations; no single form layout is required.
 - Exact labels can be found in the middle of a line, supporting two-column PDF rows.
 - English synonyms and Urdu printed labels are read from the workbook.
 - Per-field review with editable values and Keep / Update / Clear decisions, including bulk decision controls.
-- PDF-first customer data extraction: existing values in the Excel Data sheet are treated as potentially stale and are never compared with PDF identifiers or used to block extraction / saving.
+- PDF-first content extraction: existing values in the Excel Data sheet are treated as potentially stale and are never compared with PDF identifiers or used to block extraction / saving.
 - Local learned aliases, form scope, target sheet/cell overrides, and standalone rules for fields missing from `PDF_Extractor`.
 - Learning rules can be listed, removed, exported, and imported; every rule change first backs up the previous local rules file.
 - Timestamped workbook backup and restore, with per-original-template retention (latest 10, maximum 90 days). Transient app working copies are deleted after a successful save or confirmed customer reset; abandoned copies older than 30 days are cleaned up.
@@ -24,7 +24,7 @@ Offline Windows 11 x64 desktop app for extracting banking data from PDFs, DOCX d
 - Session identity reconciliation: subsequent PDFs are compared with the first reliable identified customer in the active session; a mismatch blocks saving until a new customer session is started. Stale source-workbook values are not used as identity baselines.
 - Sequential batch mode: queue multiple customer PDFs, review and save each customer separately, and create a fresh customer working copy between files.
 - Joint/minor applicant safeguards: applicant-specific Data fields are grouped by role; joint templates require separate primary/joint destinations, and minor templates require both minor and guardian/parent fields. The app blocks saving when the selected schema cannot safely represent those roles.
-- Banking-field validation for CNIC, Pakistani mobile numbers, Pakistan IBAN and dates; OCR candidates with low confidence or weak words require manual operator verification before Update.
+- Field-type-aware validation when the selected workbook defines a suitable validator; OCR candidates with low confidence or weak words require manual operator verification before Update.
 
 - New-output workbook saving with source protection and backup creation. When Microsoft Excel is installed, AOF Desk edits the isolated copy through Excel automation to preserve workbook-native shapes, drawings, VBA and print settings, then recalculates linked form formulas. If Excel automation is unavailable, a clearly warned compatibility save is offered; complex workbook objects may not survive that fallback.
 - Multi-sheet form selection and HTML preview. Selected-sheet PDF export uses Microsoft Excel's native print engine when installed; if Excel automation is unavailable, the app asks before producing a clearly labelled approximate PDF. The PDF matching profile is separate from output form selection.
@@ -77,11 +77,11 @@ See `docs/LEARNING_AND_RECOVERY.md`, `docs/OCR_ENGINE_NOTES.md`, and
 ## Offline OCR, manual recovery, and workbook safety
 
 - AOF Desk uses native PDF text where reliable and bundled Tesseract OCR with English (`eng`) and Urdu (`urd`) language data for scanned or damaged pages.
-- The NBP profile uses native English/Urdu text first and skips Urdu label-crop OCR when it is not requested. Use **Retry with Urdu OCR (slower)** only when the fast pass misses labels; crop results are cached.
+- The PDF profile uses native English/Urdu text first and skips Urdu label-crop OCR when it is not requested. Use **Retry with Urdu OCR (slower)** only when the fast pass misses labels; crop results are cached.
 - Borderless tables use a word-coordinate row/column fallback when PDF table detection finds no tables. Pairing confidence is calculated from geometry, proximity, alignment, and intervening text rather than fixed scores.
 - Mixed pages OCR partial embedded-image regions only; existing native text is preserved. Near-full-page scans remain on the separate scanned-page workflow.
 - The review grid shows per-field provenance, confidence, and source label/value bounding boxes. OCR calibration is applied to Urdu OCR scores only; seeded Urdu confusion rules are surfaced for review and never silently auto-correct text.
-- A held-out NBP benchmark harness reports label-to-value pairing accuracy, exact-match rate, and empty-value correctness without including customer values. Keep PDFs and ground truth local; see `benchmarks/README.md`.
+- A held-out PDF benchmark harness reports label-to-value pairing accuracy, exact-match rate, and empty-value correctness without including customer values. Keep PDFs and ground truth local; see `benchmarks/README.md`.
 - If automatic extraction misses a value, select the field row and draw a rectangle on the PDF page. The selected crop is processed locally with OCR.
 - You can also enter a verified correction in column J (`Verified Correction`) of the app-owned `AOF_Extraction` worksheet in the working copy, then load it into the review screen.
 - Reusable label mappings and page-relative region rules are saved only after explicit approval. Region rules are scoped to a form profile and checked against page size and label evidence before reuse.

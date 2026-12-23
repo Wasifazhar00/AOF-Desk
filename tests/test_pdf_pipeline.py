@@ -1,50 +1,13 @@
 import fitz
 
-from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf
+import fitz
 
 
-def test_nbp_profile_requires_four_pages_and_nbp_identity(tmp_path):
-    path = tmp_path / "nbp.pdf"
-    document = fitz.open()
-    for index in range(4):
-        page = document.new_page()
-        if index == 0:
-            page.insert_text((40, 40), "National Bank of Pakistan - Account Opening Form")
-    document.save(path)
-    document.close()
-    assert is_nbp_aof_pdf(path)
-
-
-
-def test_nbp_title_routes_two_to_six_page_variants(tmp_path):
-    for page_count in (2, 6):
-        path = tmp_path / f"nbp-{page_count}.pdf"
-        document = fitz.open()
-        for index in range(page_count):
-            page = document.new_page()
-            if index == 0:
-                page.insert_text((40, 40), "National Bank of Pakistan - Account Opening Form")
-        document.save(path)
-        document.close()
-        assert is_nbp_aof_pdf(path)
-
-def test_other_four_page_pdf_does_not_enter_nbp_pipeline(tmp_path):
-    path = tmp_path / "other.pdf"
-    document = fitz.open()
-    for _ in range(4):
-        document.new_page()
-    document.save(path)
-    document.close()
-    assert not is_nbp_aof_pdf(path)
-
-
-
-
-def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
+def test_four_column_pdf_layout_maps_both_pairs_and_city_alias(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
-    from scripts.generate_nbp_fixtures import generate_fixtures
-    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+    from scripts.generate_pdf_fixtures import generate_fixtures
+    from aofdesk.services.pdf_pipeline import run_pdf_extraction
 
     fixture = generate_fixtures(tmp_path / "pdfs")[-1]
     workbook_path = tmp_path / "master.xlsx"
@@ -65,7 +28,7 @@ def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
     workbook.save(workbook_path)
     workbook.close()
 
-    result = run_nbp_extraction(fixture, workbook_path)
+    result = run_pdf_extraction(fixture, workbook_path)
     candidates = {item["field"]: item for item in result["candidates"]}
     assert candidates["Account Number"]["value"] == "1234567890"
     assert candidates["CIF Number"]["value"] == "98765432"
@@ -78,8 +41,8 @@ def test_four_column_nbp_layout_maps_both_pairs_and_city_alias(tmp_path):
 
 
 def test_schema_recovery_conflict_is_retained_and_not_prefilled():
-    from aofdesk.services.nbp_pipeline import _merge_recovered_fields
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_pipeline import _merge_recovered_fields
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     fields = [{
         "english_label": "Account Number", "urdu_label": "اکاؤنٹ نمبر",
@@ -94,7 +57,7 @@ def test_schema_recovery_conflict_is_retained_and_not_prefilled():
         "source_value": "schema_guided_native_text",
     }]
     _merge_recovered_fields(fields, recovered)
-    candidate = map_nbp_fields_to_schema(fields, [{
+    candidate = map_fields_to_schema(fields, [{
         "field": "Account Number", "pdf_label": "Account Number", "target_cell": "E5",
     }])[0]
     assert fields[0]["recovery_conflict"] is True
@@ -105,7 +68,7 @@ def test_schema_recovery_conflict_is_retained_and_not_prefilled():
 
 
 def test_bilingual_urdu_parenthetical_does_not_create_false_recovery_conflict():
-    from aofdesk.services.nbp_pipeline import _merge_recovered_fields
+    from aofdesk.services.pdf_pipeline import _merge_recovered_fields
 
     fields = [{
         "english_label": "Account Type", "urdu_label": "",
@@ -126,7 +89,7 @@ def test_bilingual_urdu_parenthetical_does_not_create_false_recovery_conflict():
 
 
 def test_mojibake_urdu_parenthetical_does_not_create_false_recovery_conflict():
-    from aofdesk.services.nbp_pipeline import _merge_recovered_fields
+    from aofdesk.services.pdf_pipeline import _merge_recovered_fields
 
     fields = [{
         "english_label": "Account Type", "urdu_label": "",
@@ -147,7 +110,7 @@ def test_mojibake_urdu_parenthetical_does_not_create_false_recovery_conflict():
 
 
 def test_unrequested_pdf_fields_are_reported_without_customer_values():
-    from aofdesk.services.nbp_pipeline import _unrequested_pdf_fields
+    from aofdesk.services.pdf_pipeline import _unrequested_pdf_fields
 
     fields = [
         {"english_label": "Account Type", "value": "Current", "page": 1},
@@ -165,8 +128,8 @@ def test_unrequested_pdf_fields_are_reported_without_customer_values():
 def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
-    from scripts.generate_nbp_fixtures import generate_fixtures
-    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+    from scripts.generate_pdf_fixtures import generate_fixtures
+    from aofdesk.services.pdf_pipeline import run_pdf_extraction
 
     fixture = generate_fixtures(tmp_path / "pdfs")[2]
     workbook_path = tmp_path / "master.xlsx"
@@ -181,7 +144,7 @@ def test_pipeline_maps_native_english_into_data_schema(tmp_path):
     workbook.save(workbook_path)
     workbook.close()
 
-    result = run_nbp_extraction(fixture, workbook_path)
+    result = run_pdf_extraction(fixture, workbook_path)
     account_type = next(item for item in result["candidates"]
                         if item["field"] == "Account Type")
     assert account_type["value"] == "Current", "candidate=%r fields=%r schema=%r" % (account_type, result["fields"], result["schema"])
@@ -193,9 +156,9 @@ def test_pipeline_maps_native_english_into_data_schema(tmp_path):
 def test_pipeline_does_not_read_or_return_stale_data_identity(tmp_path, monkeypatch):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
-    from scripts.generate_nbp_fixtures import generate_fixtures
+    from scripts.generate_pdf_fixtures import generate_fixtures
     from aofdesk.services import workbook_data
-    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+    from aofdesk.services.pdf_pipeline import run_pdf_extraction
 
     fixture = generate_fixtures(tmp_path / "pdfs")[2]
     workbook_path = tmp_path / "master.xlsx"
@@ -216,13 +179,13 @@ def test_pipeline_does_not_read_or_return_stale_data_identity(tmp_path, monkeypa
         raise AssertionError("Reusable Data values must not be loaded as an identity baseline.")
 
     monkeypatch.setattr(workbook_data, "read_master_identity", fail_if_stale_identity_is_read)
-    result = run_nbp_extraction(fixture, workbook_path)
+    result = run_pdf_extraction(fixture, workbook_path)
     assert "master_identity" not in result
 
 
 def test_branch_header_splits_code_and_name_without_ambiguity():
-    from aofdesk.services.nbp_pipeline import _branch_header_fields
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_pipeline import _branch_header_fields
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     fields = _branch_header_fields(
         "SPECIMEN SIGNATURE CARD\n\nBranch: 1894 - CHOWK AZAM-LAYYAH ROAD     Date: 09-12-2026",
@@ -236,7 +199,7 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
         {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
         {"field": "Branch Code", "pdf_label": "Branch", "target_cell": "H7"},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == [
         "CHOWK AZAM", "1894"
     ]
@@ -244,7 +207,7 @@ def test_branch_header_splits_code_and_name_without_ambiguity():
 
 
 def test_only_workbook_configured_verify_only_fields_are_shown():
-    from aofdesk.services.nbp_pipeline import _review_only_candidates
+    from aofdesk.services.pdf_pipeline import _review_only_candidates
 
     fields = [
         {"english_label": "Account Operation Mode", "value": "Single", "page": 2,
@@ -274,7 +237,7 @@ def test_only_workbook_configured_verify_only_fields_are_shown():
 
 
 def test_review_only_skips_same_source_already_assigned_to_data_but_keeps_other_occurrence():
-    from aofdesk.services.nbp_pipeline import _review_only_candidates
+    from aofdesk.services.pdf_pipeline import _review_only_candidates
 
     fields = [
         {"english_label": "Account Operation Mode", "value": "Single", "page": 2,
@@ -303,10 +266,10 @@ def test_review_only_skips_same_source_already_assigned_to_data_but_keeps_other_
 
 def test_learning_urdu_alias_and_field_type_hint_are_used_for_mapping_and_validation(tmp_path):
     from aofdesk.services.learning import LabelLearningStore
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     store = LabelLearningStore(tmp_path / "rules.json")
-    store.teach("Printed CNIC", "National ID", form="NBP", target_sheet="Data",
+    store.teach("Printed CNIC", "National ID", form="PDF", target_sheet="Data",
                 target_cell="E13", urdu_alias="شناختی نمبر", field_type="CNIC")
     fields = [{
         "english_label": "Unknown printed heading",
@@ -326,14 +289,14 @@ def test_learning_urdu_alias_and_field_type_hint_are_used_for_mapping_and_valida
         "value_type": "Text",
         "occurrence": 1,
     }]
-    candidates = map_nbp_fields_to_schema(fields, schema, learning_store=store, form="NBP")
+    candidates = map_fields_to_schema(fields, schema, learning_store=store, form="PDF")
     assert candidates[0]["value"] == ""
     assert candidates[0]["value_type"] == "CNIC"
     assert candidates[0]["validation_error"]
 
 
 def test_unrequested_account_opening_date_is_removed_before_mapping():
-    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+    from aofdesk.services.pdf_pipeline import _exclude_unrequested_fields
 
     fields = [
         {"english_label": "Account Opening Date", "value": "09-12-2026", "page": 1},
@@ -348,7 +311,7 @@ def test_unrequested_account_opening_date_is_removed_before_mapping():
 
 
 def test_branch_name_is_normalized_to_chowk_azam():
-    from aofdesk.services.nbp_pipeline import _branch_header_fields
+    from aofdesk.services.pdf_pipeline import _branch_header_fields
 
     fields = _branch_header_fields("Branch: 1894 - CHOWK AZAM-LAYYAH ROAD", 4)
     assert [(item["english_label"], item["value"]) for item in fields] == [
@@ -358,7 +321,7 @@ def test_branch_name_is_normalized_to_chowk_azam():
 
 
 def test_address_line_one_is_trimmed_when_city_is_separately_mapped():
-    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+    from aofdesk.services.pdf_pipeline import _split_address_line_candidates
 
     candidates = [
         {"field": "Address Line 1", "value": "WARD NO 4 FATEH PUR ROAD CHOWK AZAM LAYYAH",
@@ -391,7 +354,7 @@ def test_prepopulated_data_identity_is_not_an_extraction_blocker():
     assert set(result["conflicts"]) == {"account_number", "cif", "cnic"}
 
 def test_address_city_suffix_requires_a_token_separator():
-    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+    from aofdesk.services.pdf_pipeline import _split_address_line_candidates
 
     candidates = [
         {"field": "Address Line 1", "value": "MALAYYAH STREET"},
@@ -407,78 +370,8 @@ def test_address_city_suffix_requires_a_token_separator():
     _split_address_line_candidates(candidates)
     assert candidates[0]["value"] == "WARD 4"
 
-def test_image_only_nbp_pdf_uses_matching_data_schema(monkeypatch, tmp_path):
-    import aofdesk.services.nbp_pipeline as pipeline
-
-    path = tmp_path / "scanned-aof.pdf"
-    document = fitz.open()
-    for _ in range(4):
-        document.new_page()
-    document.save(path)
-    document.close()
-    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
-        {"field": "Account Number", "pdf_label": "Account Number"},
-        {"field": "CNIC", "pdf_label": "CNIC"},
-        {"field": "Branch Code", "pdf_label": "Branch"},
-    ])
-    assert pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")
-
-
-def test_image_only_unrelated_pdf_does_not_use_nbp_pipeline(monkeypatch, tmp_path):
-    import aofdesk.services.nbp_pipeline as pipeline
-
-    path = tmp_path / "scanned-other.pdf"
-    document = fitz.open()
-    for _ in range(4):
-        document.new_page()
-    document.save(path)
-    document.close()
-    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
-        {"field": "Customer Name", "pdf_label": "Name"},
-        {"field": "Address", "pdf_label": "Address"},
-    ])
-    assert not pipeline.is_nbp_aof_pdf(path, tmp_path / "other.xlsx")
-
-
-def test_scanned_aof_routing_accepts_sparse_native_text_and_schema_aliases(monkeypatch, tmp_path):
-    import aofdesk.services.nbp_pipeline as pipeline
-
-    path = tmp_path / "scanned-aof-with-stamps.pdf"
-    document = fitz.open()
-    for index in range(4):
-        page = document.new_page()
-        if index in (0, 2):
-            page.insert_text((30, 30), f"Page {index + 1}")
-    document.save(path)
-    document.close()
-    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
-        {"field": "Account No", "pdf_label": "Acct No"},
-        {"field": "Customer Name", "pdf_label": "Applicant Name"},
-        {"field": "Mobile No", "pdf_label": "Cell No"},
-    ])
-    assert pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")
-
-
-def test_scanned_aof_routing_rejects_substantial_unrelated_native_text(monkeypatch, tmp_path):
-    import aofdesk.services.nbp_pipeline as pipeline
-
-    path = tmp_path / "native-unrelated.pdf"
-    document = fitz.open()
-    for index in range(4):
-        page = document.new_page()
-        page.insert_text((30, 30), ("General customer application information " * 8) + str(index))
-    document.save(path)
-    document.close()
-    monkeypatch.setattr(pipeline, "read_data_extraction_schema", lambda _path: [
-        {"field": "Account No", "pdf_label": "Account No"},
-        {"field": "Customer Name", "pdf_label": "Customer Name"},
-        {"field": "Mobile No", "pdf_label": "Mobile No"},
-    ])
-    assert not pipeline.is_nbp_aof_pdf(path, tmp_path / "nbp.xlsx")
-
-
 def test_complete_one_line_address_is_split_across_two_data_fields_without_loss():
-    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+    from aofdesk.services.pdf_pipeline import _split_address_line_candidates
 
     candidates = [
         {"field": "Address Line 1", "value": "HOUSE 12, MODEL TOWN, LAYYAH",
@@ -497,7 +390,7 @@ def test_complete_one_line_address_is_split_across_two_data_fields_without_loss(
 
 
 def test_one_line_address_without_punctuation_splits_at_word_boundary():
-    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+    from aofdesk.services.pdf_pipeline import _split_address_line_candidates
 
     candidates = [
         {"field": "Address Line 1", "value": "HOUSE 12 MODEL TOWN NEAR MAIN ROAD"},
@@ -511,7 +404,7 @@ def test_one_line_address_without_punctuation_splits_at_word_boundary():
 
 
 def test_address_split_does_not_overwrite_an_existing_separate_city():
-    from aofdesk.services.nbp_pipeline import _split_address_line_candidates
+    from aofdesk.services.pdf_pipeline import _split_address_line_candidates
 
     candidates = [
         {"field": "Address Line 1", "value": "HOUSE 12, MODEL TOWN, LAYYAH"},
@@ -524,7 +417,7 @@ def test_address_split_does_not_overwrite_an_existing_separate_city():
 
 
 def test_invalid_verify_only_occurrence_is_visible_as_review_warning():
-    from aofdesk.services.nbp_pipeline import _review_only_candidates
+    from aofdesk.services.pdf_pipeline import _review_only_candidates
 
     fields = [{
         "english_label": "CNIC Number",
@@ -552,7 +445,7 @@ def test_invalid_verify_only_occurrence_is_visible_as_review_warning():
 
 
 def test_account_opening_date_is_retained_when_workbook_schema_maps_it():
-    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+    from aofdesk.services.pdf_pipeline import _exclude_unrequested_fields
 
     fields = [
         {"english_label": "Account Opening Date", "value": "2026-12-01"},
@@ -564,7 +457,7 @@ def test_account_opening_date_is_retained_when_workbook_schema_maps_it():
 
 
 def test_account_opening_date_remains_excluded_without_workbook_destination():
-    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+    from aofdesk.services.pdf_pipeline import _exclude_unrequested_fields
 
     fields = [{"english_label": "Account Opening Date", "value": "2026-12-01"}]
     assert _exclude_unrequested_fields(fields, []) == []
