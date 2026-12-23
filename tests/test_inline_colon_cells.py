@@ -1,6 +1,6 @@
 import fitz
 
-from aofdesk.services.nbp_table_extraction import pair_table_row
+from aofdesk.services.pdf_content_extraction import pair_table_row
 
 
 def test_inline_date_inside_single_merged_cell_is_split_into_label_and_value():
@@ -61,7 +61,7 @@ def test_regular_two_cell_pattern_a_keeps_an_empty_value_cell():
 
 
 def test_full_table_extractor_reads_date_from_merged_first_row(tmp_path, monkeypatch):
-    from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
+    from aofdesk.services.pdf_content_extraction import extract_nbp_table_fields
 
     monkeypatch.setenv("AOF_LYNXTSR_ENABLED", "0")
     path = tmp_path / "merged-date-aof.pdf"
