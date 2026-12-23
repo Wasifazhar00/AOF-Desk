@@ -486,6 +486,7 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     pipeline_started = time.perf_counter()
     stage_timings = {}
     pages = []
+    content_blocks = []
     stage_started = time.perf_counter()
     with fitz.open(pdf_path) as document:
         total_pages = len(document)
@@ -493,6 +494,22 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
             if cancel_token and cancel_token.is_cancelled():
                 return {"cancelled": True}
             text = page.get_text("text", sort=True) or ""
+            # Preserve complete page-level text blocks and geometry separately
+            # from field candidates. This is the schema-independent content
+            # layer used for review, search and future structured exports.
+            for block in page.get_text("blocks", sort=True) or []:
+                if len(block) < 5:
+                    continue
+                block_text = str(block[4] or "").strip()
+                if not block_text:
+                    continue
+                content_blocks.append({
+                    "page": index + 1,
+                    "bbox": tuple(float(value) for value in block[:4]),
+                    "text": block_text,
+                    "source": "pdf_text_layer",
+                    "needs_review": False,
+                })
             # The text layer has already been extracted; avoid asking MuPDF
             # to parse the same page a second time just to count words.
             word_count = len(text.split())
@@ -527,6 +544,9 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "stage_timings": stage_timings,
         "document_profile": document_profile,
         "aof_structure": preliminary_structure,
+        "content_block_count": len(content_blocks),
+        "native_text_characters": sum(len(page.text or "") for page in pages),
+        "native_text_words": sum(page.word_count for page in pages),
     }
 
     # Load the workbook schema before pairing so a second, schema-guided pass can
@@ -764,6 +784,7 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     return {
         "cancelled": False,
         "pages": pages,
+        "content_blocks": content_blocks,
         "fields": fields,
         "schema": schema,
         "candidates": candidates,
