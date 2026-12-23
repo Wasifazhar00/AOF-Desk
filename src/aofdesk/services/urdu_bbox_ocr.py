@@ -74,7 +74,7 @@ def _preprocess(image: Image.Image) -> Image.Image:
     return binary.resize((binary.width * 2, binary.height * 2), Image.Resampling.NEAREST)
 
 
-def _run_urdu(image: Image.Image, psm: int) -> dict:
+def _run_urdu(image: Image.Image, psm: int, cancel_token=None) -> dict:
     binary = bundled_tesseract()
     if binary is None:
         raise RuntimeError("Bundled Tesseract executable is missing.")
@@ -83,7 +83,9 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
     if not model.is_file():
         raise RuntimeError("Bundled Urdu traineddata is missing.")
     from aofdesk.services.ocr import _run_tesseract_image_to_data
-    data = _run_tesseract_image_to_data(image, binary, "urd", psm)
+    data = _run_tesseract_image_to_data(
+        image, binary, "urd", psm, cancel_token=cancel_token
+    )
     words, scores = [], []
     for word, raw in zip(data.get("text", []), data.get("conf", []), strict=True):
         word = str(word).strip()
@@ -102,18 +104,24 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
     }
 
 
-def _run_best_urdu_pass(image: Image.Image) -> dict:
+def _run_best_urdu_pass(image: Image.Image, cancel_token=None) -> dict:
     """Run a primary Urdu pass and spend extra passes only on weak evidence."""
-    primary = _run_urdu(image, 7)
+    if cancel_token and cancel_token.is_cancelled():
+        raise InterruptedError("Urdu OCR cancelled before recognition started.")
+    primary = _run_urdu(image, 7, cancel_token=cancel_token)
     results = [primary]
     # Most label crops are short, single-line regions. PSM 7 is the cheapest
     # appropriate first pass; PSM 6 is reserved for weak/empty recognition.
     if not primary.get("text") or float(primary.get("confidence") or 0) < 85:
-        results.append(_run_urdu(image, 6))
+        if cancel_token and cancel_token.is_cancelled():
+            raise InterruptedError("Urdu OCR cancelled between recognition passes.")
+        results.append(_run_urdu(image, 6, cancel_token=cancel_token))
     if not any(item.get("text") and float(item.get("confidence") or 0) >= 45
                for item in results):
         # PSM 13 can recover isolated labels that the normal layouts discard.
-        results.append(_run_urdu(image, 13))
+        if cancel_token and cancel_token.is_cancelled():
+            raise InterruptedError("Urdu OCR cancelled between recognition passes.")
+        results.append(_run_urdu(image, 13, cancel_token=cancel_token))
     best = max(
         results,
         key=lambda item: (bool(item["text"]), float(item["confidence"])),
@@ -160,8 +168,10 @@ def _run_best_urdu_pass(image: Image.Image) -> dict:
 
 
 def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
-                  normalized_urdu_hint: str = "") -> dict:
+                  normalized_urdu_hint: str = "", cancel_token=None) -> dict:
     """Render and OCR one Urdu label crop only (300 DPI); never render a full page."""
+    if cancel_token and cancel_token.is_cancelled():
+        raise InterruptedError("Urdu OCR cancelled before crop rendering.")
     path = Path(pdf_path).expanduser().resolve()
     rect = tuple(round(float(value), 1) for value in bbox)
     if len(rect) != 4 or rect[2] <= rect[0] or rect[3] <= rect[1]:
@@ -191,7 +201,7 @@ def ocr_urdu_bbox(pdf_path: str | Path, page_index: int, bbox,
         pixmap = page.get_pixmap(clip=clip, dpi=300, alpha=False)
         image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
     prepared = _preprocess(image)
-    result = _run_best_urdu_pass(prepared)
+    result = _run_best_urdu_pass(prepared, cancel_token=cancel_token)
     # Indra is a heavier second opinion and runs only when enabled and the
     # primary Urdu reading is weak or disagrees across layout passes.
     if (indra_enabled

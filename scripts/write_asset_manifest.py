@@ -10,10 +10,6 @@ from pathlib import Path
 def build_manifest(bundle_root: Path) -> dict:
     required_assets = [
         "urdu_wordlist.txt", "urdu_confusion_matrix.json", "ocr_calibration.json",
-        "nbp_aof_fixtures/nbp_pattern_A.pdf",
-        "nbp_aof_fixtures/nbp_pattern_B.pdf",
-        "nbp_aof_fixtures/nbp_pattern_C.pdf",
-        "nbp_aof_fixtures/nbp_pattern_D.pdf",
     ]
     for relative in required_assets:
         if not (bundle_root / "assets" / relative).is_file():

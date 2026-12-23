@@ -26,7 +26,7 @@ def test_raw_line_fallback_recovers_short_labels_when_psm6_and_7_are_empty(monke
         13: {"text": "اکاؤنٹ نمبر", "confidence": 72.0, "psm": 13},
     }
 
-    def fake_run(image, psm):
+    def fake_run(image, psm, cancel_token=None):
         calls.append(psm)
         return outputs[psm]
 
@@ -83,7 +83,7 @@ def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     }
     calls = []
 
-    def fake_run(image, psm):
+    def fake_run(image, psm, cancel_token=None):
         calls.append(psm)
         return outputs[psm]
 
@@ -109,7 +109,7 @@ def test_urdu_crop_cache_key_changes_when_indra_is_enabled(tmp_path, monkeypatch
     calls = []
     monkeypatch.setattr(
         urdu_bbox_ocr, "_run_best_urdu_pass",
-        lambda image: calls.append("tesseract") or {
+        lambda image, cancel_token=None: calls.append("tesseract") or {
             "text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True,
         },
     )
@@ -143,7 +143,7 @@ def test_indra_second_opinion_is_not_called_when_not_opted_in(tmp_path, monkeypa
     document.close()
     monkeypatch.setattr(
         urdu_bbox_ocr, "_run_best_urdu_pass",
-        lambda image: {"text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True},
+        lambda image, cancel_token=None: {"text": "اکاؤنٹ", "confidence": 20.0, "disagreement": True},
     )
 
     result = urdu_bbox_ocr.ocr_urdu_bbox(path, 0, (5, 5, 80, 40))
@@ -156,7 +156,7 @@ def test_high_confidence_primary_urdu_pass_skips_redundant_fallback(monkeypatch)
     from aofdesk.services import urdu_bbox_ocr
 
     calls = []
-    def fake_run(image, psm):
+    def fake_run(image, psm, cancel_token=None):
         calls.append(psm)
         return {"text": "اکاؤنٹ نمبر", "confidence": 93.0, "psm": psm}
 
@@ -164,3 +164,17 @@ def test_high_confidence_primary_urdu_pass_skips_redundant_fallback(monkeypatch)
     result = urdu_bbox_ocr._run_best_urdu_pass(Image.new("L", (100, 30), 255))
     assert calls == [7]
     assert result["psm"] == 7
+
+
+def test_urdu_crop_ocr_stops_before_render_when_cancelled():
+    from PIL import Image
+    import pytest
+    from aofdesk.services.urdu_bbox_ocr import _run_best_urdu_pass
+
+    class Cancelled:
+        @staticmethod
+        def is_cancelled():
+            return True
+
+    with pytest.raises(InterruptedError, match="cancelled"):
+        _run_best_urdu_pass(Image.new("L", (100, 30), 255), cancel_token=Cancelled())

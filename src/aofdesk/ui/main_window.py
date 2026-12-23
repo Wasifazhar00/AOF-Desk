@@ -35,7 +35,7 @@ from aofdesk.services.ui_tasks import (
     make_legacy_extraction_task, make_approximate_pdf_render_task,
     make_print_render_task, make_startup_asset_check_task,
 )
-from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf, run_nbp_extraction
+from aofdesk.services.pdf_pipeline import run_pdf_extraction
 from aofdesk.services.aof_workflow import (
     analyze_aof_candidates, auto_accept_eligible, export_candidates,
     write_reconciliation_report, append_batch_register, export_learning_audit,
@@ -587,7 +587,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             else:
                 os.environ.pop(environment_name, None)
 
-    def _should_ocr_urdu_labels(self, *, is_nbp_aof: bool, manually_requested: bool = False) -> bool:
+    def _should_ocr_urdu_labels(self, *, manually_requested: bool = False) -> bool:
         """Use Urdu label OCR for every PDF profile when enabled, or on explicit retry."""
         if manually_requested:
             return True
@@ -2178,29 +2178,20 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
 
         def task(progress, cancel_token):
-            # PDF profile detection also opens/reads the document, so it belongs
-            # in this worker rather than the GUI event handler.
-            is_nbp_profile = bool(
-                workbook_path
-                and Path(pdf_path).suffix.casefold() == ".pdf"
-                and is_nbp_aof_pdf(pdf_path, workbook_path)
-            )
-            use_urdu_label_ocr = self._should_ocr_urdu_labels(
-                is_nbp_aof=is_nbp_profile,
-                manually_requested=ocr_urdu_labels,
-            )
-            if (
-                workbook_path
-                and Path(pdf_path).suffix.casefold() == ".pdf"
-                and (is_nbp_profile or use_urdu_label_ocr)
-            ):
-                result = run_nbp_extraction(
+            # Every PDF uses the same schema-independent document extraction
+            # pipeline. Workbook labels are optional mapping hints; they do not
+            # decide whether a PDF is supported or which pages are inspected.
+            if workbook_path and Path(pdf_path).suffix.casefold() == ".pdf":
+                use_urdu_label_ocr = self._should_ocr_urdu_labels(
+                    manually_requested=ocr_urdu_labels,
+                )
+                result = run_pdf_extraction(
                     pdf_path, workbook_path, form_scope=form_scope,
                     learning_store=learning_store, progress_cb=progress,
                     cancel_token=cancel_token,
                     ocr_urdu_labels=use_urdu_label_ocr,
                 )
-                return {"mode": "nbp", "result": result}
+                return {"mode": "pdf", "result": result}
             return legacy_task(progress, cancel_token)
         try:
             self.progress_controller.start(task)
@@ -2451,7 +2442,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             detected = result.get("effective_scope", result.get("detected_scope", "*"))
             if self.current_form_scope() in ("", "*") and detected not in ("", "*"):
                 self.form_scope_combo.setCurrentText(detected)
-            self._apply_nbp_extraction_result(result)
+            self._apply_pdf_extraction_result(result)
             pages = result["pages"]
             candidates = result["candidates"]
             schema = result["schema"]
@@ -2770,7 +2761,7 @@ class MainWindow(MainWindowPages, QMainWindow):
         if result.get("cancelled"):
             self._on_background_cancelled()
             return
-        self._apply_nbp_extraction_result(result)
+        self._apply_pdf_extraction_result(result)
         self.progress_bar.setValue(100)
         self.progress_stage.setText("Complete ✓")
         self.progress_eta.setText("")
@@ -3302,9 +3293,91 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.filter_review_candidates()
         self.status.setText(f"Restored {changed} ignored PDF detection(s).")
 
+    def show_extracted_document_text(self):
+        """Show complete page text independently of workbook field mapping."""
+        from PySide6.QtWidgets import QTextBrowser
+
+        pages = getattr(self, "pages", []) or []
+        blocks = getattr(self, "document_content_blocks", []) or []
+        if not pages and not blocks:
+            QMessageBox.information(
+                self, "PDF text not available",
+                "Run PDF extraction first. The full-text view is populated from every processed page.",
+            )
+            return
+
+        by_page = {}
+        for block in blocks:
+            try:
+                page_number = int(block.get("page") or 0)
+            except (TypeError, ValueError):
+                continue
+            if page_number > 0 and str(block.get("text") or "").strip():
+                by_page.setdefault(page_number, []).append(block)
+
+        page_sections = []
+        for index, page in enumerate(pages, start=1):
+            page_number = int(getattr(page, "page_number", index) or index)
+            page_blocks = sorted(
+                by_page.get(page_number, []),
+                key=lambda item: (
+                    float((item.get("bbox") or (0, 0, 0, 0))[1]),
+                    float((item.get("bbox") or (0, 0, 0, 0))[0]),
+                ),
+            )
+            page_text = "\\n".join(
+                str(item.get("text") or "").strip() for item in page_blocks
+            ).strip() or str(getattr(page, "text", "") or "").strip()
+            if any(item.get("source") == "full_page_ocr" for item in page_blocks):
+                source = "OCR text · verify against the page"
+            elif any(item.get("source") == "urdu_crop_ocr" for item in page_blocks):
+                source = "Embedded PDF text + Urdu OCR labels · verify"
+            else:
+                source = "Embedded PDF text"
+            page_sections.append(f"===== PAGE {page_number} · {source} =====\\n{page_text}")
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Full extracted PDF text")
+        dialog.resize(960, 720)
+        layout = QVBoxLayout(dialog)
+        browser = QTextBrowser(dialog)
+        browser.setOpenExternalLinks(False)
+        browser.setPlainText("\\n\\n".join(page_sections))
+        layout.addWidget(browser, 1)
+        actions = QHBoxLayout()
+        export_button = QPushButton("Export text…", dialog)
+        def export_text():
+            target, _selected = QFileDialog.getSaveFileName(
+                dialog, "Export extracted PDF text", "extracted_document.txt",
+                "Text files (*.txt);;All files (*)",
+            )
+            if not target:
+                return
+            try:
+                Path(target).write_text(browser.toPlainText(), encoding="utf-8")
+            except OSError as exc:
+                QMessageBox.warning(
+                    dialog, "Text export failed",
+                    explain_error(exc, "Saving extracted PDF text"),
+                )
+        export_button.clicked.connect(export_text)
+        copy_button = QPushButton("Copy all text", dialog)
+        copy_button.clicked.connect(
+            lambda: QApplication.clipboard().setText(browser.toPlainText())
+        )
+        close_button = QPushButton("Close", dialog)
+        close_button.clicked.connect(dialog.accept)
+        actions.addWidget(export_button)
+        actions.addWidget(copy_button)
+        actions.addStretch()
+        actions.addWidget(close_button)
+        layout.addLayout(actions)
+        dialog.exec()
+
     @_batch_candidate_table_updates
-    def _apply_nbp_extraction_result(self, result):
+    def _apply_pdf_extraction_result(self, result):
         self.pages = result["pages"]
+        self.document_content_blocks = result.get("content_blocks", [])
         self.schema = result["schema"]
         self.candidates = result["candidates"]
         from aofdesk.services.field_semantics import review_group_for_field
@@ -3366,8 +3439,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             and not item.get("ambiguous")
             and not item.get("not_found")
-            # Verification-only identity rows are read-only evidence, not
-            # writable Data destinations. Keep them in the conflict scan.
+            and not item.get("review_only")
             and item.get("confidence") is not None
             # Identity comparison is a safety gate, not an approval to write.
             # Include high-quality native-text identifiers even when their
@@ -3582,12 +3654,12 @@ class MainWindow(MainWindowPages, QMainWindow):
                 f"{name}: {count}" for name, count in status_counts.items()
             ) + "\n\n"
         ) + (
-            f"{len(self.pages)} pages · {total_words} native text words · "
-            f"{len(result['fields'])} paired NBP fields · {found} matched / "
+            f"{len(self.pages)} pages · {total_words} PDF words indexed · "
+            f"{len(result['fields'])} paired PDF fields · {found} matched / "
             f"{len(self.schema)} Data fields searched · {review_only_count} extra PDF fields shown read-only. "
-            "English values are read from native PDF text first. NBP Urdu label OCR uses cached "
-            "bounding-box crops; mixed image regions are handled separately. Review every value "
-            "against its page, provenance and source coordinates before approval."
+            "Native text is preferred; OCR supplements scanned or weak-text pages and Urdu label regions. "
+            "Review every proposed value against its page, provenance and source coordinates. "
+            "Use View full PDF text to inspect or export the complete extracted page content."
         )
         unrequested = result.get("diagnostics", {}).get("unrequested_pdf_fields", [])
         if unrequested:
@@ -3607,9 +3679,9 @@ class MainWindow(MainWindowPages, QMainWindow):
                 self.applicant_review["issues"]
             )
         self.pdf_summary.setText(summary)
-        self.status.setText("NBP extraction complete · review values before updating Data")
+        self.status.setText("PDF extraction complete · review values before updating Data")
         self._workflow_complete(
-            "NBP extraction ready",
+            "PDF extraction ready",
             f"Prepared {len(data_candidates)} writable Data rows and {review_only_count} read-only PDF field detections. No read-only field can update Data.",
         )
 

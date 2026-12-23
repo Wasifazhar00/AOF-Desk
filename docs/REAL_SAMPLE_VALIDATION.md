@@ -1,7 +1,7 @@
-# NBP sample validation notes
+# PDF sample validation notes
 
 Date: 2026-12-18  
-Inputs: user-supplied four-page NBP digital account-opening PDF and
+Inputs: user-supplied four-page PDF digital account-opening PDF and
 `AOF_Auto_Latest_v13.xlsx`. The source files and customer values are not
 included in this repository.
 
@@ -30,7 +30,7 @@ contains a codepoint-to-base-letter mapping.
 
 The Data sheet in the supplied sample was already populated with a different
 customer identity from the PDF. No values were written to the supplied file.
-The NBP pipeline now returns the existing Data identity so the UI can block
+The PDF pipeline now returns the existing Data identity so the UI can block
 first-PDF updates when account number, CIF or CNIC conflicts. Starting **New
 customer** creates the app-owned clean working copy and intentionally clears
 only configured Data destination cells.
@@ -47,12 +47,12 @@ funds-provider details, and e-remittance details.
 This is a sample applicability check, not an automated pairing-accuracy score.
 It does **not** establish the >=95% production acceptance threshold. The exact
 pairing accuracy and Urdu character error rate still require a manually
-transcribed, independently checked gold set across representative NBP PDFs.
+transcribed, independently checked gold set across representative PDF PDFs.
 
 ## Safety and outstanding validation
 
 - No source workbook or source PDF is modified by the application.
-- Existing Data identity is checked before the first NBP review; a mismatch
+- Existing Data identity is checked before the first PDF review; a mismatch
   blocks saving until the operator starts a clean customer session or uses a
   workbook that matches the PDF.
 - Branch code and branch name are parsed separately from the printed

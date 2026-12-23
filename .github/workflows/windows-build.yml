@@ -1,4 +1,4 @@
-name: AOF Desk — Windows x64 package validation
+name: AOF Desk — Portable Windows x64 validation
 
 run-name: "AOF Desk — Windows x64 package validation"
 
@@ -14,7 +14,6 @@ on:
       - "tests/**"
       - "scripts/**"
       - "assets/**"
-      - "installer/**"
       - "docs/INDRA_MODEL_LICENSE.txt"
       - "docs/INDRA_PERSONAL_USE.md"
   push:
@@ -27,7 +26,6 @@ on:
       - "tests/**"
       - "scripts/**"
       - "assets/**"
-      - "installer/**"
       - "docs/INDRA_MODEL_LICENSE.txt"
       - "docs/INDRA_PERSONAL_USE.md"
 
@@ -50,15 +48,9 @@ jobs:
       - name: Build, test, and bundle offline OCR
         shell: powershell
         run: ./scripts/build_windows.ps1
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: AOF-Desk-Windows-x64-Validation-Installer
-          path: dist/installer/AOF-Desk-Setup-x64.exe
-          if-no-files-found: error
       - name: Upload portable application folder
         uses: actions/upload-artifact@v4
         with:
-          name: AOF-Desk-Windows-x64-Validation-Portable
+          name: AOF-Desk-Portable-Windows-x64-Validation-Portable
           path: dist/AOF-Desk/
           if-no-files-found: error

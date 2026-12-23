@@ -1,4 +1,4 @@
-# AOF Desk — Product Requirements (Approved Defaults)
+# AOF-Desk — Product Requirements (Approved Defaults)
 
 These decisions were confirmed by the product owner on 17 December 2026. They are normative requirements for the user workflow, not optional suggestions.
 
@@ -20,7 +20,7 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 
 ## 3. Repeated labels: Ask (default)
 
-- When one printed label can map to multiple Data destinations, AOF Desk must not silently assign values by occurrence order or guess based only on page order.
+- When one printed label can map to multiple Data destinations, AOF-Desk must not silently assign values by occurrence order or guess based only on page order.
 - Show the relevant candidate occurrences with page, nearby context/section, source label, and extracted value.
 - Ask the user to select the correct occurrence for each destination, or to leave it unresolved.
 - A special deterministic split is allowed only for a documented, tested rule (for example, a combined Branch Code–Branch Name line) and must remain visible in review.
@@ -56,7 +56,7 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 - Detect line breaks, field boundaries, Urdu and English location terms, and nearby labels. Do not concatenate both parts into one cell or shift Tehsil/District into Address Line 1.
 - If the source has a single combined address, split only using a clear printed boundary or an operator-confirmed rule. Show both proposed parts in review.
 
-## 8. Hybrid bilingual PDF extraction and matching
+## 8. General multilingual PDF content extraction and matching
 
 - Use both embedded-PDF text extraction and OCR. Run text extraction first where available, and OCR on scanned pages or regions with missing/poor text; allow both sources to contribute candidates.
 - Support English and Urdu labels and values. Normalize common Urdu/Arabic character variants, punctuation, whitespace, OCR confusions, and right-to-left text ordering without changing the displayed source evidence.
@@ -67,7 +67,7 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 
 ## 9. Local learning without AI
 
-- Do not include an AI mode, cloud model, local LLM, semantic model, or AI assistant. AOF Desk must use deterministic extraction, explicit mappings, OCR, and operator-approved rules.
+- Do not include an AI mode, cloud model, local LLM, semantic model, or AI assistant. AOF-Desk must use deterministic extraction, explicit mappings, OCR, and operator-approved rules.
 - Learn only after the operator confirms a correction or mapping. Store the observed PDF label, canonical Data field, form/profile, destination sheet/cell, page/region anchor where available, nearby non-customer section context, and rule version.
 - Never store customer values, extracted identity data, source PDF text, screenshots, or workbook contents in the learning store.
 - Reuse a learned rule only when its form/profile and visual/context anchor match. If the layout differs, the rule is ambiguous, or the anchor cannot be found, ask the operator rather than guessing.
@@ -99,7 +99,7 @@ These decisions were confirmed by the product owner on 17 December 2026. They ar
 
 - The primary deliverable must be a genuinely portable Windows x64 package that runs without a conventional installation, Python installation, developer tools, or internet access.
 - The portable package must be usable from a USB drive or copied folder on another compatible Windows PC. It must not depend on the original build machine's paths, registry entries, or user profile.
-- Provide a clear launcher (for example, AOF Desk.exe), a concise README/Quick Start, and a predictable folder structure.
+- Provide a clear launcher (for example, AOF-Desk.exe), a concise README/Quick Start, and a predictable folder structure.
 - Do not require administrator privileges for ordinary use where Windows and the chosen storage location permit it. Explain any unavoidable Windows security prompt or permission limitation accurately.
 - Keep the core executable and required runtime compact. Avoid bundling duplicate libraries, unused assets, debug symbols, test data, caches, or development files in the user-facing portable package.
 - Bundle the required OCR engines and language data for supported offline English and Urdu recognition. Do not silently require internet downloads during normal operation.
@@ -162,7 +162,7 @@ A release is not considered compliant until tests and a Windows acceptance run v
 
 ## 17. Source workbook isolation and offline operation
 
-- Immediately after a workbook is selected, create a separate working copy and use only that copy for app operations. The source workbook must remain byte-for-byte unchanged by AOF Desk.
+- Immediately after a workbook is selected, create a separate working copy and use only that copy for app operations. The source workbook must remain byte-for-byte unchanged by AOF-Desk.
 - Add app-owned sheets only to the working copy. Existing source form sheets, formulas, print areas, page setup, and VBA must be preserved in the copy; do not create or rewrite existing form sheets.
 - The final reviewed workbook must be saved as another new output file, based on the working copy. Never save reviewed values over the selected source workbook or the initial working copy.
 - Do not add an in-app automatic update checker or network-based update feature. Normal use and OCR must work fully offline.

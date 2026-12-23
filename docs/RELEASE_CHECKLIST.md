@@ -17,7 +17,7 @@ A successful CI build proves packaging and automated tests pass, not full produc
 - Python tests pass on Windows 11 x64.
 - PyInstaller bundles the desktop UI and PDF/workbook dependencies.
 - Tesseract executable and only the English/Urdu language models used by the app are included.
-- Inno Setup produces the x64 installer and CI uploads installer and portable artifacts.
+- CI produces and uploads only the portable Windows x64 folder; no installer is built.
 
 ## Clean Windows 11 x64 acceptance
 
@@ -61,7 +61,7 @@ installation test have passed.
 - Verify approved rules are stored beside the portable executable when writable and fall back to LOCALAPPDATA when the app folder is read-only. Verify rules and their recent snapshots migrate from the legacy root-level `AOF-Desk-Data/label_rules.json` location without deleting the old copy.
 - Verify the portable folder launches from USB on a clean Windows x64 machine without Python, installation, or internet access.
 - Verify no AI mode, cloud OCR, telemetry, or automatic update checker is present.
-- Record actual portable and installer sizes; confirm the build no longer collects every PySide6, fitz, and openpyxl submodule indiscriminately.
+- Record the actual portable folder size and component breakdown; confirm the build no longer collects every PySide6, fitz, and openpyxl submodule indiscriminately.
 
 ## Phase 2 hardening checks
 
@@ -84,8 +84,8 @@ installation test have passed.
 - The Windows build checks that Tesseract can load both `eng` and `urd` from the bundled `tessdata` directory before producing release artifacts.
 - OCR traineddata is fetched from a pinned `tessdata_best` commit so language models are reproducible between builds.
 - PyInstaller excludes optional Qt modules and unrelated heavy OCR/ML packages; verify the built app still opens, previews, prints, exports and performs OCR.
-- The build produces `RELEASE-SIZES.txt` with the actual portable-folder and installer sizes.
-- The packaged executable is launched for a startup smoke test; the installer is silently installed, launched, and uninstalled in an isolated Windows runner directory.
+- The build produces `RELEASE-SIZES.txt` with the actual portable-folder and component sizes.
+- The packaged portable executable is launched for a startup smoke test and the extracted folder is tested from writable and read-only locations.
 - A read-only install-folder test verifies mutable learning data falls back to `%LOCALAPPDATA%/AOF Desk` while writable portable copies continue storing data beside the executable.
 - Every common file, workbook, Data schema, OCR, and review-sheet failure displays a stable error code and actionable recovery steps.
 - A not-found field with page marker `—` can open manual region selection safely, starting at PDF page 1.
@@ -128,7 +128,7 @@ installation test have passed.
 
 ## Coordinated extraction-engine acceptance
 
-- On every digital NBP form, verify native PyMuPDF extraction and word coordinates remain the primary source.
+- On every digital PDF document, verify native PyMuPDF extraction and word coordinates remain the primary source.
 - Confirm every detected native table receives a LynxTSR second opinion; verify model output is accepted only when native-token coverage is at least 98%, structural pairing improves, and no inline label/value field would be replaced.
 - Confirm all usable Urdu label crops are OCR-checked automatically, including clean-looking native Urdu; native text remains primary when it is valid.
 - Deliberately create a disagreement between native Urdu and Tesseract/Indra; confirm all readings are shown and the field requires operator review.

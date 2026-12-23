@@ -4,8 +4,8 @@ from aofdesk.services.workbook_data import read_data_extraction_schema, read_mas
 
 
 
-def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
-    path = tmp_path / "aof-master.xlsx"
+def test_master_data_reads_dynamic_label_value_blocks(tmp_path):
+    path = tmp_path / "generic-master.xlsx"
     wb = Workbook()
     ws = wb.active
     ws.title = "Data"
@@ -13,12 +13,12 @@ def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
 
     label_fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     for label_cell, value_cell, label, value in [
-        ("D1", "E1", "Account Number", "4520105044"),
-        ("D2", "E2", "Customer Name", "EXAMPLE PERSON"),
-        ("G1", "H1", "Branch Name", "CHOWK AZAM"),
-        ("G2", "H2", "Branch Code", "001"),
-        ("J1", "K1", "Remitter Name", "EXAMPLE PERSON"),
-        ("J2", "K2", "Remitter CNIC", "12345"),
+        ("B1", "C1", "Reference Number", "REF-2048-A"),
+        ("B2", "C2", "Customer Name", "EXAMPLE PERSON"),
+        ("E1", "F1", "Project Code", "PRJ-001"),
+        ("E2", "F2", "Region", "North"),
+        ("H1", "I1", "Start Date", "01/12/2026"),
+        ("H2", "I2", "Email Address", "person@example.test"),
     ]:
         ws[label_cell] = label
         ws[label_cell].fill = label_fill
@@ -29,12 +29,12 @@ def test_aof_master_layout_reads_all_three_label_value_blocks(tmp_path):
     values = read_master_data(path)
 
     assert values == {
-        "Account Number": "4520105044",
+        "Reference Number": "REF-2048-A",
         "Customer Name": "EXAMPLE PERSON",
-        "Branch Name": "CHOWK AZAM",
-        "Branch Code": "001",
-        "Remitter Name": "EXAMPLE PERSON",
-        "Remitter CNIC": "12345",
+        "Project Code": "PRJ-001",
+        "Region": "North",
+        "Start Date": "01/12/2026",
+        "Email Address": "person@example.test",
     }
 
 def test_data_sheet_labels_are_fallback_targets(tmp_path):
@@ -124,13 +124,13 @@ def test_repeated_data_label_uses_second_pdf_occurrence(tmp_path):
         {"target_cell": "E1", "pdf_label": "Present Address", "value_type": "Addr2"},
         {"target_cell": "H1", "pdf_label": "City", "value_type": "CityProv"},
     ])
-    assert schema[0]["pdf_label"] == "City"
+    assert schema[0]["pdf_label"] == "Present Address"
     assert schema[0]["occurrence"] == 1
     assert schema[1]["occurrence"] == 1
 
 
-def test_known_nbp_mandate_hint_is_corrected_to_account_operation_mode(tmp_path):
-    path = tmp_path / "nbp-hints.xlsx"
+def test_configured_pdf_label_hints_are_preserved_without_form_overrides(tmp_path):
+    path = tmp_path / "label-hints.xlsx"
     wb = Workbook()
     data = wb.active
     data.title = "Data"
@@ -156,11 +156,11 @@ def test_known_nbp_mandate_hint_is_corrected_to_account_operation_mode(tmp_path)
         {"field": "Contact No. (Other)", "target_cell": "H1", "pdf_label": "Contact No"},
     ])
     by_target = {item["target_cell"]: item for item in schema}
-    assert by_target["E1"]["pdf_label"] == "Account Operation Mode"
-    assert by_target["H1"]["pdf_label"] == "Other Contact No"
+    assert by_target["E1"]["pdf_label"] == "Customer Type"
+    assert by_target["H1"]["pdf_label"] == "Contact No"
 
 
-def test_iban_label_catalog_includes_nbp_bilingual_variant(tmp_path):
+def test_iban_label_catalog_uses_only_workbook_supplied_aliases(tmp_path):
     from aofdesk.services.workbook_data import read_label_catalog
 
     path = tmp_path / "labels.xlsx"
@@ -175,4 +175,35 @@ def test_iban_label_catalog_includes_nbp_bilingual_variant(tmp_path):
     wb.close()
 
     catalog = read_label_catalog(path)
-    assert "IBAN (IBAN)" in catalog["IBAN"]
+    assert catalog["IBAN"] == ["IBAN", "IBAN Number"]
+
+
+def test_generic_schema_does_not_drop_valid_fields_containing_heading_words(tmp_path):
+    from openpyxl.styles import PatternFill
+
+    path = tmp_path / "section-words.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    label_fill = PatternFill(fill_type="solid", fgColor="D9EAF7")
+    for label_cell, value_cell, label, value, style_value in [
+        ("B1", "C1", "Tax Information", None, True),
+        ("B2", "C2", "Policy Number", "POL-100", True),
+        ("E1", "F1", "Section Number", "SEC-4", True),
+        ("E2", "F2", "Reference Number", "REF-9", True),
+        ("H1", "I1", "CUSTOMER INFORMATION", None, False),
+        ("H2", "I2", "Full Name", "Alex Morgan", True),
+    ]:
+        ws[label_cell] = label
+        ws[label_cell].fill = label_fill
+        if value is not None:
+            ws[value_cell] = value
+        if style_value:
+            ws[value_cell].fill = PatternFill(fill_type="solid", fgColor="FFFFFF")
+    wb.save(path)
+    wb.close()
+
+    fields = {item["field"] for item in read_data_extraction_schema(path)}
+    assert {"Tax Information", "Policy Number", "Section Number",
+            "Reference Number", "Full Name"} <= fields
+    assert "CUSTOMER INFORMATION" not in fields

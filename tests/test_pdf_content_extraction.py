@@ -1,7 +1,7 @@
 import fitz
 import pytest
 
-from aofdesk.services.nbp_table_extraction import (
+from aofdesk.services.pdf_content_extraction import (
     INLINE_PATTERN, extract_acroform_fields, is_urdu_char, split_cell_scripts,
 )
 
@@ -13,7 +13,7 @@ def test_urdu_unicode_ranges_are_recognized():
 
 
 def test_geometry_gap_threshold_adapts_to_compact_table_columns():
-    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+    from aofdesk.services.pdf_content_extraction import _rows_from_word_boxes
 
     words = [
         (0, 10, 20, 20, "Account"),
@@ -31,7 +31,7 @@ def test_geometry_gap_threshold_adapts_to_compact_table_columns():
 
 
 def test_schema_label_tokenizer_preserves_urdu_aliases():
-    from aofdesk.services.nbp_table_extraction import _schema_label_tokens
+    from aofdesk.services.pdf_content_extraction import _schema_label_tokens
 
     assert _schema_label_tokens("رقم الحساب") == ["رقم", "الحساب"]
     assert _schema_label_tokens("CNIC نمبر") == ["cnic", "نمبر"]
@@ -85,7 +85,7 @@ class FakeTablePage:
 
 
 def test_pattern_a_keeps_empty_value_and_page_provenance():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
     fields = pair_table_row(
         FakeTablePage(), 4,
         [("Account Numberاکاؤنٹ نمبر", (0, 0, 100, 20)), ("", (100, 0, 300, 20))],
@@ -100,7 +100,7 @@ def test_pattern_a_keeps_empty_value_and_page_provenance():
 
 
 def test_pattern_b_pairs_both_label_value_pairs():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
     fields = pair_table_row(
         FakeTablePage(), 2,
         [
@@ -114,7 +114,7 @@ def test_pattern_b_pairs_both_label_value_pairs():
 
 
 def test_pattern_c_emits_inline_value_and_pattern_d_is_skipped():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
     page = FakeTablePage()
     field = pair_table_row(
         page, 1, [("Account Type: Current(اکاؤنٹ کی قسم)", (0, 0, 300, 20))],
@@ -132,7 +132,7 @@ def test_pattern_c_emits_inline_value_and_pattern_d_is_skipped():
 
 
 def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Title of Account", "pdf_label": "Title of Account",
@@ -159,7 +159,7 @@ def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
          "source_english": "text", "source_urdu": "ocr", "source_value": "text",
          "row_bbox": (1, 60, 10, 70)},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert [candidate["page"] for candidate in candidates] == [1, 1, 2]
     assert candidates[2]["value"] == ""
     assert candidates[2]["not_found"] is False
@@ -168,8 +168,8 @@ def test_schema_mapping_keeps_empty_values_and_repeated_page_provenance():
 
 
 def test_pairing_confidence_is_independent_from_urdu_ocr_score(monkeypatch):
-    import aofdesk.services.nbp_table_extraction as extraction
-    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+    import aofdesk.services.pdf_content_extraction as extraction
+    from aofdesk.services.pdf_content_extraction import CellParts, pair_table_row
 
     monkeypatch.setattr(
         extraction, "_cached_cell_parts",
@@ -189,9 +189,9 @@ def test_pairing_confidence_is_independent_from_urdu_ocr_score(monkeypatch):
     assert fields[0]["urdu_confidence"] == 32
     assert fields[0]["source_urdu"] == "ocr"
 
-def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
-    from scripts.generate_nbp_fixtures import generate_fixtures
-    from aofdesk.services.nbp_table_extraction import split_cell_scripts
+def test_cell_parts_captures_inline_document_category_value(tmp_path):
+    from scripts.generate_pdf_fixtures import generate_fixtures
+    from aofdesk.services.pdf_content_extraction import split_cell_scripts
 
     fixture = generate_fixtures(tmp_path)[2]
     with fitz.open(fixture) as document:
@@ -199,15 +199,15 @@ def test_cell_parts_captures_inline_pattern_c_value(tmp_path):
         blocks = page.get_text("dict")["blocks"]
         line = next(
             line for block in blocks for line in block.get("lines", [])
-            if "Account Type:" in "".join(span.get("text", "") for span in line.get("spans", []))
+            if "Document Category:" in "".join(span.get("text", "") for span in line.get("spans", []))
         )
         parts = split_cell_scripts(page, line["bbox"])
-    assert parts.english == "Account Type"
+    assert parts.english == "Document Category"
     assert parts.value == "Current"
 
 
 def test_three_column_row_keeps_unpaired_final_label_as_blank():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
 
     fields = pair_table_row(
         None, 2,
@@ -222,7 +222,7 @@ def test_three_column_row_keeps_unpaired_final_label_as_blank():
 
 
 def test_garbled_urdu_font_run_isolated_even_without_arabic_unicode():
-    from aofdesk.services.nbp_table_extraction import split_cell_scripts
+    from aofdesk.services.pdf_content_extraction import split_cell_scripts
 
     class FontRunPage:
         def get_text(self, mode, **kwargs):
@@ -245,7 +245,7 @@ def test_garbled_urdu_font_run_isolated_even_without_arabic_unicode():
 
 def test_table_rows_collapses_repeated_colspan_geometry_without_losing_blank_value():
     from types import SimpleNamespace
-    from aofdesk.services.nbp_table_extraction import _table_rows
+    from aofdesk.services.pdf_content_extraction import _table_rows
 
     label = (10.0, 10.0, 100.0, 30.0)
     wide_value = (100.0, 10.0, 300.0, 30.0)
@@ -266,7 +266,7 @@ def test_table_rows_collapses_repeated_colspan_geometry_without_losing_blank_val
 
 def test_table_rows_preserves_two_independent_label_value_pairs():
     from types import SimpleNamespace
-    from aofdesk.services.nbp_table_extraction import _table_rows
+    from aofdesk.services.pdf_content_extraction import _table_rows
 
     rects = [
         (0.0, 0.0, 50.0, 20.0),
@@ -292,7 +292,7 @@ def test_table_rows_preserves_two_independent_label_value_pairs():
 
 
 def test_specific_alias_wins_over_a_shared_generic_alias():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
@@ -304,14 +304,14 @@ def test_specific_alias_wins_over_a_shared_generic_alias():
         {"english_label": "Branch Code", "value": "1894", "page": 4,
          "pairing_confidence": 1.0, "source_value": "text"},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == ["CHOWK AZAM", "1894"]
     assert not any(item["ambiguous"] for item in candidates)
 
 
 
 def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     fields = [
         {"english_label": "Occupation", "value": "Defence Forces Employee", "page": 1,
@@ -328,7 +328,7 @@ def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer
         {"field": "Nature of Customer's Business", "pdf_label": "Employer Name",
          "target_cell": "E11", "value_type": "BusinessNature"},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert candidates[0]["not_applicable"] is False
     assert candidates[0]["applicability_hint"] == "suggested_not_applicable"
     assert candidates[0]["needs_review"] is True
@@ -340,7 +340,7 @@ def test_business_only_fields_do_not_inherit_employer_name_for_salaried_customer
 
 
 def test_business_fields_without_any_customer_context_are_not_assumed_inapplicable():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Business Name", "pdf_label": "Employer Name",
@@ -348,21 +348,21 @@ def test_business_fields_without_any_customer_context_are_not_assumed_inapplicab
         {"field": "Nature of Business", "pdf_label": "Employer Name",
          "target_cell": "E11", "value_type": "BusinessNature"},
     ]
-    candidates = map_nbp_fields_to_schema([], schema)
+    candidates = map_fields_to_schema([], schema)
     assert all(item["not_found"] is True for item in candidates)
     assert all(item["not_applicable"] is False for item in candidates)
     assert all(item["needs_review"] is True for item in candidates)
 
 
 def test_explicit_not_applicable_value_is_flagged_but_not_inferred():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{"field": "Spouse Name", "pdf_label": "Spouse Name", "target_cell": "E18"}]
     fields = [{
         "english_label": "Spouse Name", "value": "Not Applicable", "page": 1,
         "pairing_confidence": 0.95, "source_value": "text",
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["not_applicable"] is True
     assert candidate["value"] == ""
     assert candidate["applicability_evidence"] == "Not Applicable"
@@ -370,22 +370,22 @@ def test_explicit_not_applicable_value_is_flagged_but_not_inferred():
 
 
 def test_blank_field_is_not_inferred_to_be_not_applicable():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{"field": "Spouse Name", "pdf_label": "Spouse Name", "target_cell": "E18"}]
     fields = [{
         "english_label": "Spouse Name", "value": "", "page": 1,
         "pairing_confidence": 0.95, "source_value": "text",
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["not_applicable"] is False
     assert candidate["not_found"] is False
     assert candidate["needs_review"] is True
 
 
 def test_vertical_pairing_warning_is_retained_for_review(monkeypatch):
-    import aofdesk.services.nbp_table_extraction as extraction
-    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+    import aofdesk.services.pdf_content_extraction as extraction
+    from aofdesk.services.pdf_content_extraction import CellParts, pair_table_row
 
     monkeypatch.setattr(
         extraction, "_cached_cell_parts",
@@ -403,7 +403,7 @@ def test_vertical_pairing_warning_is_retained_for_review(monkeypatch):
 
 
 def test_urdu_ocr_disagreement_is_carried_to_the_review_candidate():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{"field": "Account Number", "pdf_label": "Account Number", "target_cell": "E5"}]
     fields = [{
@@ -413,13 +413,13 @@ def test_urdu_ocr_disagreement_is_carried_to_the_review_candidate():
         "source_english": "text", "source_urdu": "ocr", "source_value": "text",
         "row_bbox": (1, 1, 10, 10),
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["urdu_disagreement"] is True
     assert candidate["urdu_alternates"] == ["اکاؤنٹ نام"]
 
 
 def test_shared_generic_name_label_is_not_copied_to_multiple_destinations():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Customer Name", "pdf_label": "Name", "target_cell": "E7"},
@@ -429,14 +429,14 @@ def test_shared_generic_name_label_is_not_copied_to_multiple_destinations():
         "english_label": "Name", "value": "ALI KHAN", "page": 1,
         "pairing_confidence": 1.0, "source_value": "text",
     }]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert all(item["ambiguous"] for item in candidates)
     assert all(item["value"] == "" for item in candidates)
     assert all("occurrence" in item["validation_error"] for item in candidates)
 
 
 def test_account_number_and_iban_are_kept_in_their_own_fields():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Account Number", "pdf_label": "Account Number", "target_cell": "E6"},
@@ -445,18 +445,18 @@ def test_account_number_and_iban_are_kept_in_their_own_fields():
     fields = [
         {"english_label": "Account Number", "value": "4520105044", "page": 1,
          "pairing_confidence": 1.0, "source_value": "text"},
-        {"english_label": "IBAN", "value": "PK83NBPA1894004520105044", "page": 2,
+        {"english_label": "IBAN", "value": "PK83PDFA1894004520105044", "page": 2,
          "pairing_confidence": 1.0, "source_value": "text"},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == [
-        "4520105044", "PK83NBPA1894004520105044"
+        "4520105044", "PK83PDFA1894004520105044"
     ]
     assert not any(item.get("validation_error") for item in candidates)
 
 
 def test_cnic_relationship_and_debit_card_fields_reject_wrong_labels_and_values():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "CNIC", "pdf_label": "Name", "target_cell": "E13"},
@@ -469,7 +469,7 @@ def test_cnic_relationship_and_debit_card_fields_reject_wrong_labels_and_values(
         {"english_label": "Contact Name", "value": "ALI KHAN", "page": 1,
          "pairing_confidence": 1.0},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     by_target = {item["target_cell"]: item for item in candidates}
     assert by_target["E13"]["value"] == ""
     assert "CNIC" in by_target["E13"]["validation_error"]
@@ -480,7 +480,7 @@ def test_cnic_relationship_and_debit_card_fields_reject_wrong_labels_and_values(
 
 
 def test_distinct_occurrence_rules_allow_repeated_generic_labels():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Primary Contact Name", "pdf_label": "Name",
@@ -494,7 +494,7 @@ def test_distinct_occurrence_rules_allow_repeated_generic_labels():
         {"english_label": "Name", "value": "EMERGENCY PERSON", "page": 2,
          "pairing_confidence": 1.0},
     ]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == [
         "PRIMARY PERSON", "EMERGENCY PERSON"
     ]
@@ -502,7 +502,7 @@ def test_distinct_occurrence_rules_allow_repeated_generic_labels():
 
 
 def test_mandate_uses_account_operation_mode_not_customer_type():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{
         "field": "Mandate of Account", "pdf_label": "Account Operation Mode",
@@ -514,13 +514,13 @@ def test_mandate_uses_account_operation_mode_not_customer_type():
         {"english_label": "Account Operation Mode", "value": "Single", "page": 2,
          "pairing_confidence": 1.0},
     ]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == "Single"
     assert candidate["source_label"] == "Account Operation Mode"
 
 
 def test_alternate_contact_does_not_accept_next_of_kin_contact_no():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{
         "field": "Contact No. (Other)", "pdf_label": "Contact No",
@@ -530,14 +530,14 @@ def test_alternate_contact_does_not_accept_next_of_kin_contact_no():
         "english_label": "Contact No", "value": "03001234567", "page": 2,
         "pairing_confidence": 1.0,
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == ""
     assert "alternate-contact" in candidate["validation_error"]
 
 
 
 def test_borderless_geometry_fallback_clusters_rows_and_pairs_columns():
-    from aofdesk.services.nbp_table_extraction import _geometry_table_rows, pair_table_row
+    from aofdesk.services.pdf_content_extraction import _geometry_table_rows, pair_table_row
 
     class WordPage:
         def get_text(self, mode, **kwargs):
@@ -559,7 +559,7 @@ def test_borderless_geometry_fallback_clusters_rows_and_pairs_columns():
 
 
 def test_pairing_confidence_changes_with_geometry_not_constant_defaults():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
 
     close = pair_table_row(
         None, 1, [("Account Number", (10, 10, 90, 20)), ("123456", (110, 10, 160, 20))],
@@ -626,7 +626,7 @@ def test_ocr_word_boxes_are_converted_to_pdf_coordinates(monkeypatch, tmp_path):
 
 
 def test_pairing_confidence_penalizes_intervening_text_blocks():
-    from aofdesk.services.nbp_table_extraction import _pairing_confidence
+    from aofdesk.services.pdf_content_extraction import _pairing_confidence
 
     label = (10, 10, 60, 20)
     value = (110, 10, 160, 20)
@@ -638,8 +638,8 @@ def test_pairing_confidence_penalizes_intervening_text_blocks():
     assert blocked < clear
 
 
-def test_extract_nbp_fields_uses_geometry_when_pdf_has_no_detectable_tables(tmp_path):
-    from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
+def test_extract_pdf_fields_uses_geometry_when_pdf_has_no_detectable_tables(tmp_path):
+    from aofdesk.services.pdf_content_extraction import extract_pdf_table_fields
 
     path = tmp_path / "borderless.pdf"
     document = fitz.open()
@@ -649,7 +649,7 @@ def test_extract_nbp_fields_uses_geometry_when_pdf_has_no_detectable_tables(tmp_
     document.save(path)
     document.close()
 
-    fields = extract_nbp_table_fields(str(path))
+    fields = extract_pdf_table_fields(str(path))
     account = next(item for item in fields if item["english_label"] == "Account Number")
     assert account["value"] == "1234567890"
     assert account["source_label_bbox"] is not None
@@ -659,7 +659,7 @@ def test_extract_nbp_fields_uses_geometry_when_pdf_has_no_detectable_tables(tmp_
 
 def test_mixed_page_ocr_processes_partial_image_regions_and_keeps_provenance(monkeypatch, tmp_path):
     from aofdesk.services import ocr
-    from aofdesk.services.nbp_table_extraction import (
+    from aofdesk.services.pdf_content_extraction import (
         _image_region_ocr_rows, pair_table_row,
     )
 
@@ -707,7 +707,7 @@ def test_mixed_page_ocr_processes_partial_image_regions_and_keeps_provenance(mon
 
 
 def test_word_geometry_rows_use_vertical_overlap_not_only_center_distance():
-    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+    from aofdesk.services.pdf_content_extraction import _rows_from_word_boxes
 
     rows = _rows_from_word_boxes([
         (10, 10, 30, 20, "Account"),
@@ -719,7 +719,7 @@ def test_word_geometry_rows_use_vertical_overlap_not_only_center_distance():
 
 
 def test_acroform_candidates_keep_widget_bbox_for_qa():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     fields = [{
         "english_label": "Name as per CNIC", "value": "TEST PERSON",
@@ -730,7 +730,7 @@ def test_acroform_candidates_keep_widget_bbox_for_qa():
         "field": "Name as per CNIC", "pdf_label": "Name as per CNIC",
         "target_cell": "E5", "value_type": "Text",
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["source"] == "AcroForm"
     assert candidate["source_bbox"] == (10, 20, 100, 35)
     assert candidate["source_label_bbox"] == (10, 20, 100, 35)
@@ -746,13 +746,13 @@ def test_extractor_routes_by_supplied_page_roles_not_fixed_page_three(tmp_path):
     doc.save(path)
     doc.close()
 
-    from aofdesk.services.nbp_table_extraction import extract_nbp_table_fields
-    fields = extract_nbp_table_fields(str(path), skip_pages={2})
+    from aofdesk.services.pdf_content_extraction import extract_pdf_table_fields
+    fields = extract_pdf_table_fields(str(path), skip_pages={2})
     assert [item["page"] for item in fields] == [1, 3]
     assert [item["value"] for item in fields] == ["Current", "Savings"]
 
 def test_pattern_d_prime_fatca_section_header_is_not_a_field():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
 
     cells = [
         ("A. FATCA Information Section", (10, 10, 260, 30)),
@@ -762,7 +762,7 @@ def test_pattern_d_prime_fatca_section_header_is_not_a_field():
 
 
 def test_pattern_e_urdu_only_alias_row_is_detected_by_cell_slot():
-    from aofdesk.services.nbp_table_extraction import _urdu_only_subrow_aliases
+    from aofdesk.services.pdf_content_extraction import _urdu_only_subrow_aliases
 
     aliases = _urdu_only_subrow_aliases([
         ("ایف اے ٹی سی اے معلومات", (0, 20, 80, 40)),
@@ -778,7 +778,7 @@ def test_pattern_e_urdu_only_alias_row_is_detected_by_cell_slot():
 
 
 def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_path, monkeypatch):
-    from aofdesk.services import nbp_table_extraction as extraction
+    from aofdesk.services import pdf_content_extraction as extraction
 
     path = tmp_path / "pattern-e.pdf"
     document = fitz.open()
@@ -804,7 +804,7 @@ def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_
     monkeypatch.setattr(extraction, "_table_rows", lambda _page, found_tables=None: rows)
     monkeypatch.setattr(extraction, "_geometry_table_rows", lambda _page: [])
 
-    fields = extraction.extract_nbp_table_fields(str(path), ocr_urdu_labels=False)
+    fields = extraction.extract_pdf_table_fields(str(path), ocr_urdu_labels=False)
     assert [item["english_label"] for item in fields] == [
         "FATCA Status", "Tax Identification No."
     ]
@@ -817,7 +817,7 @@ def test_pattern_e_aliases_attach_to_previous_fields_during_page_extraction(tmp_
 
 
 def test_monthly_debit_amount_is_not_accepted_as_monthly_turnover():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{
         "field": "Expected Monthly Turnover (PKR)",
@@ -832,13 +832,13 @@ def test_monthly_debit_amount_is_not_accepted_as_monthly_turnover():
         "pairing_confidence": 1.0,
         "source_value": "text",
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == "Up to 250 K"
     assert not candidate.get("validation_error")
 
 
 def test_full_present_address_is_not_duplicated_into_address_line_two():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{
         "field": "Address Line 2 (City / Tehsil)",
@@ -853,13 +853,13 @@ def test_full_present_address_is_not_duplicated_into_address_line_two():
         "pairing_confidence": 1.0,
         "source_value": "text",
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == ""
     assert "separate address-line-2 field" in candidate["validation_error"]
 
 
 def test_city_value_can_fill_address_line_two_and_city_state_destinations():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Address Line 2 (City / Tehsil)", "pdf_label": "Present Address",
@@ -871,14 +871,14 @@ def test_city_value_can_fill_address_line_two_and_city_state_destinations():
         "english_label": "City", "value": "LAYYAH", "page": 1,
         "pairing_confidence": 1.0, "source_value": "text",
     }]
-    candidates = map_nbp_fields_to_schema(fields, schema)
+    candidates = map_fields_to_schema(fields, schema)
     assert [item["value"] for item in candidates] == ["LAYYAH", "LAYYAH"]
     assert not any(item["ambiguous"] for item in candidates)
     assert not any(item.get("validation_error") for item in candidates)
 
 
 def test_explicit_city_is_preferred_over_full_present_address_for_address_line_two():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [{
         "field": "Address Line 2 (City / Tehsil)",
@@ -895,14 +895,14 @@ def test_explicit_city_is_preferred_over_full_present_address_for_address_line_t
          "page": 1, "row_bbox": (0, 30, 300, 40),
          "pairing_confidence": 1.0, "source_value": "text"},
     ]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == "LAYYAH"
     assert candidate["source_label"] == "City"
     assert not candidate.get("validation_error")
 
 
 def test_city_label_never_fills_address_line_two_from_full_present_address():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Address Line 2 (City / Tehsil)", "pdf_label": "Present Address",
@@ -913,13 +913,13 @@ def test_city_label_never_fills_address_line_two_from_full_present_address():
         "value": "WARD NO 4 FATEH PUR ROAD CHOWK AZAM",
         "page": 1, "pairing_confidence": 1.0, "source_value": "text",
     }]
-    candidate = map_nbp_fields_to_schema(fields, schema)[0]
+    candidate = map_fields_to_schema(fields, schema)[0]
     assert candidate["value"] == ""
     assert "separate address-line-2 field" in candidate["validation_error"]
 
 
 def test_schema_guided_recovery_splits_two_fields_on_same_visual_row(tmp_path):
-    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+    from aofdesk.services.pdf_content_extraction import extract_schema_guided_text_fields
 
     path = tmp_path / "two-column-form.pdf"
     document = fitz.open()
@@ -948,7 +948,7 @@ def test_schema_guided_recovery_splits_two_fields_on_same_visual_row(tmp_path):
 
 
 def test_schema_guided_recovery_keeps_repeated_occurrences_and_stops_at_next_label(tmp_path):
-    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+    from aofdesk.services.pdf_content_extraction import extract_schema_guided_text_fields
 
     path = tmp_path / "repeated-form.pdf"
     document = fitz.open()
@@ -973,7 +973,7 @@ def test_schema_guided_recovery_keeps_repeated_occurrences_and_stops_at_next_lab
 
 
 def test_schema_guided_recovery_recognizes_single_word_labels_and_neighbour_boundary(tmp_path):
-    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+    from aofdesk.services.pdf_content_extraction import extract_schema_guided_text_fields
 
     path = tmp_path / "city-form.pdf"
     document = fitz.open()
@@ -997,7 +997,7 @@ def test_schema_guided_recovery_recognizes_single_word_labels_and_neighbour_boun
 
 
 def test_urdu_bbox_ocr_checks_clean_garbled_and_missing_native_urdu():
-    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+    from aofdesk.services.pdf_content_extraction import CellParts, _needs_urdu_ocr
 
     def reader(*_args):
         return {"text": "unused"}
@@ -1015,7 +1015,7 @@ def test_urdu_bbox_ocr_checks_clean_garbled_and_missing_native_urdu():
 def test_text_dictionary_keeps_image_rectangles_without_image_payloads():
     from io import BytesIO
     from PIL import Image
-    from aofdesk.services.nbp_table_extraction import _page_text_dict_without_image_payload
+    from aofdesk.services.pdf_content_extraction import _page_text_dict_without_image_payload
 
     document = fitz.open()
     try:
@@ -1039,7 +1039,7 @@ def test_text_dictionary_keeps_image_rectangles_without_image_payloads():
 
 
 def test_small_image_reused_across_pages_is_not_ocr_processed(monkeypatch):
-    from aofdesk.services import nbp_table_extraction as extraction
+    from aofdesk.services import pdf_content_extraction as extraction
 
     document = fitz.open()
     try:
@@ -1067,7 +1067,7 @@ def test_small_image_reused_across_pages_is_not_ocr_processed(monkeypatch):
 
 
 def test_geometry_rows_preserve_more_than_four_spatial_groups():
-    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+    from aofdesk.services.pdf_content_extraction import _rows_from_word_boxes
 
     words = [
         (10, 10, 42, 20, "Name"),
@@ -1085,7 +1085,7 @@ def test_geometry_rows_preserve_more_than_four_spatial_groups():
 
 
 def test_pair_table_row_handles_three_label_value_pairs():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
 
     cells = [
         ("Name", (10, 10, 45, 20)), ("Alice", (80, 10, 110, 20)),
@@ -1099,7 +1099,7 @@ def test_pair_table_row_handles_three_label_value_pairs():
 
 
 def test_pair_table_row_keeps_unmatched_final_label_blank():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
 
     cells = [
         ("Name", (10, 10, 45, 20)), ("Alice", (80, 10, 110, 20)),
@@ -1114,7 +1114,7 @@ def test_pair_table_row_keeps_unmatched_final_label_blank():
 
 
 def test_urdu_ocr_trigger_detects_mixed_corrupted_font_mapping():
-    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+    from aofdesk.services.pdf_content_extraction import CellParts, _needs_urdu_ocr
 
     parts = CellParts(
         urdu="نام Greek Ω",
@@ -1124,7 +1124,7 @@ def test_urdu_ocr_trigger_detects_mixed_corrupted_font_mapping():
 
 
 def test_urdu_ocr_trigger_also_checks_clean_native_text_as_second_opinion():
-    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+    from aofdesk.services.pdf_content_extraction import CellParts, _needs_urdu_ocr
 
     parts = CellParts(
         urdu="نام والد",
@@ -1134,7 +1134,7 @@ def test_urdu_ocr_trigger_also_checks_clean_native_text_as_second_opinion():
 
 
 def test_urdu_ocr_trigger_requires_a_crop_and_reader():
-    from aofdesk.services.nbp_table_extraction import CellParts, _needs_urdu_ocr
+    from aofdesk.services.pdf_content_extraction import CellParts, _needs_urdu_ocr
 
     assert not _needs_urdu_ocr(CellParts(urdu="نام"), lambda *_args: "")
     assert not _needs_urdu_ocr(
@@ -1144,7 +1144,7 @@ def test_urdu_ocr_trigger_requires_a_crop_and_reader():
 
 
 def test_geometry_row_assignment_prefers_strongest_overlap_for_tall_glyph():
-    from aofdesk.services.nbp_table_extraction import _rows_from_word_boxes
+    from aofdesk.services.pdf_content_extraction import _rows_from_word_boxes
 
     words = [
         (10, 5, 40, 15, "First"),
@@ -1159,7 +1159,7 @@ def test_geometry_row_assignment_prefers_strongest_overlap_for_tall_glyph():
 
 
 def test_urdu_ocr_checks_clean_native_and_recovers_garbled_label(monkeypatch):
-    from aofdesk.services.nbp_table_extraction import (
+    from aofdesk.services.pdf_content_extraction import (
         CellParts, pair_table_row,
     )
 
@@ -1170,7 +1170,7 @@ def test_urdu_ocr_checks_clean_native_and_recovers_garbled_label(monkeypatch):
         urdu_bbox=(10, 0, 90, 20),
     )
     monkeypatch.setattr(
-        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        "aofdesk.services.pdf_content_extraction._cached_cell_parts",
         lambda *_args, **_kwargs: parts,
     )
     clean = pair_table_row(
@@ -1188,7 +1188,7 @@ def test_urdu_ocr_checks_clean_native_and_recovers_garbled_label(monkeypatch):
         urdu_bbox=(10, 0, 90, 20),
     )
     monkeypatch.setattr(
-        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        "aofdesk.services.pdf_content_extraction._cached_cell_parts",
         lambda *_args, **_kwargs: garbled,
     )
     recovered = pair_table_row(
@@ -1205,14 +1205,14 @@ def test_urdu_ocr_checks_clean_native_and_recovers_garbled_label(monkeypatch):
 
 
 def test_urdu_only_label_is_preserved_for_schema_mapping(monkeypatch):
-    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+    from aofdesk.services.pdf_content_extraction import CellParts, pair_table_row
 
     parts = CellParts(
         english="", urdu="اکاؤنٹ نمبر",
         urdu_bbox=(10, 0, 90, 20),
     )
     monkeypatch.setattr(
-        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        "aofdesk.services.pdf_content_extraction._cached_cell_parts",
         lambda *_args, **_kwargs: parts,
     )
     result = pair_table_row(
@@ -1229,7 +1229,7 @@ def test_urdu_only_label_is_preserved_for_schema_mapping(monkeypatch):
 
 
 def test_lynxtsr_metrics_compare_word_preservation_and_pairable_rows():
-    from aofdesk.services.nbp_table_extraction import (
+    from aofdesk.services.pdf_content_extraction import (
         _table_structure_metrics, _token_coverage,
     )
 
@@ -1253,16 +1253,16 @@ def test_lynxtsr_metrics_compare_word_preservation_and_pairable_rows():
     assert _token_coverage(native_metrics["tokens"], incomplete["tokens"]) < 1.0
 
 
-def test_default_nbp_extraction_keeps_urdu_verification_opt_in():
+def test_default_pdf_extraction_keeps_urdu_verification_opt_in():
     import inspect
-    from aofdesk.services.nbp_pipeline import run_nbp_extraction
+    from aofdesk.services.pdf_pipeline import run_pdf_extraction
 
-    assert inspect.signature(run_nbp_extraction).parameters["ocr_urdu_labels"].default is False
+    assert inspect.signature(run_pdf_extraction).parameters["ocr_urdu_labels"].default is False
 
 
 
 def test_address_lines_map_from_separate_pdf_labels_without_concatenation():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     schema = [
         {"field": "Address Line 1", "pdf_label": "Address Line 1",
@@ -1281,7 +1281,7 @@ def test_address_lines_map_from_separate_pdf_labels_without_concatenation():
          "source_english": "text", "source_urdu": "ocr",
          "source_value": "text", "row_bbox": (10, 50, 200, 70)},
     ]
-    mapped = map_nbp_fields_to_schema(fields, schema)
+    mapped = map_fields_to_schema(fields, schema)
     assert mapped[0]["value"] == "House 12, Street 4, Model Town"
     assert mapped[1]["value"] == "Layyah"
     assert mapped[0]["target_cell"] == "E9"
@@ -1290,7 +1290,7 @@ def test_address_lines_map_from_separate_pdf_labels_without_concatenation():
 
 
 def test_schema_guided_extractor_recovers_present_address_for_address_line_one(tmp_path):
-    from aofdesk.services.nbp_table_extraction import extract_schema_guided_text_fields
+    from aofdesk.services.pdf_content_extraction import extract_schema_guided_text_fields
 
     source = tmp_path / "address-schema.pdf"
     document = fitz.open()
@@ -1322,7 +1322,7 @@ def test_schema_guided_extractor_recovers_present_address_for_address_line_one(t
 
 
 def test_invalid_occurrence_never_silently_selects_first_pdf_match():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     fields = [{
         "english_label": "Account Number",
@@ -1342,7 +1342,7 @@ def test_invalid_occurrence_never_silently_selects_first_pdf_match():
         "occurrence": "second",
     }]
 
-    result = map_nbp_fields_to_schema(fields, schema)
+    result = map_fields_to_schema(fields, schema)
     assert result[0]["value"] == ""
     assert result[0]["configuration_warning"]
     assert "positive whole number" in result[0]["validation_error"]
@@ -1350,9 +1350,9 @@ def test_invalid_occurrence_never_silently_selects_first_pdf_match():
 
 
 def test_schema_mapping_preserves_existing_data_value_for_identity_guard():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
-    result = map_nbp_fields_to_schema(
+    result = map_fields_to_schema(
         [{
             "english_label": "CNIC Number",
             "urdu_label": "شناختی کارڈ نمبر",
@@ -1379,10 +1379,10 @@ def test_schema_mapping_preserves_existing_data_value_for_identity_guard():
 
 
 def test_remittance_section_context_survives_schema_mapping_for_identity_guard():
-    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
     from aofdesk.services.reconcile import identity_conflicts_from_candidates
 
-    result = map_nbp_fields_to_schema(
+    result = map_fields_to_schema(
         [{
             "english_label": "CNIC",
             "urdu_label": "شناختی کارڈ",
@@ -1409,7 +1409,7 @@ def test_remittance_section_context_survives_schema_mapping_for_identity_guard()
 
 
 def test_urdu_only_fatca_subrow_is_recognized_as_alias_not_a_new_value_row():
-    from aofdesk.services.nbp_table_extraction import _urdu_only_subrow_aliases
+    from aofdesk.services.pdf_content_extraction import _urdu_only_subrow_aliases
 
     aliases = _urdu_only_subrow_aliases([
         ("ایف اے ٹی سی اے معلومات", (10, 40, 150, 60)),
@@ -1424,11 +1424,11 @@ def test_urdu_only_fatca_subrow_is_recognized_as_alias_not_a_new_value_row():
 
 
 def test_branch_manager_and_officer_name_values_are_not_discarded(monkeypatch):
-    from aofdesk.services.nbp_table_extraction import CellParts, pair_table_row
+    from aofdesk.services.pdf_content_extraction import CellParts, pair_table_row
 
     parts = CellParts(english="Occupation")
     monkeypatch.setattr(
-        "aofdesk.services.nbp_table_extraction._cached_cell_parts",
+        "aofdesk.services.pdf_content_extraction._cached_cell_parts",
         lambda *_args, **_kwargs: parts,
     )
     result = pair_table_row(
@@ -1442,7 +1442,7 @@ def test_branch_manager_and_officer_name_values_are_not_discarded(monkeypatch):
 
 
 def test_standalone_branch_furniture_is_still_filtered():
-    from aofdesk.services.nbp_table_extraction import pair_table_row
+    from aofdesk.services.pdf_content_extraction import pair_table_row
 
     assert pair_table_row(
         None, 1, [("Branch Manager", (10, 10, 120, 30))],
@@ -1451,7 +1451,7 @@ def test_standalone_branch_furniture_is_still_filtered():
 
 
 def test_uppercase_cif_no_label_is_not_misclassified_as_section_heading():
-    from aofdesk.services.nbp_table_extraction import _is_section_header_row
+    from aofdesk.services.pdf_content_extraction import _is_section_header_row
 
     assert _is_section_header_row([
         ("CIF NO", (10, 10, 100, 30)),
@@ -1461,3 +1461,75 @@ def test_uppercase_cif_no_label_is_not_misclassified_as_section_heading():
         ("CUSTOMER INFORMATION", (10, 40, 200, 60)),
         ("", (200, 40, 240, 60)),
     ]) is True
+
+
+def test_user_workbook_data_labels_have_conservative_pdf_aliases():
+    from aofdesk.services.field_semantics import semantic_aliases_for_field
+    from aofdesk.services.learning import normalize_label
+
+    cases = {
+        "Account holder name": "Name as per CNIC",
+        "Father Name": "Father/ Husband Name",
+        "CNIC": "Identity No",
+        "Contact No. (Pakistan)": "Mobile No",
+        "Profession / Occupation": "Occupation",
+        "Mandate of Account": "Account Operation Mode",
+        "Account Type / Product Choosen": "Account Type",
+        "source of fund": "Source of Income",
+    }
+    for destination, expected in cases.items():
+        aliases = {normalize_label(value) for value in semantic_aliases_for_field(destination)}
+        assert normalize_label(expected) in aliases, (destination, expected, aliases)
+
+
+def test_business_labels_are_not_overridden_by_form_specific_hints(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "moved-business-fields.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws["D5"], ws["E5"] = "Name of Customer’s Business", "Example Shop"
+    ws["D6"], ws["E6"] = "Nature of Customer’s Business", "Retail"
+    wb.save(path)
+    schema = read_data_extraction_schema(path)
+    by_field = {item["field"]: item for item in schema}
+    assert by_field["Name of Customer’s Business"]["pdf_label"] == "Name of Customer’s Business"
+    assert by_field["Nature of Customer’s Business"]["pdf_label"] == "Nature of Customer’s Business"
+
+
+def test_realistic_pdf_data_schema_labels_map_to_printed_pdf_labels():
+    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
+
+    pairs = [
+        ("Account holder name", "Name as per CNIC", "MUHAMMAD FAHAD RAZA", "Text"),
+        ("Father Name", "Father/ Husband Name", "MUHAMMAD AFZAAL", "Text"),
+        ("CNIC", "Identity No", "32201-7630220-7", "CNIC"),
+        ("CIF Number", "CIF No", "25987018", "Text"),
+        ("Contact No. (Pakistan)", "Mobile No", "03294766024", "Phone"),
+        ("Profession / Occupation", "Occupation", "Defence Forces Employee", "Text"),
+        ("Account Type / Product Choosen", "Account Type",
+         "4557 -- PDF Choice Current Account - INDIVIDUALS", "Product"),
+        ("Mandate of Account", "Account Operation Mode", "Single", "Text"),
+        ("source of fund", "Source of Income", "Salary", "Text"),
+        ("City / State", "City", "LAYYAH", "Text"),
+    ]
+    schema = [
+        {"field": field, "pdf_label": field, "target_cell": f"E{index + 1}",
+         "value_type": value_type}
+        for index, (field, _label, _value, value_type) in enumerate(pairs)
+    ]
+    fields = [
+        {"english_label": label, "value": value, "page": 1,
+         "pairing_confidence": 0.99, "english_confidence": 1.0,
+         "value_confidence": 1.0, "source_english": "text",
+         "source_value": "text", "row_bbox": (0, index * 20, 200, index * 20 + 12)}
+        for index, (_field, label, value, _kind) in enumerate(pairs)
+    ]
+    candidates = map_fields_to_schema(fields, schema)
+    assert len(candidates) == len(pairs)
+    for candidate, (field, _label, expected, _kind) in zip(candidates, pairs, strict=True):
+        assert candidate["field"] == field
+        assert candidate["not_found"] is False, (field, candidate)
+        assert candidate["value"] == expected, (field, candidate)

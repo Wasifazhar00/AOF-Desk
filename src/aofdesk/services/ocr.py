@@ -81,7 +81,7 @@ def _ocr_quality(data: dict, language: str, psm: int) -> float:
 
 
 def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
-                                     language: str, psm: int) -> dict:
+                                     language: str, psm: int, cancel_token=None) -> dict:
     """Run Tesseract with a per-child environment; never mutate process globals."""
     tessdata = binary.parent / "tessdata"
     if not tessdata.is_dir():
@@ -99,16 +99,39 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
             "--tessdata-dir", str(tessdata),
             "-l", language, "--oem", "1", "--psm", str(int(psm)), "tsv",
         ]
-        completed = subprocess.run(
-            command, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", check=False,
+        if cancel_token and cancel_token.is_cancelled():
+            raise InterruptedError("OCR cancelled before recognition started.")
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
         )
-        if completed.returncode:
+        while True:
+            try:
+                # communicate(timeout=...) drains both pipes while polling;
+                # poll() alone can deadlock if full-page TSV fills stdout.
+                stdout, stderr = process.communicate(timeout=0.05)
+                break
+            except subprocess.TimeoutExpired:
+                if cancel_token and cancel_token.is_cancelled():
+                    try:
+                        process.terminate()
+                    except ProcessLookupError:
+                        pass
+                    try:
+                        stdout, stderr = process.communicate(timeout=1.0)
+                    except subprocess.TimeoutExpired:
+                        try:
+                            process.kill()
+                        except ProcessLookupError:
+                            pass
+                        stdout, stderr = process.communicate()
+                    raise InterruptedError("OCR cancelled during recognition.") from None
+        if process.returncode:
             raise pytesseract.TesseractError(
-                completed.returncode,
-                (completed.stderr or completed.stdout or "Tesseract failed").strip(),
+                process.returncode,
+                (stderr or stdout or "Tesseract failed").strip(),
             )
-        reader = csv.DictReader(io.StringIO(completed.stdout or ""), delimiter="\t")
+        reader = csv.DictReader(io.StringIO(stdout or ""), delimiter="\t")
         data = {key: [] for key in (
             "level", "page_num", "block_num", "par_num", "line_num",
             "word_num", "left", "top", "width", "height", "conf", "text",
@@ -122,8 +145,11 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
             temporary_path.unlink(missing_ok=True)
 
 
-def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
-    return _run_tesseract_image_to_data(image, binary, language, psm)
+def _run_pass(image: Image.Image, binary: Path, language: str, psm: int,
+              cancel_token=None) -> dict:
+    return _run_tesseract_image_to_data(
+        image, binary, language, psm, cancel_token=cancel_token
+    )
 
 
 
@@ -203,8 +229,11 @@ def ocr_pdf_page(path: str | Path, page_index: int, languages: str = "eng+urd") 
 def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
                                 languages: str = "eng+urd",
                                 thorough: bool = False,
-                                indra_enabled: bool | None = None) -> dict:
+                                indra_enabled: bool | None = None,
+                                cancel_token=None) -> dict:
     """Use a fast three-pass OCR path, with an explicit thorough fallback option."""
+    if cancel_token and cancel_token.is_cancelled():
+        raise InterruptedError("PDF OCR cancelled before page rendering.")
     binary = bundled_tesseract()
     if binary is None:
         raise RuntimeError("The bundled OCR engine is missing. Reinstall AOF Desk.")
@@ -223,7 +252,9 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     engine_errors: list[str] = []
     primary_language = languages or "eng+urd"
     try:
-        primary = _run_pass(enhanced, binary, primary_language, 6)
+        primary = _run_pass(
+            enhanced, binary, primary_language, 6, cancel_token=cancel_token
+        )
         attempts.append((_ocr_quality(primary, primary_language, 6), primary, primary_language))
     except pytesseract.TesseractError as exc:
         engine_errors.append(str(exc))
@@ -240,8 +271,12 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     if not primary_words or not primary_scores or sum(primary_scores) / len(primary_scores) < 68:
         fallback_image = ImageOps.autocontrast(enhanced)
         for lang, psm in _ocr_fallback_passes(thorough=thorough):
+            if cancel_token and cancel_token.is_cancelled():
+                raise InterruptedError("PDF OCR cancelled between recognition passes.")
             try:
-                data = _run_pass(fallback_image, binary, lang, psm)
+                data = _run_pass(
+                    fallback_image, binary, lang, psm, cancel_token=cancel_token
+                )
                 attempts.append((_ocr_quality(data, lang, psm), data, lang))
             except pytesseract.TesseractError as exc:
                 engine_errors.append(str(exc))
@@ -273,6 +308,8 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
     second_opinion = None
+    if cancel_token and cancel_token.is_cancelled():
+        raise InterruptedError("PDF OCR cancelled before second-opinion processing.")
     use_indra = _indra_second_opinion_enabled() if indra_enabled is None else indra_enabled
     if mean_confidence < 68 and use_indra:
         from aofdesk.services.indra_runtime import run_indra_second_opinion
@@ -409,9 +446,15 @@ def _cached_page_ocr(path: str, mtime_ns: int, ctime_ns: int, inode: int, size: 
 
 
 def ocr_pdf_page_data(path: str | Path, page_index: int,
-                      languages: str = "eng+urd") -> dict:
-    """Return cached OCR for an unchanged PDF file and page."""
+                      languages: str = "eng+urd", *, cancel_token=None) -> dict:
+    """Return cached OCR for an unchanged page, or run cancellable OCR."""
     source = Path(path).expanduser().resolve()
+    if cancel_token is not None:
+        return _ocr_pdf_page_data_uncached(
+            source, int(page_index), languages,
+            _thorough_ocr_enabled(), _indra_second_opinion_enabled(),
+            cancel_token=cancel_token,
+        )
     stat = source.stat()
     return dict(_cached_page_ocr(
         str(source), stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino,

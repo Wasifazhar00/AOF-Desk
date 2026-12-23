@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from functools import lru_cache
-import logging
 import copy
 from openpyxl import load_workbook
 
@@ -46,96 +45,39 @@ def parse_occurrence(value) -> tuple[int, str]:
 
 
 def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, str]:
-    # Style metadata is required to distinguish AOF label/value blocks from
-    # legacy alternating pairs; read_only worksheets expose ReadOnlyCell
-    # objects without style_id/fill information.
-    wb = load_workbook(path, read_only=False, data_only=True)
-    try:
-        if sheet_name not in wb.sheetnames:
-            raise ValueError(f"Workbook has no '{sheet_name}' sheet.")
-        ws = wb[sheet_name]
-        values: dict[str, str] = {}
-        # The standard AOF master sheet uses three side-by-side blocks:
-        # D/E, G/H and J/K. Older/simple workbooks use alternating pairs
-        # from A/B onward. Detect the AOF layout from its label columns so
-        # value columns are never accidentally treated as labels.
-        aof_label_columns = (3, 6, 9)  # zero-based D, G, J
+    """Read populated values from the workbook's discovered label/value schema.
 
-        # Do not identify the AOF layout merely because D/G/J contain text:
-        # in legacy alternating-pair workbooks those columns are value
-        # columns and commonly contain customer names or addresses. The AOF
-        # label columns are consistently styled differently from their
-        # adjacent value cells. Require a real label/value style pattern in
-        # at least two of the three blocks before selecting the AOF layout.
-        aof_layout_blocks = 0
-        for col in aof_label_columns:
-            populated = [
-                ws.cell(row, col + 1)
-                for row in range(1, ws.max_row + 1)
-                if isinstance(ws.cell(row, col + 1).value, str)
-                and str(ws.cell(row, col + 1).value).strip()
-            ]
-            if len(populated) < 2:
-                continue
-            styled_labels = sum(
-                1 for cell in populated
-                if cell.fill and cell.fill.fill_type == "solid"
-            )
-            distinct_value_styles = sum(
-                1 for cell in populated
-                if ws.cell(cell.row, col + 2).style_id != cell.style_id
-            )
-            count = len(populated)
-            if styled_labels / count >= 0.55 and distinct_value_styles / count >= 0.55:
-                aof_layout_blocks += 1
-        has_aof_layout = aof_layout_blocks >= 2
-        if not has_aof_layout:
-            # If the three AOF label/value positions are populated but the
-            # template lacks the expected style cues, the alternating-pair
-            # fallback may misread the workbook. Keep the fallback for legacy
-            # files, but make the ambiguity visible in application diagnostics.
-            label_terms = (
-                "account", "customer", "branch", "cnic", "name", "address",
-                "date", "number", "contact", "email", "profession", "occupation",
-                "remitter", "fund", "source", "relation", "type", "code",
-                "city", "state", "title",
-            )
-            plausible_blocks = 0
-            for col in aof_label_columns:
-                label_count = sum(
-                    1 for row in range(1, ws.max_row + 1)
-                    if (
-                        ws.cell(row, col + 1).value not in (None, "")
-                        and ws.cell(row, col + 2).value not in (None, "")
-                        and any(
-                            term in str(ws.cell(row, col + 1).value).casefold()
-                            for term in label_terms
-                        )
-                    )
-                )
-                if label_count >= 2:
-                    plausible_blocks += 1
-            if plausible_blocks >= 2:
-                logging.getLogger(__name__).warning(
-                    "Data sheet may use the D/E, G/H, J/K AOF layout, but its "
-                    "style cues did not pass detection; alternating-pair fallback "
-                    "was used. Verify the label/value mapping before saving."
-                )
-        pair_starts = aof_label_columns if has_aof_layout else tuple(
-            range(0, max(0, ws.max_column - 1), 2)
-        )
-        for row in ws.iter_rows():
-            for col in pair_starts:
-                if col + 1 >= len(row):
-                    continue
-                label, value = row[col].value, row[col + 1].value
-                if label is None or str(label).strip() == "":
-                    continue
-                if value is not None and str(value).strip() != "":
-                    values[str(label).strip()] = str(value).strip()
-        return values
-    finally:
-        wb.close()
+    No fixed column coordinates or form-specific block layout are assumed.
+    Formula cells are not treated as customer-entered values.
+    """
+    if sheet_name != "Data":
+        wb = load_workbook(path, read_only=True, data_only=False)
+        try:
+            if sheet_name not in wb.sheetnames:
+                return {}
+            ws = wb[sheet_name]
+            values = {}
+            for row in ws.iter_rows():
+                for index in range(len(row) - 1):
+                    label, value = row[index].value, row[index + 1].value
+                    if (isinstance(label, str) and label.strip()
+                            and value not in (None, "")
+                            and not (isinstance(value, str) and value.startswith("="))):
+                        values[label.strip()] = str(value).strip()
+            return values
+        finally:
+            wb.close()
+
+    values: dict[str, str] = {}
+    for item in read_data_extraction_schema(path):
+        label = str(item.get("field") or "").strip()
+        value = item.get("data_value")
+        if not label or value in (None, ""):
+            continue
+        if isinstance(value, str) and value.startswith("="):
+            continue
+        values[label] = str(value).strip()
+    return values
 
 
 def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
@@ -204,10 +146,6 @@ def _read_label_catalog_uncached(path: str | Path) -> dict[str, list[str]]:
                 labels.extend(part.strip() for part in str(synonyms).split("|") if part.strip())
             if urdu_label:
                 labels.append(str(urdu_label).strip())
-            # The NBP PDF's printed label is extracted as "IBAN (IBAN)"
-            # because its English label and Urdu-script hint share one cell.
-            if str(canonical).strip().casefold() == "iban":
-                labels.append("IBAN (IBAN)")
             catalog[str(canonical).strip()] = labels
         return catalog
     finally:
@@ -259,25 +197,29 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
     wb = load_workbook(path, read_only=False, data_only=False)
     try:
         if "Data" not in wb.sheetnames:
-            raise ValueError(
-                "This workbook has no Data sheet. AOF Desk requires the Data master sheet; "
-                "PDF_Extractor cannot be used as a substitute field list."
-            )
+            # A destination schema is optional for general PDF reading.
+            return []
         ws = wb["Data"]
         configured_by_target = {
             normalize_data_target(item.get("target_cell")): item
             for item in (configured_schema or [])
             if normalize_data_target(item.get("target_cell"))
         }
-        section_terms = (
-            "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION", "CHECKLIST",
-            "SECTION", "AOF / KYC", "ANEXURE",
-            "REMITTANCE ANEXURE", "E REMITTNACE",
-        )
+        section_terms = {
+            "details", "information", "annex", "appendix",
+            "declaration", "checklist", "section", "annexure", "anexure",
+        }
+        section_heading_tokens = {
+            "details", "information", "annex", "appendix", "annexure", "anexure",
+            "declaration", "checklist", "section",
+        }
         single_word_labels = {
-            "cnic", "iban", "cif", "dob", "city", "country", "branch", "title",
-            "gender", "mobile", "relation", "name", "address", "relationship",
-            "date", "email", "profession",
+            "id", "reference", "number", "code", "city", "country", "title",
+            "gender", "phone", "mobile", "relation", "name", "address",
+            "relationship", "date", "email", "status", "type", "category",
+            "amount", "currency", "quantity", "description", "notes",
+            "employer", "company", "organization", "owner", "manager",
+            "employee", "department", "role", "position", "project",
         }
 
         # Identify the left-hand columns of adjacent label/value blocks. Styled
@@ -338,7 +280,16 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 label_text = " ".join(label_cell.value.split()).strip()
                 if not label_text or len(label_text) > 100:
                     continue
-                if any(term in label_text.upper() for term in section_terms):
+                normalized_heading = " ".join(label_text.casefold().split()).strip(" :.-")
+                uppercase_heading = (
+                    label_text.isupper()
+                    and value_cell.value in (None, "")
+                    and not value_cell.has_style
+                    and bool(section_heading_tokens.intersection(
+                        {word.strip(" :.-") for word in label_text.casefold().split()}
+                    ))
+                )
+                if normalized_heading in section_terms or uppercase_heading:
                     section_context_by_column[col] = label_text
                     continue
                 if not any(char.isalpha() for char in label_text):
@@ -356,31 +307,6 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 configured = configured_by_target.get(target_key, {})
                 value_type = str(configured.get("value_type") or "Text").strip()
                 pdf_label = str(configured.get("pdf_label") or label_text).strip()
-                # Correct two known workbook hints that point at a semantically
-                # different field in the supplied NBP template. A generic
-                # "Customer Type" is not an account mandate; "Contact No" on
-                # this form belongs to the Next-of-Kin block, not an alternate
-                # customer contact number.
-                from .learning import normalize_label
-                normalized_field = normalize_label(label_text)
-                normalized_hint = normalize_label(pdf_label)
-                if normalized_field == "mandate of account" and normalized_hint == "customer type":
-                    pdf_label = "Account Operation Mode"
-                elif normalized_field in ("contact no (other)", "contact no other") and normalized_hint == "contact no":
-                    pdf_label = "Other Contact No"
-                # These Data destinations describe the customer's own business,
-                # not the employer fields used elsewhere in the AOF. The older
-                # extractor rows incorrectly pointed both at "Employer Name".
-                target_overrides = {
-                    "E8": "Business Name",
-                    "E11": "Nature of Business",
-                }
-                if target_key in target_overrides:
-                    pdf_label = target_overrides[target_key]
-                # The workbook's second address line is explicitly the city /
-                # tehsil field; the PDF prints it under the separate City label.
-                if value_type.casefold() == "addr2":
-                    pdf_label = "City"
                 occurrence, occurrence_warning = parse_occurrence(
                     configured.get("occurrence", 1)
                 )

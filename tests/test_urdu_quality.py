@@ -50,7 +50,7 @@ def test_urdu_bbox_ocr_pipeline_applies_postprocessing(monkeypatch):
 
     monkeypatch.setattr(
         urdu_bbox_ocr, "_run_urdu",
-        lambda _image, psm: {
+        lambda _image, psm, cancel_token=None: {
             "text": "اکاؤنٹـ نمبر", "confidence": 82.0,
             "word_confidences": [82.0], "psm": psm,
         },

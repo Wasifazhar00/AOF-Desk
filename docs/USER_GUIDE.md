@@ -77,7 +77,7 @@ The extraction review page includes **Undo** and **Redo** for candidate-value ed
 
 ### Full local OCR toolset
 
-On the first launch after this update, all bundled local engines are enabled by default: thorough Tesseract fallback, automatic Urdu-label verification for recognized NBP AOF PDFs, Indra multilingual second opinions, and LynxTSR table-structure refinement. You can change each option in **Learning → OCR & Engines**; your choices are saved locally. The engines are selective rather than wastefully running on every page: thorough OCR and Indra run when confidence is weak, Urdu OCR is limited to label crops, and LynxTSR runs only when the native table grid looks weak. Every OCR/model result remains review-only and never approves a value automatically.
+On the first launch after this update, all bundled local engines are enabled by default: thorough Tesseract fallback, automatic Urdu-label verification for documents with detected Urdu label regions, Indra multilingual second opinions, and LynxTSR table-structure refinement. You can change each option in **Learning → OCR & Engines**; your choices are saved locally. The engines are selective rather than wastefully running on every page: thorough OCR and Indra run when confidence is weak, Urdu OCR is limited to label crops, and LynxTSR runs only when the native table grid looks weak. Every OCR/model result remains review-only and never approves a value automatically.
 
 ### Optional OCR and table engines
 
@@ -201,7 +201,7 @@ If PDF export fails after the Excel workbook is saved, keep the saved workbook a
 - The reviewed output is a new file.
 - The Backups and recovery screen can create and restore workbook backups.
 - Approved learning rules can be exported and imported separately. They contain mappings, not customer records.
-- In a writable portable folder, learning rules are stored in `AOF-Desk-Data/Learning/label_rules.json` beside the executable. If the install folder is read-only (for example, under Program Files), they are stored under `%LOCALAPPDATA%/AOF Desk/Learning/label_rules.json` instead.
+- In a writable portable folder, learning rules are stored in `AOF-Desk-Data/Learning/label_rules.json` beside the executable. If the app folder is read-only (for example, under Program Files), they are stored under `%LOCALAPPDATA%/AOF Desk/Learning/label_rules.json` instead.
 - To move rules to another PC, export the rules JSON, copy the complete portable app folder, then import the rules on the other PC. Do not move customer workbooks or PDFs as part of a learning backup.
 
 ## 14. Common errors and what to do

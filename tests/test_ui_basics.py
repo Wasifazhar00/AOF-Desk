@@ -72,6 +72,8 @@ def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     assert window.candidate_table.horizontalHeaderItem(12).text() == "Excel comparison"
     assert window.candidate_table.horizontalHeaderItem(0).text() == "English field"
     assert window.candidate_table.horizontalHeaderItem(8).text() == "Source bbox"
+    assert window.view_document_text_button.text() == "View full PDF text"
+    assert callable(window.show_extracted_document_text)
     assert any(
         action.text() == "Retry extraction with slower Urdu OCR"
         for menu in window.findChildren(QMenu) for action in menu.actions()
@@ -348,7 +350,7 @@ def test_review_table_handles_large_candidate_batch_without_row_widgets(qapp):
         }
         for index in range(500)
     ]
-    window._apply_nbp_extraction_result({
+    window._apply_pdf_extraction_result({
         "pages": [SimpleNamespace(word_count=100)],
         "schema": candidates, "candidates": candidates, "fields": [],
         "master_identity": {},
@@ -604,17 +606,17 @@ def test_full_toolset_defaults_on_once_and_remains_user_configurable(qapp, monke
         settings.remove(key)
 
 
-def test_urdu_label_ocr_is_automatic_for_all_pdf_profiles_or_explicit_retry(qapp):
+def test_urdu_label_ocr_is_automatic_for_every_pdf_or_explicit_retry(qapp):
     window = MainWindow()
     settings = window.settings
     settings.setValue("engine/urdu_label_ocr", True)
-    assert window._should_ocr_urdu_labels(is_nbp_aof=True) is True
-    assert window._should_ocr_urdu_labels(is_nbp_aof=False) is True
+    assert window._should_ocr_urdu_labels() is True
+    assert window._should_ocr_urdu_labels() is True
     assert window._should_ocr_urdu_labels(
-        is_nbp_aof=False, manually_requested=True
+        manually_requested=True
     ) is True
     settings.setValue("engine/urdu_label_ocr", False)
-    assert window._should_ocr_urdu_labels(is_nbp_aof=True) is False
+    assert window._should_ocr_urdu_labels() is False
     window.close()
 
 

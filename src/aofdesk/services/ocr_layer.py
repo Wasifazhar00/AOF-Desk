@@ -47,17 +47,36 @@ def _is_scan(page: pymupdf.Page) -> bool:
 
 def _ocr_one(job):
     """Run primary OCR plus an independent Indra pass on every scanned page."""
-    path, index, _tesseract = job
+    path, index, _tesseract, cancel_token = job
     from aofdesk.services.ocr import ocr_pdf_page_data
 
-    data = ocr_pdf_page_data(path, index, languages="eng+urd")
+    try:
+        data = ocr_pdf_page_data(
+            path, index, languages="eng+urd", cancel_token=cancel_token
+        )
+    except InterruptedError:
+        if cancel_token and cancel_token.is_cancelled():
+            return index, [], {
+                "page": index + 1,
+                "tesseract": {"status": "cancelled"},
+                "indra": {"status": "not_run", "reason": "Cancelled by user."},
+            }
+        raise
+    if cancel_token and cancel_token.is_cancelled():
+        return index, [], {
+            "page": index + 1,
+            "tesseract": {"status": "cancelled"},
+            "indra": {"status": "not_run", "reason": "Cancelled by user."},
+        }
     indra = data.get("indra_second_opinion")
-    indra_enabled = os.environ.get("AOF_INDRA_SECOND_OPINION", "1").strip().casefold() not in {
+    indra_enabled = os.environ.get("AOF_INDRA_SECOND_OPINION", "0").strip().casefold() not in {
         "0", "false", "no", "off",
     }
     # Low-confidence OCR already invokes Indra. Strong Tesseract output still
     # receives an independent pass so primary confidence cannot hide errors.
-    if indra is None and indra_enabled:
+    if indra is None and indra_enabled and not (
+        cancel_token and cancel_token.is_cancelled()
+    ):
         try:
             from PIL import Image
             from aofdesk.services.indra_runtime import run_indra_second_opinion
@@ -127,7 +146,9 @@ def make_searchable(src: str, dst: str, tesseract: str = "tesseract",
             if progress_cb:
                 progress_cb("full-page OCR", completed - 1, len(scans), None,
                             f"Recognizing scanned page {index + 1} ({completed} of {len(scans)})…")
-            ocr_result = _ocr_one((str(source), index, tesseract))
+            ocr_result = _ocr_one((str(source), index, tesseract, cancel_token))
+            if cancel_token and cancel_token.is_cancelled():
+                return []
             # Preserve compatibility with integrations/tests that provide the
             # historical two-item OCR worker result.
             if len(ocr_result) == 2:

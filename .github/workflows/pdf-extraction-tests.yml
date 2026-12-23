@@ -1,4 +1,4 @@
-name: NBP P0 extraction tests
+name: PDF P0 extraction tests
 
 on:
   pull_request:
@@ -6,11 +6,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/aofdesk/services/nbp_table_extraction.py"
+      - "src/aofdesk/services/pdf_content_extraction.py"
       - "src/aofdesk/services/pdf_reader.py"
       - "src/aofdesk/services/field_extract.py"
       - "tests/test_field_extract.py"
-      - "src/aofdesk/services/nbp_pipeline.py"
+      - "src/aofdesk/services/pdf_pipeline.py"
       - "src/aofdesk/services/engine_coordinator.py"
       - "tests/test_engine_coordinator.py"
       - "src/aofdesk/services/aof_workflow.py"
@@ -39,7 +39,7 @@ on:
       - "src/aofdesk/services/workbook_data.py"
       - "tests/test_workbook_schema.py"
       - "tests/test_data_sheet_schema.py"
-      - "tests/test_nbp_pipeline.py"
+      - "tests/test_pdf_pipeline.py"
       - "src/aofdesk/services/lynxtsr_adapter.py"
       - "src/aofdesk/services/lynxtsr_runtime.py"
       - "src/aofdesk/services/indra_runtime.py"
@@ -60,12 +60,12 @@ on:
       - "tests/test_lynxtsr_extractor_integration.py"
       - "tests/test_indra_runtime.py"
       - "tests/test_asset_integrity.py"
-      - "tests/test_nbp_table_extraction.py"
-      - "scripts/benchmark_nbp.py"
-      - "tests/test_benchmark_nbp.py"
+      - "tests/test_pdf_content_extraction.py"
+      - "scripts/benchmark_pdf.py"
+      - "tests/test_benchmark_pdf.py"
       - "src/aofdesk/services/review_status.py"
       - "tests/test_review_status.py"
-      - ".github/workflows/nbp-p0-tests.yml"
+      - ".github/workflows/pdf-extraction-tests.yml"
   workflow_dispatch:
 
 permissions:
@@ -75,7 +75,7 @@ env:
   PYTHONPATH: src
 
 concurrency:
-  group: nbp-p0-tests-${{ github.ref }}
+  group: pdf-p0-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -94,8 +94,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -m pip install --disable-pip-version-check -r requirements-win.lock
           python -m pip check
-      - name: Run focused NBP P0 tests
-        run: python -m pytest -q tests/test_nbp_table_extraction.py tests/test_lynxtsr_adapter.py tests/test_lynxtsr_runtime.py tests/test_lynxtsr_extractor_integration.py tests/test_indra_runtime.py tests/test_urdu_bbox_ocr.py tests/test_nbp_fixtures.py tests/test_worker.py tests/test_nbp_pipeline.py tests/test_engine_coordinator.py tests/test_ui_no_process_events.py tests/test_asset_integrity.py tests/test_calibrate.py tests/test_benchmark_nbp.py
+      - name: Run focused PDF P0 tests
+        run: python -m pytest -q tests/test_pdf_content_extraction.py tests/test_lynxtsr_adapter.py tests/test_lynxtsr_runtime.py tests/test_lynxtsr_extractor_integration.py tests/test_indra_runtime.py tests/test_urdu_bbox_ocr.py tests/test_pdf_fixtures.py tests/test_worker.py tests/test_pdf_pipeline.py tests/test_engine_coordinator.py tests/test_ui_no_process_events.py tests/test_asset_integrity.py tests/test_calibrate.py tests/test_benchmark_pdf.py
       - name: Run full regression suite
         run: python -m pytest -q --timeout=120 --timeout-method=thread
       - name: Enforce lint

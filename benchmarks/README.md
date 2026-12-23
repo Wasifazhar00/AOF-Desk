@@ -1,8 +1,8 @@
-# NBP benchmark and OCR calibration data
+# PDF extraction benchmark and OCR calibration data
 
 ## Held-out extraction benchmark
 
-The benchmark harness is `scripts/benchmark_nbp.py`. It compares extraction output
+The benchmark harness is `scripts/benchmark_pdf.py`. It compares extraction output
 with operator-verified held-out ground truth and reports:
 
 - Label and value exact-match rates.
@@ -55,9 +55,9 @@ Keep real PDFs, ground-truth JSON and calibration samples in a local private fol
 Do not commit them. Benchmark reports contain aggregate counts and rates only, not
 field values, customer names, account numbers, CNICs or source text.
 
-Copy `nbp_ground_truth.example.json` to a private location, replace the placeholders
+Copy `pdf_ground_truth.example.json` to a private location, replace the placeholders
 with manually verified labels, pages and values, and run:
 
 ```powershell
-python scripts/benchmark_nbp.py --workbook "C:\path\to\AOF_Auto_Latest_v13.xlsx" --ground-truth "C:\private\nbp-ground-truth.json" --output "C:\private\nbp-benchmark-report.json"
+python scripts/benchmark_pdf.py --workbook "C:\path\to\AOF_Auto_Latest_v13.xlsx" --ground-truth "C:\private\pdf-ground-truth.json" --output "C:\private\pdf-benchmark-report.json"
 ```

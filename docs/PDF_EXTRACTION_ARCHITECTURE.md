@@ -1,12 +1,12 @@
-# NBP P0 extraction architecture
+# PDF P0 extraction architecture
 
-The NBP extraction path is deliberately separate from the legacy line-based OCR
+The PDF extraction path is deliberately separate from the legacy line-based OCR
 fallback while the synthetic fixtures and actual bank PDF are being validated.
 
 1. PyMuPDF owns the PDF text/table layer. English label/value text is read from
    native text and table cells.
 2. Urdu script is split by Unicode range where the ToUnicode map is valid.
-   For the supplied NBP PDF's broken ToUnicode runs, rawdict font-run boundaries
+   For the supplied PDF PDF's broken ToUnicode runs, rawdict font-run boundaries
    provide a fallback: the separate Arial non-ASCII label run is isolated from
    the Helvetica English run. Character-level boxes identify the Urdu-only crop;
    the OCR callback receives only that crop.
@@ -30,7 +30,7 @@ until the operator corrects the candidate values.
 
 Known limitation: table detection quality depends on PyMuPDF's table finder and
 the exact PDF layout. The four synthetic fixtures exercise the four row patterns,
-but the actual NBP PDF still needs an independently labelled gold set to measure
+but the actual PDF PDF still needs an independently labelled gold set to measure
 character-level Urdu accuracy and pairing precision/recall. No 95% real-form
 accuracy claim is made from synthetic tests or OCR non-empty output coverage.
 

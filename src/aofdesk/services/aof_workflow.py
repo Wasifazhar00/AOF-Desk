@@ -1,4 +1,4 @@
-"""AOF-only quality checks, operator exports and append-only batch register helpers."""
+"""Document extraction quality checks, operator exports and append-only batch register helpers."""
 from __future__ import annotations
 
 import csv
@@ -18,49 +18,24 @@ from xml.sax.saxutils import escape
 from .excel_safety import csv_safe_value, set_openpyxl_literal_value
 
 
-AOF_PAGE_COUNTS = {3, 4, 5}
-DEFAULT_REQUIRED_FIELDS = (
-    "title of account", "account number", "cnic", "customer name",
-)
+DEFAULT_REQUIRED_FIELDS: tuple[str, ...] = ()
 
 
 def _key(value: Any) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
 
 
-def classify_aof_document(page_texts: list[str]) -> dict:
-    """Classify supported AOF PDFs and describe their likely content sections."""
-    count = len(page_texts)
-    joined = "\n".join(page_texts).casefold()
-    markers = ("account opening form", "account opening", "national bank of pakistan", "nbp")
-    matched = [marker for marker in markers if marker in joined]
-    has_aof_heading = bool(re.search(r"account\s+opening(?:\s+form)?", joined))
-    if count not in AOF_PAGE_COUNTS or not has_aof_heading:
-        return {"document_type": "unsupported", "page_count": count,
-                "confidence": 0.0, "matched_markers": matched, "sections": []}
-    sections = []
-    for index, text in enumerate(page_texts, start=1):
-        lower = text.casefold()
-        tags = []
-        if any(term in lower for term in ("customer information", "account information",
-                                           "next of kin", "nok", "cnic", "date of birth")):
-            tags.append("customer/account information")
-        if any(term in lower for term in ("terms and conditions", "terms & conditions",
-                                           "declaration", "undertaking")):
-            tags.append("terms and declarations")
-        if any(term in lower for term in ("specimen signature", "signature card",
-                                           "specimen sign")):
-            tags.append("specimen/signature")
-        sections.append({"page": index, "sections": tags or ["other AOF content"]})
-    return {"document_type": "AOF", "page_count": count,
-            "confidence": min(1.0, 0.75 + 0.05 * len(matched)),
-            "matched_markers": matched, "sections": sections}
-
-
 def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = None,
                            required_fields: list[str] | None = None) -> dict:
     """Find cross-page duplicate destinations and required-field omissions."""
-    required = {_key(x) for x in (required_fields or DEFAULT_REQUIRED_FIELDS)}
+    if required_fields is None:
+        required = {
+            _key(item.get("field"))
+            for item in (schema or [])
+            if item.get("required") is True and str(item.get("field") or "").strip()
+        }
+    else:
+        required = {_key(value) for value in required_fields}
     by_field: dict[tuple[str, int], list[dict]] = {}
     for item in candidates:
         if item.get("review_only"):

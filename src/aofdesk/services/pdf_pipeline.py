@@ -1,4 +1,4 @@
-"""Background-safe NBP AOF extraction orchestration with selective full-page OCR."""
+"""General-purpose PDF extraction orchestration with selective full-page OCR."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,76 +9,13 @@ import unicodedata
 import fitz
 
 from aofdesk.services.pdf_reader import ExtractedPage
-from aofdesk.services.nbp_table_extraction import (
-    extract_acroform_fields, extract_nbp_table_fields, extract_schema_guided_text_fields,
-    map_nbp_fields_to_schema,
+from aofdesk.services.pdf_content_extraction import (
+    extract_acroform_fields, extract_pdf_table_fields, extract_schema_guided_text_fields,
+    map_fields_to_schema,
 )
 from aofdesk.services.workbook_data import (
     read_data_extraction_schema, read_extraction_schema, read_label_catalog,
 )
-
-
-def is_nbp_aof_pdf(pdf_path: str | Path,
-                    workbook_path: str | Path | None = None) -> bool:
-    """Identify supported NBP AOFs, including scans, without broad scan routing.
-
-    Native-text PDFs use the printed AOF title. Image-only PDFs may use the
-    NBP route only when the selected workbook's Data schema contains several
-    independent, characteristic NBP fields. This keeps arbitrary scanned PDFs
-    on the legacy path while allowing a matching workbook to identify scans.
-    """
-    with fitz.open(pdf_path) as document:
-        if not 2 <= len(document) <= 6:
-            return False
-        text = "\n".join(page.get_text("text", sort=True) or "" for page in document)
-        if re.search(r"account\s+opening(?:\s+form)?", text, re.I):
-            return True
-        # Scans can contain a small native text layer (page numbers, stamps,
-        # or a few selectable headings). Treat only substantial native text as
-        # a text PDF; sparse residue still permits schema-gated scan routing.
-        residual_text = re.sub(r"\s+", "", text)
-        if not workbook_path or len(residual_text) > 80:
-            return False
-
-    try:
-        schema = read_data_extraction_schema(workbook_path)
-    except Exception:
-        return False
-    distinctive = {
-        "accountnumber", "accounttype", "branchcode", "branchname",
-        "cnic", "cif", "iban", "titleofaccount", "dateofbirth",
-        "mobilenumber", "nameofcustomer",
-    }
-    # Common workbook/PDF shorthand is normalized to a small set of
-    # characteristic concepts. Generic labels such as "name" or "address"
-    # intentionally remain insufficient evidence on their own.
-    aliases = {
-        "accountno": "accountnumber",
-        "accountnum": "accountnumber",
-        "acctno": "accountnumber",
-        "customername": "nameofcustomer",
-        "applicantname": "nameofcustomer",
-        "nameofapplicant": "nameofcustomer",
-        "branch": "branchname",
-        "mobile": "mobilenumber",
-        "mobileno": "mobilenumber",
-        "cellno": "mobilenumber",
-        "contactnumber": "mobilenumber",
-        "dob": "dateofbirth",
-        "nationalid": "cnic",
-        "identitycardnumber": "cnic",
-        "customerid": "cif",
-        "accounttitle": "titleofaccount",
-    }
-    found = set()
-    for item in schema:
-        for key in ("field", "pdf_label"):
-            label = re.sub(r"[^a-z0-9]", "", str(item.get(key, "")).casefold())
-            canonical = aliases.get(label, label)
-            if canonical in distinctive:
-                found.add(canonical)
-    return len(found) >= 3
-
 
 
 def _unrequested_pdf_fields(fields: list[dict], schema: list[dict],
@@ -119,25 +56,10 @@ def _unrequested_pdf_fields(fields: list[dict], schema: list[dict],
 
 
 def _exclude_unrequested_fields(fields: list[dict], schema: list[dict] | None = None) -> list[dict]:
-    """Drop known non-destination labels unless the workbook explicitly maps them."""
-    from aofdesk.services.learning import normalize_label
-
-    ignored = {
-        "accountopeningdate", "dateofaccountopening",
-        "openingdate", "accountopeningdt",
-    }
-    requested = {
-        normalize_label(item.get("field", "")).replace(" ", "")
-        for item in (schema or [])
-        if str(item.get("field") or "").strip()
-    }
-    # The workbook schema is authoritative: a legitimate configured destination
-    # must never be discarded by this legacy convenience exclusion.
-    active_ignored = ignored - requested
-    return [
-        item for item in fields
-        if normalize_label(item.get("english_label", "")).replace(" ", "") not in active_ignored
-    ]
+    """Preserve all detected PDF fields; schema mapping must not hide source evidence."""
+    # Keep every detected field. Destination schemas control mapping, not
+    # whether source content is retained for inspection or export.
+    return list(fields)
 
 
 def _split_address_line_candidates(candidates: list[dict]) -> None:
@@ -219,35 +141,6 @@ def _split_address_line_candidates(candidates: list[dict]) -> None:
     address2["semantic_inference"] = True
 
 
-def _branch_header_fields(page_text: str, page_number: int) -> list[dict]:
-    """Split the printed Branch: code/name header into its two Data destinations."""
-    match = re.search(
-        r"(?im)^\s*Branch\s*:\s*(?P<code>\d{2,8})\s*[-–—]\s*(?P<name>[^\r\n]+?)\s*(?=\s{2,}|$)",
-        page_text or "",
-    )
-    if not match:
-        return []
-    common = {
-        "urdu_label": "",
-        "source_english": "text",
-        "source_urdu": "none",
-        "source_value": "text",
-        "page": page_number,
-        "row_bbox": None,
-        "pairing_confidence": 1.0,
-        "english_confidence": 1.0,
-        "value_confidence": 1.0,
-        "urdu_confidence": None,
-    }
-    # The branch header includes a road suffix; the workbook's Branch Name
-    # destination is the branch locality selected by the operator.
-    branch_name = re.split(r"\s*[-–—]\s*", match.group("name").strip(), maxsplit=1)[0].strip()
-    return [
-        {**common, "english_label": "Branch Code", "value": match.group("code").strip()},
-        {**common, "english_label": "Branch Name", "value": branch_name},
-    ]
-
-
 def _is_review_only_rule(item: dict) -> bool:
     """Read an explicit workbook flag; support legacy target-cell markers on old files."""
     if item.get("review_only") is True:
@@ -257,11 +150,12 @@ def _is_review_only_rule(item: dict) -> bool:
 
 def _review_only_candidates(fields: list[dict], configured: list[dict],
                             catalog: dict[str, list[str]],
-                            data_schema: list[dict] | None = None) -> list[dict]:
+                            data_schema: list[dict] | None = None,
+                            mapped_candidates: list[dict] | None = None) -> list[dict]:
     """Expose useful PDF fields that have no Data destination, without making them writable."""
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.workbook_data import parse_occurrence
-    from aofdesk.services.nbp_table_extraction import (
+    from aofdesk.services.pdf_content_extraction import (
         _semantic_label_error, _semantic_value_error,
     )
 
@@ -306,9 +200,24 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             int(entry[0].get("page", 0)), tuple(entry[0].get("row_bbox") or ())
         ))
 
-    # Compute the writable source occurrences once. A verify-only candidate is
-    # suppressed only when the exact same source occurrence is already mapped.
+    # Compute writable source occurrences from both exact configured aliases
+    # and the actual mapped candidates. Semantic aliases may map a source label
+    # even when it is not present in the workbook's literal alias catalog.
     writable_source_keys = set()
+    for candidate in mapped_candidates or []:
+        if not candidate.get("target_cell") or not candidate.get("source_label"):
+            continue
+        try:
+            candidate_page = int(candidate.get("page", 0))
+        except (TypeError, ValueError, OverflowError):
+            # Not-found schema rows can carry a display placeholder instead
+            # of a numeric page; they have no concrete source occurrence.
+            continue
+        writable_source_keys.add((
+            candidate_page,
+            normalize_label(candidate.get("source_label", "")),
+            tuple(candidate.get("source_bbox") or ()),
+        ))
     for data_item in data_schema or []:
         matches = matches_for(data_item)
         occurrence, _warning = parse_occurrence(
@@ -323,6 +232,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     ]
     output = []
     seen_fields = set()
+    surfaced_source_keys = set()
     for item in review_schema:
         field_name = str(item.get("field", "")).strip()
         field_key = normalize_label(field_name)
@@ -330,6 +240,9 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             continue
         seen_fields.add(field_key)
         matches = matches_for(item)
+        # A configured review-only rule already represents its source label,
+        # including an invalid occurrence. Do not add a second generic row.
+        surfaced_source_keys.update(found_key for _field, _label, found_key in matches)
         occurrence, occurrence_warning = parse_occurrence(
             item.get("occurrence", 1)
         )
@@ -365,6 +278,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             })
             continue
         found, _normalized_label, found_key = matches[occurrence - 1]
+        surfaced_source_keys.add(found_key)
         if found_key in writable_source_keys:
             continue
 
@@ -413,6 +327,55 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             "value_type": item.get("value_type", "Text"),
             "suspicious_value": False,
         })
+    # Expose every remaining detected PDF field as read-only review content.
+    # This keeps extraction useful even when no workbook schema or saved alias
+    # exists, and prevents the mapping layer from hiding source evidence.
+    for field, _normalized_label, found_key in indexed_fields:
+        if found_key in writable_source_keys or found_key in surfaced_source_keys:
+            continue
+        label = str(field.get("english_label") or field.get("urdu_label") or "").strip()
+        if not label:
+            continue
+        value = str(field.get("value") or "")
+        pairing = float(field.get("pairing_confidence") or 0)
+        english = float(field.get("english_confidence", 1.0))
+        value_score = float(field.get("value_confidence", 1.0))
+        output.append({
+            "field": label,
+            "value": value,
+            "page": field.get("page", "—"),
+            "source": "Unmapped PDF content · review only",
+            "source_label": label,
+            "source_urdu_label": field.get("urdu_label", ""),
+            "source_line": field.get("source_line") or f"{label}: {value}",
+            "target_cell": "",
+            "target_sheet": "",
+            "confidence": round(min(pairing, english, value_score) * 100, 1),
+            "confidence_threshold": 90.0,
+            "pairing_confidence": pairing,
+            "english_confidence": english,
+            "value_confidence": value_score,
+            "urdu_confidence": field.get("urdu_confidence"),
+            "urdu_disagreement": bool(field.get("urdu_disagreement", False)),
+            "urdu_alternates": field.get("urdu_alternates") or [],
+            "source_english": field.get("source_english", "text"),
+            "source_urdu": field.get("source_urdu", "none"),
+            "source_value": field.get("source_value", "text"),
+            "source_bbox": field.get("row_bbox"),
+            "source_occurrences": [{"page": field.get("page"), "value": value}],
+            "needs_review": True,
+            "not_found": False,
+            "not_applicable": False,
+            "ambiguous": bool(field.get("ambiguous", False)),
+            "review_only": True,
+            "validation_error": str(field.get("validation_error") or (
+                "No value was paired with this detected label." if not value.strip() else ""
+            )),
+            "configuration_warning": "",
+            "value_type": "Text",
+            "suspicious_value": bool(field.get("suspicious_value", False)),
+        })
+        surfaced_source_keys.add(found_key)
     return output
 
 
@@ -491,7 +454,7 @@ def _merge_recovered_fields(fields: list[dict], recovered_fields: list[dict]) ->
     return fields
 
 
-def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
+def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = False) -> dict:
@@ -501,6 +464,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     pipeline_started = time.perf_counter()
     stage_timings = {}
     pages = []
+    content_blocks = []
     stage_started = time.perf_counter()
     with fitz.open(pdf_path) as document:
         total_pages = len(document)
@@ -508,6 +472,24 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
             if cancel_token and cancel_token.is_cancelled():
                 return {"cancelled": True}
             text = page.get_text("text", sort=True) or ""
+            # Preserve complete page-level text blocks and geometry separately
+            # from field candidates. This is the schema-independent content
+            # layer used for review, search and future structured exports.
+            for block in page.get_text("blocks", sort=True) or []:
+                if len(block) < 5 or not isinstance(block[4], str):
+                    continue
+                if len(block) > 6 and int(block[6] or 0) != 0:
+                    continue
+                block_text = block[4].strip()
+                if not block_text:
+                    continue
+                content_blocks.append({
+                    "page": index + 1,
+                    "bbox": tuple(float(value) for value in block[:4]),
+                    "text": block_text,
+                    "source": "pdf_text_layer",
+                    "needs_review": False,
+                })
             # The text layer has already been extracted; avoid asking MuPDF
             # to parse the same page a second time just to count words.
             word_count = len(text.split())
@@ -517,27 +499,30 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
                             f"Text layer: page {index + 1} of {total_pages}")
 
     stage_timings["native_text_seconds"] = round(time.perf_counter() - stage_started, 4)
-    from aofdesk.services.aof_workflow import classify_aof_document
     from aofdesk.services.aof_structure import (
         analyze_aof_structure, load_aof_structure_config, revision_status,
     )
     if progress_cb:
         progress_cb("document analysis", 0, 0, None,
-                    "Classifying document pages and identifying data-bearing sections…")
+                    "Preparing page-wide text and layout context…")
     analysis_started = time.perf_counter()
     structure_config = load_aof_structure_config()
     page_texts = [page.text for page in pages]
-    document_profile = classify_aof_document(page_texts)
-    # Classify page roles before field extraction so non-data pages can be
-    # routed safely. Declaration, blank and exact duplicate pages are skipped.
-    preliminary_structure = analyze_aof_structure(pdf_path, page_texts, measure_regions=False)
+    document_profile = {
+        "document_type": "pdf",
+        "page_count": len(page_texts),
+        "pages_with_text": sum(bool(text.strip()) for text in page_texts),
+        "pages_without_text": sum(not bool(text.strip()) for text in page_texts),
+    }
     stage_timings["document_analysis_seconds"] = round(
         time.perf_counter() - analysis_started, 4
     )
     diagnostics = {
         "stage_timings": stage_timings,
         "document_profile": document_profile,
-        "aof_structure": preliminary_structure,
+        "content_block_count": len(content_blocks),
+        "pdf_text_characters": sum(len(page.text or "") for page in pages),
+        "pdf_text_words": sum(page.word_count for page in pages),
     }
 
     # Load the workbook schema before pairing so a second, schema-guided pass can
@@ -548,35 +533,49 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     schema_started = time.perf_counter()
     configured = read_extraction_schema(workbook_path)
     schema = read_data_extraction_schema(workbook_path, configured)
-    if not schema:
-        raise ValueError(
-            "The Data sheet contains no recognized field labels and destination cells. "
-            "AOF Desk will not use PDF_Extractor as a substitute."
-        )
+    # An empty destination schema is valid: the PDF is still parsed and all
+    # detected fields are exposed as read-only review content.
     catalog = read_label_catalog(workbook_path)
     stage_timings["workbook_schema_seconds"] = round(
         time.perf_counter() - schema_started, 4
     )
-    skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
-    extract_roles = set(structure_config.get("extract_roles") or [
-        "data", "specimen", "branch_verification", "annexure_kyc", "unknown",
-    ])
-    skipped_pages = {
-        item["page"] for item in preliminary_structure.get("pages", [])
-        if item.get("blank") or item.get("duplicate_of")
-        or item.get("role") in skipped_roles or item.get("role") not in extract_roles
-    }
+    # General extraction must inspect every page. Page-role analysis remains
+    # diagnostic/context metadata only; a document-specific role classifier
+    # must never silently suppress content from an otherwise supported PDF.
+    skipped_pages: set[int] = set()
+    diagnostics["page_routing_policy"] = "all_pages_general_extraction"
     if progress_cb:
         progress_cb("table layout", 0, 0, None,
                     "Detecting table rows and pairing native PDF labels with nearby values…")
     stage_started = time.perf_counter()
-    fields = extract_nbp_table_fields(
+    fields = extract_pdf_table_fields(
         str(pdf_path), progress_cb=progress_cb, cancel_token=cancel_token,
         diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
         skip_pages=skipped_pages,
     )
-    for extracted_page in pages:
-        fields.extend(_branch_header_fields(extracted_page.text, extracted_page.page_number))
+    # Add recognized Urdu label text to the full-document content layer as
+    # separate reviewable blocks. Keep the original PDF text untouched.
+    urdu_ocr_blocks = 0
+    for field in fields:
+        urdu_label = str(field.get("urdu_label") or "").strip()
+        if not urdu_label or "ocr" not in str(field.get("source_urdu") or "").casefold():
+            continue
+        try:
+            page_number = int(field.get("page") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if page_number < 1:
+            continue
+        content_blocks.append({
+            "page": page_number,
+            "bbox": tuple(field.get("row_bbox") or (0, 0, 0, 0)),
+            "text": f"[Urdu OCR] {urdu_label}",
+            "source": "urdu_crop_ocr",
+            "needs_review": True,
+        })
+        urdu_ocr_blocks += 1
+    diagnostics["urdu_ocr_content_blocks"] = urdu_ocr_blocks
+    diagnostics["content_block_count"] = len(content_blocks)
     stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
         time.perf_counter() - stage_started, 4
     )
@@ -611,8 +610,8 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     if widgets:
         diagnostics["acroform_fields"] = len(widgets)
     fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
-    # Do not surface irrelevant PDF fields merely because they are printed.
-    # The workbook's Data schema remains the authority for what is extracted.
+    # Preserve every detected source field. Schema matching only determines
+    # writable destinations; unmatched evidence remains review-only.
     fields = _exclude_unrequested_fields(fields, schema)
 
     if progress_cb:
@@ -642,7 +641,7 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         progress_cb("field matching", 0, 0, None,
                     "Matching extracted evidence to each required Data-sheet destination…")
     mapping_started = time.perf_counter()
-    candidates = map_nbp_fields_to_schema(
+    candidates = map_fields_to_schema(
         fields, schema, catalog, learning_store, form_scope,
     )
     # Carry the actual Data-sheet baseline into each candidate. A missing key
@@ -680,7 +679,9 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "business_nature_filled": enrich_business_nature(candidates),
         "mode": "offline_rules",
     }
-    review_only = _review_only_candidates(fields, configured, catalog, schema)
+    review_only = _review_only_candidates(
+        fields, configured, catalog, schema, mapped_candidates=candidates,
+    )
     candidates.extend(review_only)
     stage_timings["candidate_mapping_seconds"] = round(
         time.perf_counter() - mapping_started, 4
@@ -782,13 +783,14 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     return {
         "cancelled": False,
         "pages": pages,
+        "content_blocks": content_blocks,
         "fields": fields,
         "schema": schema,
         "candidates": candidates,
         "diagnostics": diagnostics,
     }
 
-def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
+def run_pdf_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
                        form_scope: str = "*", learning_store=None,
                        progress_cb=None, cancel_token=None,
                        ocr_urdu_labels: bool = False) -> dict:
@@ -834,7 +836,7 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         if cancel_token and cancel_token.is_cancelled():
             return {"cancelled": True}
         extraction_source = searchable_copy if scanned_indexes else source
-        result = _run_nbp_extraction_searchable(
+        result = _run_pdf_extraction_searchable(
             extraction_source,
             workbook,
             form_scope=form_scope,
@@ -884,6 +886,10 @@ def run_nbp_extraction(pdf_path: str | Path, workbook_path: str | Path, *,
         )
         result_diagnostics["engine_coordinator"] = coordinator_diagnostics
         if scanned_pages:
+            for block in result.get("content_blocks", []):
+                if int(block.get("page") or 0) in scanned_pages:
+                    block["source"] = "full_page_ocr"
+                    block["needs_review"] = True
             for page in result.get("pages", []):
                 if page.page_number in scanned_pages:
                     page.is_scanned = True
