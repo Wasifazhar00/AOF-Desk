@@ -207,10 +207,10 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
         }
         section_terms = {
             "details", "information", "annex", "appendix",
-            "declaration", "checklist", "section",
+            "declaration", "checklist", "section", "annexure", "anexure",
         }
         section_heading_tokens = {
-            "details", "information", "annex", "appendix",
+            "details", "information", "annex", "appendix", "annexure", "anexure",
             "declaration", "checklist", "section",
         }
         single_word_labels = {
@@ -218,6 +218,8 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             "gender", "phone", "mobile", "relation", "name", "address",
             "relationship", "date", "email", "status", "type", "category",
             "amount", "currency", "quantity", "description", "notes",
+            "employer", "company", "organization", "owner", "manager",
+            "employee", "department", "role", "position", "project",
         }
 
         # Identify the left-hand columns of adjacent label/value blocks. Styled
