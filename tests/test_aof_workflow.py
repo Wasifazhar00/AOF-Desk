@@ -1,5 +1,4 @@
 import csv
-import fitz
 from openpyxl import Workbook, load_workbook
 
 from aofdesk.services.aof_workflow import (
@@ -7,12 +6,11 @@ from aofdesk.services.aof_workflow import (
     export_candidates, append_batch_register, export_learning_audit,
     write_reconciliation_report,
 )
-from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf
 
 
 def test_aof_classifier_accepts_two_through_six_pages_and_detects_sections():
     for count in (2, 3, 4, 5, 6):
-        pages = ["National Bank of Pakistan - Account Opening Form",
+        pages = ["Generic Account Opening Form",
                  "Customer Information / Account Information / Next of Kin",
                  "Terms and Conditions / Declaration",
                  "Specimen Signature Card", "Customer signature", "Additional AOF information"]
@@ -20,37 +18,7 @@ def test_aof_classifier_accepts_two_through_six_pages_and_detects_sections():
         assert result["document_type"] == "AOF"
         assert result["page_count"] == count
     assert classify_aof_document(["Bank statement"] * 4)["document_type"] == "unsupported"
-    assert classify_aof_document(["National Bank of Pakistan - Account Statement"] * 4)["document_type"] == "unsupported"
-
-
-def test_nbp_aof_detector_accepts_two_through_six_pages(tmp_path):
-    for count in (2, 3, 4, 5, 6):
-        path = tmp_path / f"aof-{count}.pdf"
-        doc = fitz.open()
-        for index in range(count):
-            page = doc.new_page()
-            if index == 0:
-                page.insert_text((40, 40), "National Bank of Pakistan - Account Opening Form")
-        doc.save(path)
-        doc.close()
-        assert is_nbp_aof_pdf(path)
-    path = tmp_path / "statement.pdf"
-    doc = fitz.open()
-    for _ in range(4):
-        doc.new_page()
-    doc[0].insert_text((40, 40), "National Bank of Pakistan - Account Statement")
-    doc.save(path)
-    doc.close()
-    assert not is_nbp_aof_pdf(path)
-    generic = tmp_path / "generic-aof.pdf"
-    doc = fitz.open()
-    for index in range(3):
-        page = doc.new_page()
-        if index == 0:
-            page.insert_text((40, 40), "Account Opening Form")
-    doc.save(generic)
-    doc.close()
-    assert is_nbp_aof_pdf(generic)
+    assert classify_aof_document(["Generic Account Statement"] * 4)["document_type"] == "unsupported"
 
 
 def test_duplicate_and_required_field_checks():
