@@ -15,7 +15,7 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     root.mkdir(parents=True, exist_ok=True)
     created = []
 
-    # Pattern A: bilingual label cell adjacent to a wide value cell; blank Email.
+    # Pattern A: bilingual label cell adjacent to a wide value cell; blank Email Address.
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)
     xs, ys = [40, 220, 555], [90, 140, 190]
@@ -23,9 +23,9 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
         _line(page, xs[0], y, xs[-1], y)
     for x in xs:
         _line(page, x, ys[0], x, ys[-1])
-    page.insert_text((45, 120), "Account Number", fontsize=9)
-    page.insert_text((225, 120), "1234567890", fontsize=9)
-    page.insert_text((45, 170), "Email", fontsize=9)
+    page.insert_text((45, 120), "Reference Number", fontsize=9)
+    page.insert_text((225, 120), "REF-123456", fontsize=9)
+    page.insert_text((45, 170), "Email Address", fontsize=9)
     path = root / "document_pattern_A.pdf"
     doc.save(path, deflate=True)
     doc.close()
@@ -39,8 +39,8 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
         _line(page, xs[0], y, xs[-1], y)
     for x in xs:
         _line(page, x, ys[0], x, ys[-1])
-    for x, value in [(45, "Name"), (175, "Ali Khan"),
-                     (305, "Mobile"), (435, "03001234567")]:
+    for x, value in [(45, "Full Name"), (175, "Alex Morgan"),
+                     (305, "Phone"), (435, "+1 202 555 0144")]:
         page.insert_text((x, 120), value, fontsize=9)
     path = root / "document_pattern_B.pdf"
     doc.save(path, deflate=True)
@@ -50,8 +50,8 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     # Pattern C and D are wide single-cell rows; table finders may not return
     # a one-cell table, so the extractor also recognizes native text lines.
     for pattern, text in (
-        ("C", "Account Type: Current(اکاؤنٹ کی قسم)"),
-        ("D", "SPECIMEN SIGNATURE CARD(دستخط کا نمونہ)"),
+        ("C", "Document Category: Current(قسم)"),
+        ("D", "SIGNATURE SECTION(دستخط)"),
     ):
         doc = fitz.open()
         page = doc.new_page(width=595, height=842)
@@ -74,9 +74,9 @@ def generate_fixtures(output_dir: str | Path) -> list[Path]:
     for x in xs:
         _line(page, x, ys[0], x, ys[-1])
     sample_rows = [
-        ("Account Number", "1234567890", "CIF No", "98765432"),
-        ("Account Operation Mode", "Single", "Gender", "FEMALE"),
-        ("Present Address", "HOUSE 12 MODEL TOWN", "City", "LAYYAH"),
+        ("Reference Number", "REF-123456", "Case ID", "CASE-98765"),
+        ("Status", "Open", "Category", "Individual"),
+        ("Mailing Address", "12 MODEL STREET", "City", "CENTRAL CITY"),
     ]
     for row_index, values in enumerate(sample_rows):
         baseline = ys[row_index] + 28
