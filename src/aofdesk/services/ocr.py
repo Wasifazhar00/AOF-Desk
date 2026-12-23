@@ -106,7 +106,7 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
                 completed.returncode,
                 (completed.stderr or completed.stdout or "Tesseract failed").strip(),
             )
-        reader = csv.DictReader(io.StringIO(completed.stdout or ""), delimiter="\\t")
+        reader = csv.DictReader(io.StringIO(completed.stdout or ""), delimiter="\t")
         data = {key: [] for key in (
             "level", "page_num", "block_num", "par_num", "line_num",
             "word_num", "left", "top", "width", "height", "conf", "text",
