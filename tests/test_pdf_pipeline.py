@@ -1,4 +1,3 @@
-import fitz
 def test_generic_four_column_pdf_layout_maps_multiple_fields(tmp_path):
     from openpyxl import Workbook
     from openpyxl.styles import PatternFill
