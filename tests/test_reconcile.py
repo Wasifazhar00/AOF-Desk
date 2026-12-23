@@ -1,6 +1,6 @@
 from aofdesk.services.reconcile import (
     compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
-    combine_identity_reconciliation,
+    combine_identity_reconciliation, compare_identity_sources,
 )
 
 
@@ -256,3 +256,35 @@ def test_identity_normalization_supports_arabic_and_persian_digits():
         {"account_number": "1234567890"},
         {"account_number": "۱۲۳۴۵۶۷۸۹۰"},
     )["matches"] == ["account_number"]
+
+
+
+def test_existing_workbook_identity_mismatch_blocks_first_pdf():
+    result = compare_identity_sources(
+        {"account_number": "OLD-ACCOUNT", "cif": "OLD-CIF", "cnic": "11111-1111111-1"},
+        {"account_number": "NEW-ACCOUNT", "cif": "NEW-CIF", "cnic": "22222-2222222-2"},
+    )
+    assert result is not None
+    assert result["blocked"] is True
+    assert set(result["conflicts"]) == {"account_number", "cif", "cnic"}
+
+
+def test_existing_workbook_identity_match_allows_review():
+    result = compare_identity_sources(
+        {"account_number": "1234567890", "cif": "25987018"},
+        {"account_number": "1234567890", "cif": "25987018"},
+    )
+    assert result is not None
+    assert result["blocked"] is False
+    assert set(result["matches"]) == {"account_number", "cif"}
+
+
+def test_workbook_and_batch_identity_checks_both_block_when_either_conflicts():
+    result = compare_identity_sources(
+        {"account_number": "1234567890"},
+        {"account_number": "1234567890", "cnic": "22222-2222222-2"},
+        {"account_number": "1234567890", "cnic": "11111-1111111-1"},
+    )
+    assert result is not None
+    assert result["blocked"] is True
+    assert "cnic" in result["conflicts"]
