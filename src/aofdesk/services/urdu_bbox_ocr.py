@@ -108,10 +108,16 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
 
 
 def _run_best_urdu_pass(image: Image.Image) -> dict:
-    """Run two independent layout passes and expose disagreements for human review."""
-    results = [_run_urdu(image, 7), _run_urdu(image, 6)]
-    if not any(item["text"] and item["confidence"] >= 45 for item in results):
-        # PSM 13 can recover short isolated Urdu labels that PSM 6/7 discard.
+    """Run a primary Urdu pass and spend extra passes only on weak evidence."""
+    primary = _run_urdu(image, 7)
+    results = [primary]
+    # Most label crops are short, single-line regions. PSM 7 is the cheapest
+    # appropriate first pass; PSM 6 is reserved for weak/empty recognition.
+    if not primary.get("text") or float(primary.get("confidence") or 0) < 85:
+        results.append(_run_urdu(image, 6))
+    if not any(item.get("text") and float(item.get("confidence") or 0) >= 45
+               for item in results):
+        # PSM 13 can recover isolated labels that the normal layouts discard.
         results.append(_run_urdu(image, 13))
     best = max(
         results,
