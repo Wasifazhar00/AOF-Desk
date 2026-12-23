@@ -201,9 +201,11 @@ def combine_identity_reconciliations(*checks: dict | None) -> dict | None:
     result["conflicts"] = sorted({
         key for check in available for key in (check.get("conflicts") or [])
     })
-    result["matches"] = sorted({
-        key for check in available for key in (check.get("matches") or [])
-    })
+    result["matches"] = sorted(
+        {
+            key for check in available for key in (check.get("matches") or [])
+        } - set(result["conflicts"])
+    )
     result["missing"] = sorted({
         key for check in available for key in (check.get("missing") or [])
     })
