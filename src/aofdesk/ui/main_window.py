@@ -21,6 +21,7 @@ from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
 from aofdesk.services.reconcile import (
     compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
+    combine_identity_reconciliation,
 )
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
@@ -3604,32 +3605,10 @@ class MainWindow(MainWindowPages, QMainWindow):
 
     def _refresh_identity_reconciliation(self):
         """Combine batch identity checks with current within-PDF evidence conflicts."""
-        baseline = self.identity_baseline_reconciliation
-        conflicts = self.identity_candidate_conflicts or {}
-        if not conflicts:
-            self.identity_reconciliation = baseline
-            return
-
-        conflict_keys = sorted(conflicts)
-        existing = dict(baseline or {
-            "blocked": False, "conflicts": [], "matches": [], "missing": [],
-        })
-        existing["blocked"] = True
-        existing["conflicts"] = sorted(
-            set(existing.get("conflicts", [])) | set(conflict_keys)
+        self.identity_reconciliation = combine_identity_reconciliation(
+            self.identity_baseline_reconciliation,
+            self.identity_candidate_conflicts,
         )
-        existing["candidate_conflicts"] = dict(conflicts)
-        details = "; ".join(
-            f"{key.replace('_', ' ')}: {' / '.join(values)}"
-            for key, values in conflicts.items()
-        )
-        baseline_reason = str((baseline or {}).get("reason") or "").strip()
-        existing["reason"] = " ".join(part for part in (
-            baseline_reason,
-            "Conflicting identity readings were found within this PDF. "
-            "Verify the source pages and correct the review rows before saving. " + details,
-        ) if part)
-        self.identity_reconciliation = existing
 
     def save_reviewed_workbook(self):
         # Re-evaluate intra-PDF identity conflicts after operator edits. This
