@@ -308,6 +308,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             label_columns.extend(run[::2])
         results: list[dict] = []
         seen_targets: set[str] = set()
+        section_context_by_column: dict[int, str] = {}
         for row in range(1, ws.max_row + 1):
             for col in label_columns:
                 label_cell = ws.cell(row, col)
@@ -315,9 +316,12 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 if not isinstance(label_cell.value, str):
                     continue
                 label_text = " ".join(label_cell.value.split()).strip()
-                if (not label_text or len(label_text) > 100
-                    or any(term in label_text.upper() for term in section_terms)
-                    or not any(char.isalpha() for char in label_text)):
+                if not label_text or len(label_text) > 100:
+                    continue
+                if any(term in label_text.upper() for term in section_terms):
+                    section_context_by_column[col] = label_text
+                    continue
+                if not any(char.isalpha() for char in label_text):
                     continue
 
                 target_cell = value_cell.coordinate
@@ -368,6 +372,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                     "field": label_text,
                     "target_cell": target_cell,
                     "target_sheet": "Data",
+                    "section_context": section_context_by_column.get(col, ""),
                     "pdf_label": pdf_label,
                     "match_mode": str(configured.get("match_mode") or "Exact").strip(),
                     "occurrence": occurrence,
