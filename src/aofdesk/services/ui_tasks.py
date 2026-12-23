@@ -199,7 +199,7 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             read_data_extraction_schema, read_label_catalog,
         )
         from .learning import normalize_label
-        from .reconcile import candidates_to_identity, compare_identity
+        from .reconcile import candidates_to_identity, compare_identity_sources
         from .applicants import review_applicant_structure
         from .validation import confidence_requires_review
 
@@ -293,11 +293,24 @@ def make_legacy_extraction_task(pdf_path, workbook_path, form_scope, scopes,
             )
         ])
         identity_keys = ("account_number", "cif", "cnic")
-        reconciliation = None
+        master_identity = candidates_to_identity([
+            {
+                **item,
+                "value": item.get("existing_excel_value"),
+                "not_found": False,
+                "ambiguous": False,
+            }
+            for item in candidates
+            if not item.get("review_only")
+        ])
+        reconciliation = compare_identity_sources(
+            master_identity, incoming, baseline
+        )
         new_baseline = baseline
-        if baseline:
-            reconciliation = compare_identity(baseline, incoming)
-        elif any(incoming.get(key) for key in identity_keys):
+        if (
+            (not reconciliation or not reconciliation.get("blocked"))
+            and any(incoming.get(key) for key in identity_keys)
+        ):
             new_baseline = incoming
 
         active_scope = effective_scope
