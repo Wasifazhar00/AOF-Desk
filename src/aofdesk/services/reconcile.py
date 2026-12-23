@@ -3,8 +3,16 @@ import re
 from difflib import SequenceMatcher
 
 
+_IDENTITY_DIGIT_TRANSLATION = str.maketrans({
+    **{chr(0x0660 + digit): str(digit) for digit in range(10)},
+    **{chr(0x06F0 + digit): str(digit) for digit in range(10)},
+})
+
+
 def normalize(value) -> str:
-    return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+    """Normalize identity values across Latin, Arabic-Indic and Persian digits."""
+    translated = str(value or "").translate(_IDENTITY_DIGIT_TRANSLATION).upper()
+    return re.sub(r"[^A-Z0-9]", "", translated)
 
 
 def compare_identity(master: dict, incoming: dict) -> dict:
