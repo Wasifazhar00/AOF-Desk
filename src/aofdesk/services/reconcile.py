@@ -15,7 +15,7 @@ def normalize(value) -> str:
         raw = format(value, ".0f")
     else:
         raw = str(value or "").strip()
-    raw = re.sub(r"(?<=\\d)\\.0+$", "", raw)
+    raw = re.sub(r"(?<=\d)\.0+$", "", raw)
     translated = raw.translate(_IDENTITY_DIGIT_TRANSLATION).upper()
     return re.sub(r"[^A-Z0-9]", "", translated)
 
