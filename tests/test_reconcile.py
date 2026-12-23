@@ -167,3 +167,11 @@ def test_combined_identity_guard_keeps_cross_document_mismatch_blocked():
     assert result["blocked"] is True
     assert set(result["conflicts"]) == {"account_number", "cnic"}
     assert "Conflicting identity fields: cnic" in result["reason"]
+
+
+
+def test_name_variations_do_not_trigger_hard_identity_conflict():
+    assert identity_conflicts_from_candidates([
+        {"field": "Title of Account", "value": "MUHAMMAD ALI"},
+        {"field": "Name as per CNIC", "value": "MUHAMMAD ALI KHAN"},
+    ]) == {}
