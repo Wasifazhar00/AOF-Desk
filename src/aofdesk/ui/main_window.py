@@ -21,7 +21,7 @@ from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
 from aofdesk.services.reconcile import (
     compare_identity, candidates_to_identity, identity_conflicts_from_candidates,
-    combine_identity_reconciliation,
+    combine_identity_reconciliation, combine_identity_reconciliations,
 )
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
@@ -3382,16 +3382,35 @@ class MainWindow(MainWindowPages, QMainWindow):
             identity_candidates
         )
         strong_keys = ("account_number", "cif", "cnic")
-        self.identity_baseline_reconciliation = None
-        if self.customer_identity_baseline:
-            # Compare successive PDFs in the same active customer session,
-            # but never compare the incoming customer with old values already
-            # present in the reusable Data sheet. Those mapped cells are meant
-            # to be replaced after the operator reviews this extraction.
-            self.identity_baseline_reconciliation = compare_identity(
-                self.customer_identity_baseline, incoming_identity
-            )
-        elif not candidate_identity_conflicts and any(
+        # Compare the incoming PDF with identity values already populated in
+        # the workbook's Data sheet. A reusable workbook may still contain a
+        # previous customer's data; never silently replace it with a mismatch.
+        master_identity = candidates_to_identity([
+            {
+                **item,
+                "value": item.get("existing_excel_value"),
+                "not_found": False,
+                "ambiguous": False,
+            }
+            for item in self.candidates
+            if not item.get("review_only")
+        ])
+        master_reconciliation = (
+            compare_identity(master_identity, incoming_identity)
+            if any(master_identity.get(key) for key in strong_keys)
+            else None
+        )
+        batch_reconciliation = (
+            compare_identity(self.customer_identity_baseline, incoming_identity)
+            if self.customer_identity_baseline else None
+        )
+        self.identity_baseline_reconciliation = combine_identity_reconciliations(
+            master_reconciliation, batch_reconciliation
+        )
+        if (
+            not self.identity_baseline_reconciliation
+            or not self.identity_baseline_reconciliation.get("blocked")
+        ) and not candidate_identity_conflicts and any(
             incoming_identity.get(key) for key in strong_keys
         ):
             self.customer_identity_baseline = incoming_identity
