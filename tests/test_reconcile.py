@@ -288,3 +288,22 @@ def test_workbook_and_batch_identity_checks_both_block_when_either_conflicts():
     assert result is not None
     assert result["blocked"] is True
     assert "cnic" in result["conflicts"]
+
+
+
+def test_identity_normalization_handles_excel_integral_float_values():
+    assert compare_identity(
+        {"account_number": "1234567890"},
+        {"account_number": 1234567890.0},
+    )["matches"] == ["account_number"]
+
+
+def test_identity_mapping_ignores_formula_text_in_master_cells():
+    assert candidates_to_identity([
+        {
+            "field": "Account Number",
+            "value": "=SUM(A1:A2)",
+            "target_sheet": "Data",
+            "target_cell": "E6",
+        },
+    ]) == {}
