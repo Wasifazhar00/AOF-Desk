@@ -561,11 +561,11 @@ def _run_nbp_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     extract_roles = set(structure_config.get("extract_roles") or [
         "data", "specimen", "branch_verification", "annexure_kyc", "unknown",
     ])
-    skipped_pages = {
-        item["page"] for item in preliminary_structure.get("pages", [])
-        if item.get("blank") or item.get("duplicate_of")
-        or item.get("role") in skipped_roles or item.get("role") not in extract_roles
-    }
+    # General extraction must inspect every page. Page-role analysis remains
+    # diagnostic/context metadata only; a document-specific role classifier
+    # must never silently suppress content from an otherwise supported PDF.
+    skipped_pages: set[int] = set()
+    diagnostics["page_routing_policy"] = "all_pages_general_extraction"
     if progress_cb:
         progress_cb("table layout", 0, 0, None,
                     "Detecting table rows and pairing native PDF labels with nearby values…")
