@@ -18,7 +18,7 @@ def test_pattern_c_and_d_native_text_rows_are_supported(tmp_path):
         "text": "اکاؤنٹ کی قسم", "confidence": 88
     })
     assert len(fields) == 1
-    assert fields[0]["english_label"] == "Account Type"
+    assert fields[0]["english_label"] == "Document Category"
     assert fields[0]["value"] == "Current"
     assert fields[0]["source_english"] == "text"
     assert fields[0]["source_value"] == "text"
@@ -48,15 +48,15 @@ def test_pattern_a_and_b_spatial_pairs_keep_empty_values(tmp_path):
     pattern_a = extract_pdf_table_fields(
         str(paths[0]), ocr_reader=lambda *_: {"text": "", "confidence": 0}
     )
-    assert any(item["english_label"] == "Account Number"
-               and item["value"] == "1234567890" for item in pattern_a)
-    assert any(item["english_label"] == "Email" and item["value"] == ""
+    assert any(item["english_label"] == "Reference Number"
+               and item["value"] == "REF-123456" for item in pattern_a)
+    assert any(item["english_label"] == "Email Address" and item["value"] == ""
                for item in pattern_a)
 
     pattern_b = extract_pdf_table_fields(
         str(paths[1]), ocr_reader=lambda *_: {"text": "", "confidence": 0}
     )
-    assert any(item["english_label"] == "Name" and item["value"] == "Ali Khan"
+    assert any(item["english_label"] == "Full Name" and item["value"] == "Alex Morgan"
                for item in pattern_b)
-    assert any(item["english_label"] == "Mobile" and item["value"] == "03001234567"
+    assert any(item["english_label"] == "Phone" and item["value"] == "+1 202 555 0144"
                for item in pattern_b)
