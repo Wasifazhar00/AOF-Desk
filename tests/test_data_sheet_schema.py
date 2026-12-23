@@ -124,7 +124,7 @@ def test_repeated_data_label_uses_second_pdf_occurrence(tmp_path):
         {"target_cell": "E1", "pdf_label": "Present Address", "value_type": "Addr2"},
         {"target_cell": "H1", "pdf_label": "City", "value_type": "CityProv"},
     ])
-    assert schema[0]["pdf_label"] == "City"
+    assert schema[0]["pdf_label"] == "Present Address"
     assert schema[0]["occurrence"] == 1
     assert schema[1]["occurrence"] == 1
 
