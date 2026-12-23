@@ -10,8 +10,8 @@ from aofdesk.services.aof_workflow import (
 from aofdesk.services.nbp_pipeline import is_nbp_aof_pdf
 
 
-def test_aof_classifier_accepts_three_four_five_pages_and_detects_sections():
-    for count in (3, 4, 5):
+def test_aof_classifier_accepts_two_through_six_pages_and_detects_sections():
+    for count in (2, 3, 4, 5, 6):
         pages = ["National Bank of Pakistan - Account Opening Form",
                  "Customer Information / Account Information / Next of Kin",
                  "Terms and Conditions / Declaration",
@@ -23,8 +23,8 @@ def test_aof_classifier_accepts_three_four_five_pages_and_detects_sections():
     assert classify_aof_document(["National Bank of Pakistan - Account Statement"] * 4)["document_type"] == "unsupported"
 
 
-def test_nbp_aof_detector_accepts_three_four_five_pages_only(tmp_path):
-    for count in (3, 4, 5):
+def test_nbp_aof_detector_accepts_two_through_six_pages(tmp_path):
+    for count in (2, 3, 4, 5, 6):
         path = tmp_path / f"aof-{count}.pdf"
         doc = fitz.open()
         for index in range(count):
