@@ -59,22 +59,9 @@ def _exclude_unrequested_fields(fields: list[dict], schema: list[dict] | None = 
     """Drop known non-destination labels unless the workbook explicitly maps them."""
     from aofdesk.services.learning import normalize_label
 
-    ignored = {
-        "accountopeningdate", "dateofaccountopening",
-        "openingdate", "accountopeningdt",
-    }
-    requested = {
-        normalize_label(item.get("field", "")).replace(" ", "")
-        for item in (schema or [])
-        if str(item.get("field") or "").strip()
-    }
-    # The workbook schema is authoritative: a legitimate configured destination
-    # must never be discarded by this legacy convenience exclusion.
-    active_ignored = ignored - requested
-    return [
-        item for item in fields
-        if normalize_label(item.get("english_label", "")).replace(" ", "") not in active_ignored
-    ]
+    # Keep every detected field. Destination schemas control mapping, not
+    # whether source content is retained for inspection or export.
+    return list(fields)
 
 
 def _split_address_line_candidates(candidates: list[dict]) -> None:
@@ -260,6 +247,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     ]
     output = []
     seen_fields = set()
+    surfaced_source_keys = set()
     for item in review_schema:
         field_name = str(item.get("field", "")).strip()
         field_key = normalize_label(field_name)
@@ -302,6 +290,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             })
             continue
         found, _normalized_label, found_key = matches[occurrence - 1]
+        surfaced_source_keys.add(found_key)
         if found_key in writable_source_keys:
             continue
 
@@ -350,6 +339,55 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             "value_type": item.get("value_type", "Text"),
             "suspicious_value": False,
         })
+    # Expose every remaining detected PDF field as read-only review content.
+    # This keeps extraction useful even when no workbook schema or saved alias
+    # exists, and prevents the mapping layer from hiding source evidence.
+    for field, normalized_label, found_key in indexed_fields:
+        if found_key in writable_source_keys or found_key in surfaced_source_keys:
+            continue
+        label = str(field.get("english_label") or field.get("urdu_label") or "").strip()
+        if not label:
+            continue
+        value = str(field.get("value") or "")
+        pairing = float(field.get("pairing_confidence") or 0)
+        english = float(field.get("english_confidence", 1.0))
+        value_score = float(field.get("value_confidence", 1.0))
+        output.append({
+            "field": label,
+            "value": value,
+            "page": field.get("page", "—"),
+            "source": "Unmapped PDF content · review only",
+            "source_label": label,
+            "source_urdu_label": field.get("urdu_label", ""),
+            "source_line": field.get("source_line") or f"{label}: {value}",
+            "target_cell": "",
+            "target_sheet": "",
+            "confidence": round(min(pairing, english, value_score) * 100, 1),
+            "confidence_threshold": 90.0,
+            "pairing_confidence": pairing,
+            "english_confidence": english,
+            "value_confidence": value_score,
+            "urdu_confidence": field.get("urdu_confidence"),
+            "urdu_disagreement": bool(field.get("urdu_disagreement", False)),
+            "urdu_alternates": field.get("urdu_alternates") or [],
+            "source_english": field.get("source_english", "text"),
+            "source_urdu": field.get("source_urdu", "none"),
+            "source_value": field.get("source_value", "text"),
+            "source_bbox": field.get("row_bbox"),
+            "source_occurrences": [{"page": field.get("page"), "value": value}],
+            "needs_review": True,
+            "not_found": False,
+            "not_applicable": False,
+            "ambiguous": bool(field.get("ambiguous", False)),
+            "review_only": True,
+            "validation_error": str(field.get("validation_error") or (
+                "No value was paired with this detected label." if not value.strip() else ""
+            )),
+            "configuration_warning": "",
+            "value_type": "Text",
+            "suspicious_value": bool(field.get("suspicious_value", False)),
+        })
+        surfaced_source_keys.add(found_key)
     return output
 
 
@@ -454,7 +492,6 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
                             f"Text layer: page {index + 1} of {total_pages}")
 
     stage_timings["native_text_seconds"] = round(time.perf_counter() - stage_started, 4)
-    from aofdesk.services.aof_workflow import classify_aof_document
     from aofdesk.services.aof_structure import (
         analyze_aof_structure, load_aof_structure_config, revision_status,
     )
@@ -464,7 +501,12 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     analysis_started = time.perf_counter()
     structure_config = load_aof_structure_config()
     page_texts = [page.text for page in pages]
-    document_profile = classify_aof_document(page_texts)
+    document_profile = {
+        "document_type": "pdf",
+        "page_count": len(page_texts),
+        "pages_with_native_text": sum(bool(text.strip()) for text in page_texts),
+        "pages_without_native_text": sum(not bool(text.strip()) for text in page_texts),
+    }
     # Classify page roles before field extraction so non-data pages can be
     # routed safely. Declaration, blank and exact duplicate pages are skipped.
     preliminary_structure = analyze_aof_structure(pdf_path, page_texts, measure_regions=False)
@@ -485,19 +527,12 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     schema_started = time.perf_counter()
     configured = read_extraction_schema(workbook_path)
     schema = read_data_extraction_schema(workbook_path, configured)
-    if not schema:
-        raise ValueError(
-            "The Data sheet contains no recognized field labels and destination cells. "
-            "AOF Desk will not use PDF_Extractor as a substitute."
-        )
+    # An empty destination schema is valid: the PDF is still parsed and all
+    # detected fields are exposed as read-only review content.
     catalog = read_label_catalog(workbook_path)
     stage_timings["workbook_schema_seconds"] = round(
         time.perf_counter() - schema_started, 4
     )
-    skipped_roles = set(structure_config.get("skip_roles") or ["declaration", "blank", "duplicate"])
-    extract_roles = set(structure_config.get("extract_roles") or [
-        "data", "specimen", "branch_verification", "annexure_kyc", "unknown",
-    ])
     # General extraction must inspect every page. Page-role analysis remains
     # diagnostic/context metadata only; a document-specific role classifier
     # must never silently suppress content from an otherwise supported PDF.
@@ -512,8 +547,6 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
         skip_pages=skipped_pages,
     )
-    for extracted_page in pages:
-        fields.extend(_branch_header_fields(extracted_page.text, extracted_page.page_number))
     stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
         time.perf_counter() - stage_started, 4
     )
@@ -548,8 +581,8 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     if widgets:
         diagnostics["acroform_fields"] = len(widgets)
     fields = [item for item in fields if int(item.get("page") or 0) not in skipped_pages]
-    # Do not surface irrelevant PDF fields merely because they are printed.
-    # The workbook's Data schema remains the authority for what is extracted.
+    # Preserve every detected source field. Schema matching only determines
+    # writable destinations; unmatched evidence remains review-only.
     fields = _exclude_unrequested_fields(fields, schema)
 
     if progress_cb:
