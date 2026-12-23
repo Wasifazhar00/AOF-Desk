@@ -233,6 +233,8 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
                                 indra_enabled: bool | None = None,
                                 cancel_token=None) -> dict:
     """Use a fast three-pass OCR path, with an explicit thorough fallback option."""
+    if cancel_token and cancel_token.is_cancelled():
+        raise InterruptedError("PDF OCR cancelled before page rendering.")
     binary = bundled_tesseract()
     if binary is None:
         raise RuntimeError("The bundled OCR engine is missing. Reinstall AOF Desk.")
@@ -307,6 +309,8 @@ def _ocr_pdf_page_data_uncached(path: str | Path, page_index: int,
     mean_confidence = round(sum(scores) / len(scores), 1) if scores else 0.0
     processed = _postprocess_ocr_text(raw_text, mean_confidence)
     second_opinion = None
+    if cancel_token and cancel_token.is_cancelled():
+        raise InterruptedError("PDF OCR cancelled before second-opinion processing.")
     use_indra = _indra_second_opinion_enabled() if indra_enabled is None else indra_enabled
     if mean_confidence < 68 and use_indra:
         from aofdesk.services.indra_runtime import run_indra_second_opinion
