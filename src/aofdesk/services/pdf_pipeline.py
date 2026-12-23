@@ -236,6 +236,9 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             continue
         seen_fields.add(field_key)
         matches = matches_for(item)
+        # A configured review-only rule already represents its source label,
+        # including an invalid occurrence. Do not add a second generic row.
+        surfaced_source_keys.update(found_key for _field, _label, found_key in matches)
         occurrence, occurrence_warning = parse_occurrence(
             item.get("occurrence", 1)
         )
