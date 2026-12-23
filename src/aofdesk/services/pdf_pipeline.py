@@ -508,16 +508,12 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "pages_with_native_text": sum(bool(text.strip()) for text in page_texts),
         "pages_without_native_text": sum(not bool(text.strip()) for text in page_texts),
     }
-    # Classify page roles before field extraction so non-data pages can be
-    # routed safely. Declaration, blank and exact duplicate pages are skipped.
-    preliminary_structure = analyze_aof_structure(pdf_path, page_texts, measure_regions=False)
     stage_timings["document_analysis_seconds"] = round(
         time.perf_counter() - analysis_started, 4
     )
     diagnostics = {
         "stage_timings": stage_timings,
         "document_profile": document_profile,
-        "aof_structure": preliminary_structure,
         "content_block_count": len(content_blocks),
         "native_text_characters": sum(len(page.text or "") for page in pages),
         "native_text_words": sum(page.word_count for page in pages),
