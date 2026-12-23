@@ -7,6 +7,32 @@ import logging
 import copy
 from openpyxl import load_workbook
 
+def parse_occurrence(value) -> tuple[int, str]:
+    """Parse a positive whole-number occurrence without aborting workbook import."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return 1, ""
+    if isinstance(value, bool):
+        return 1, "Occurrence must be a positive whole number; verify the PDF_Extractor setting."
+    try:
+        if isinstance(value, int):
+            parsed = value
+        elif isinstance(value, float):
+            if not value.is_integer():
+                raise ValueError
+            parsed = int(value)
+        else:
+            text = str(value).strip()
+            if not text.isdecimal():
+                raise ValueError
+            parsed = int(text)
+        if parsed < 1:
+            raise ValueError
+        return parsed, ""
+    except (TypeError, ValueError, OverflowError):
+        return 1, "Occurrence must be a positive whole number; verify the PDF_Extractor setting."
+
+
+
 
 def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, str]:
     # Style metadata is required to distinguish AOF label/value blocks from
@@ -114,11 +140,13 @@ def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
             field, target, label = ws.cell(row, 3).value, ws.cell(row, 6).value, ws.cell(row, 7).value
             if not field or not target or not label:
                 continue
+            occurrence, occurrence_warning = parse_occurrence(ws.cell(row, 9).value)
             schema.append({
                 "field": str(field).strip(), "target_cell": str(target).strip(),
                 "pdf_label": str(label).strip(),
                 "match_mode": str(ws.cell(row, 8).value or "Exact").strip(),
-                "occurrence": int(ws.cell(row, 9).value or 1),
+                "occurrence": occurrence,
+                "configuration_warning": occurrence_warning,
                 "value_type": str(ws.cell(row, 10).value or "Text").strip(),
                 "extractor_row": row,
             })
@@ -317,7 +345,13 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 # tehsil field; the PDF prints it under the separate City label.
                 if value_type.casefold() == "addr2":
                     pdf_label = "City"
-                occurrence = int(configured.get("occurrence") or 1)
+                occurrence, occurrence_warning = parse_occurrence(
+                    configured.get("occurrence", 1)
+                )
+                configuration_warning = (
+                    str(configured.get("configuration_warning") or "").strip()
+                    or occurrence_warning
+                )
                 results.append({
                     "field": label_text,
                     "target_cell": target_cell,
@@ -325,6 +359,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                     "pdf_label": pdf_label,
                     "match_mode": str(configured.get("match_mode") or "Exact").strip(),
                     "occurrence": occurrence,
+                    "configuration_warning": configuration_warning,
                     "value_type": value_type,
                     "extractor_row": configured.get("extractor_row"),
                     "source": "Data sheet",
