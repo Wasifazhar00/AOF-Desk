@@ -513,8 +513,8 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
     document_profile = {
         "document_type": "pdf",
         "page_count": len(page_texts),
-        "pages_with_native_text": sum(bool(text.strip()) for text in page_texts),
-        "pages_without_native_text": sum(not bool(text.strip()) for text in page_texts),
+        "pages_with_text": sum(bool(text.strip()) for text in page_texts),
+        "pages_without_text": sum(not bool(text.strip()) for text in page_texts),
     }
     stage_timings["document_analysis_seconds"] = round(
         time.perf_counter() - analysis_started, 4
@@ -523,8 +523,8 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         "stage_timings": stage_timings,
         "document_profile": document_profile,
         "content_block_count": len(content_blocks),
-        "native_text_characters": sum(len(page.text or "") for page in pages),
-        "native_text_words": sum(page.word_count for page in pages),
+        "pdf_text_characters": sum(len(page.text or "") for page in pages),
+        "pdf_text_words": sum(page.word_count for page in pages),
     }
 
     # Load the workbook schema before pairing so a second, schema-guided pass can
