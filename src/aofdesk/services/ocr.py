@@ -114,11 +114,17 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
                 break
             except subprocess.TimeoutExpired:
                 if cancel_token and cancel_token.is_cancelled():
-                    process.terminate()
+                    try:
+                        process.terminate()
+                    except ProcessLookupError:
+                        pass
                     try:
                         stdout, stderr = process.communicate(timeout=1.0)
                     except subprocess.TimeoutExpired:
-                        process.kill()
+                        try:
+                            process.kill()
+                        except ProcessLookupError:
+                            pass
                         stdout, stderr = process.communicate()
                     raise InterruptedError("OCR cancelled during recognition.")
         if process.returncode:
