@@ -7,7 +7,6 @@ import sys
 
 import fitz
 import pytesseract
-from pytesseract import Output
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 
