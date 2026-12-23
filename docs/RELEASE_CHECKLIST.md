@@ -128,7 +128,7 @@ installation test have passed.
 
 ## Coordinated extraction-engine acceptance
 
-- On every digital NBP form, verify native PyMuPDF extraction and word coordinates remain the primary source.
+- On every digital PDF document, verify native PyMuPDF extraction and word coordinates remain the primary source.
 - Confirm every detected native table receives a LynxTSR second opinion; verify model output is accepted only when native-token coverage is at least 98%, structural pairing improves, and no inline label/value field would be replaced.
 - Confirm all usable Urdu label crops are OCR-checked automatically, including clean-looking native Urdu; native text remains primary when it is valid.
 - Deliberately create a disagreement between native Urdu and Tesseract/Indra; confirm all readings are shown and the field requires operator review.
