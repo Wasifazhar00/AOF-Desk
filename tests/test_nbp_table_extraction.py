@@ -1448,3 +1448,16 @@ def test_standalone_branch_furniture_is_still_filtered():
         None, 1, [("Branch Manager", (10, 10, 120, 30))],
         (10, 10, 120, 30),
     ) == []
+
+
+def test_uppercase_cif_no_label_is_not_misclassified_as_section_heading():
+    from aofdesk.services.nbp_table_extraction import _is_section_header_row
+
+    assert _is_section_header_row([
+        ("CIF NO", (10, 10, 100, 30)),
+        ("", (100, 10, 180, 30)),
+    ]) is False
+    assert _is_section_header_row([
+        ("CUSTOMER INFORMATION", (10, 40, 200, 60)),
+        ("", (200, 40, 240, 60)),
+    ]) is True
