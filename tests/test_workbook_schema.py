@@ -439,3 +439,13 @@ def test_occurrence_parser_accepts_only_positive_whole_numbers():
         occurrence, warning = parse_occurrence(invalid)
         assert occurrence == 1
         assert "positive whole number" in warning
+
+
+
+def test_data_target_normalization_handles_absolute_and_sheet_qualified_refs():
+    from aofdesk.services.workbook_data import normalize_data_target
+
+    assert normalize_data_target("$E$6") == "E6"
+    assert normalize_data_target("'Data'!$E$6") == "E6"
+    assert normalize_data_target('"Data"!E6') == "E6"
+    assert normalize_data_target("Other!$E$6") == ""
