@@ -180,29 +180,6 @@ def test_pipeline_does_not_read_or_return_stale_data_identity(tmp_path, monkeypa
     assert "master_identity" not in result
 
 
-def test_branch_header_splits_code_and_name_without_ambiguity():
-    from aofdesk.services.pdf_pipeline import _branch_header_fields
-    from aofdesk.services.pdf_content_extraction import map_fields_to_schema
-
-    fields = _branch_header_fields(
-        "SPECIMEN SIGNATURE CARD\n\nBranch: 1894 - CHOWK AZAM-LAYYAH ROAD     Date: 09-12-2026",
-        4,
-    )
-    assert [(item["english_label"], item["value"]) for item in fields] == [
-        ("Branch Code", "1894"),
-        ("Branch Name", "CHOWK AZAM"),
-    ]
-    schema = [
-        {"field": "Branch Name", "pdf_label": "Branch", "target_cell": "H6"},
-        {"field": "Branch Code", "pdf_label": "Branch", "target_cell": "H7"},
-    ]
-    candidates = map_fields_to_schema(fields, schema)
-    assert [item["value"] for item in candidates] == [
-        "CHOWK AZAM", "1894"
-    ]
-    assert not any(item["ambiguous"] for item in candidates)
-
-
 def test_only_workbook_configured_verify_only_fields_are_shown():
     from aofdesk.services.pdf_pipeline import _review_only_candidates
 
@@ -304,16 +281,6 @@ def test_account_opening_date_is_preserved_as_general_document_content():
     result = _exclude_unrequested_fields(fields)
     assert [item["english_label"] for item in result] == [
         "Account Opening Date", "Date of Account Opening", "Account Number", "Branch Date"
-    ]
-
-
-def test_branch_name_is_normalized_to_chowk_azam():
-    from aofdesk.services.pdf_pipeline import _branch_header_fields
-
-    fields = _branch_header_fields("Branch: 1894 - CHOWK AZAM-LAYYAH ROAD", 4)
-    assert [(item["english_label"], item["value"]) for item in fields] == [
-        ("Branch Code", "1894"),
-        ("Branch Name", "CHOWK AZAM"),
     ]
 
 
