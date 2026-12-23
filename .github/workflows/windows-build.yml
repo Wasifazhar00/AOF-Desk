@@ -26,7 +26,6 @@ on:
       - "tests/**"
       - "scripts/**"
       - "assets/**"
-      - "installer/**"
       - "docs/INDRA_MODEL_LICENSE.txt"
       - "docs/INDRA_PERSONAL_USE.md"
 
