@@ -513,7 +513,12 @@ def read_extraction_corrections(path: str | Path) -> dict[str, str]:
         ws = wb["AOF_Extraction"]
         expected = ["Data Field", "Destination Sheet", "Destination Cell", "PDF Label", "Extracted Value", "PDF Page", "Source", "Confidence", "Status", "Verified Correction", "Source bbox", "Extraction method", "Section", "Holder index", "Occurrence role", "Primary page"]
         actual = [ws.cell(1, column).value for column in range(1, 17)]
-        if actual != expected:
+        while actual and actual[-1] in (None, ""):
+            actual.pop()
+        # Earlier AOF Desk workbooks used the original ten-column review layout.
+        # Accept that compatible prefix when reading corrections, while writers
+        # continue to require the current full schema before replacing a sheet.
+        if len(actual) < 10 or actual != expected[:len(actual)]:
             raise ValueError("The AOF_Extraction sheet has a different layout.")
         corrections = {}
         for row in ws.iter_rows(min_row=2, values_only=True):
