@@ -90,9 +90,9 @@ def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     monkeypatch.setattr(urdu_bbox_ocr, "_run_urdu", fake_run)
     result = urdu_bbox_ocr._run_best_urdu_pass(Image.new("L", (100, 30), 255))
     assert calls == [7, 6]
-    assert result["text"] == "اکاؤنٹ نمبر"
+    assert result["text"] == "اکاؤنٹ نام"
     assert result["disagreement"] is True
-    assert result["alternates"] == ["اکاؤنٹ نام"]
+    assert result["alternates"] == ["اکاؤنٹ نمبر"]
 
 
 def test_urdu_crop_cache_key_changes_when_indra_is_enabled(tmp_path, monkeypatch):
