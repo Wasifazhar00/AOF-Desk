@@ -556,7 +556,7 @@ def test_account_opening_date_is_retained_when_workbook_schema_maps_it():
 
     fields = [
         {"english_label": "Account Opening Date", "value": "2026-12-01"},
-        {"english_label": "Unmapped Printed Note", "value": "ignored"},
+        {"english_label": "Date of Account Opening", "value": "2026-12-02"},
     ]
     schema = [{"field": "Account Opening Date", "target_cell": "E20"}]
     result = _exclude_unrequested_fields(fields, schema)
