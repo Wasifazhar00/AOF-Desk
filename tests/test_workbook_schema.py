@@ -128,34 +128,34 @@ def test_data_fallback_detects_multiple_adjacent_label_value_blocks(tmp_path):
     ws.title = "Data"
     # The same row contains three separate label/value blocks.
     for label_cell, value_cell, label, value in [
-        ("D5", "E5", "Account Number", "12345"),
-        ("D6", "E6", "Customer Name", "Alice Example"),
-        ("G5", "H5", "Branch Name", "Main"),
-        ("G6", "H6", "Branch Code", "001"),
-        ("J5", "K5", "Remitter Name", "Bob Smith"),
-        ("J6", "K6", "Remitter CNIC", "12345"),
-        ("J7", "K7", "Asaan Account", "Yes"),
+        ("D5", "E5", "Reference Number", "REF-12345"),
+        ("D6", "E6", "Contact Name", "Alice Example"),
+        ("G5", "H5", "Department", "Research"),
+        ("G6", "H6", "Department Code", "001"),
+        ("J5", "K5", "Contact Person", "Bob Smith"),
+        ("J6", "K6", "Identity Number", "ID-12345"),
+        ("J7", "K7", "Relationship", "Colleague"),
     ]:
         ws[label_cell] = label
         ws[value_cell] = value
         ws[label_cell].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
     # Even if a value cell has fill styling, do not mistake it for a label.
     ws["K5"].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
-    ws["G4"] = "ADDITIONAL AOF / KYC DETAILS"
-    ws["J4"] = "E REMITTANCE ANEXURE 10"
+    ws["G4"] = "ADDITIONAL DETAILS"
+    ws["J4"] = "APPENDIX 10"
     wb.save(path)
     wb.close()
 
     schema = read_data_extraction_schema(path, [{"target_cell": "E5"}])
     mappings = {(item["field"], item["target_cell"]) for item in schema}
-    assert ("Branch Name", "H5") in mappings
-    assert ("Branch Code", "H6") in mappings
-    assert ("Remitter Name", "K5") in mappings
-    assert ("Remitter CNIC", "K6") in mappings
-    assert ("Asaan Account", "K7") in mappings
-    assert ("Account Number", "E5") in mappings
+    assert ("Department", "H5") in mappings
+    assert ("Department Code", "H6") in mappings
+    assert ("Contact Person", "K5") in mappings
+    assert ("Identity Number", "K6") in mappings
+    assert ("Relationship", "K7") in mappings
+    assert ("Reference Number", "E5") in mappings
     assert not any("ADDITIONAL" in item["field"] for item in schema)
-    assert not any("ANNEXURE" in item["field"] for item in schema)
+    assert not any("APPENDIX" in item["field"] for item in schema)
 
 
 def test_data_fallback_keeps_repeated_labels_for_different_targets(tmp_path):
@@ -243,7 +243,6 @@ def test_data_short_label_does_not_match_prefix_of_pdf_label():
 
 
 def test_missing_data_sheet_is_not_silently_replaced_by_pdf_extractor(tmp_path):
-    import pytest
     from openpyxl import Workbook
     from aofdesk.services.workbook_data import read_data_extraction_schema
 
@@ -397,9 +396,9 @@ def test_data_schema_retains_generic_section_context_for_repeated_fields(tmp_pat
     wb.close()
 
     schema = read_data_extraction_schema(path)
-    remitter = next(item for item in schema if item["target_cell"] == "K8")
+    appendix_field = next(item for item in schema if item["target_cell"] == "K8")
     applicant = next(item for item in schema if item["target_cell"] == "E8")
-    assert "APPENDIX" in remitter["section_context"]
+    assert "APPENDIX" in appendix_field["section_context"]
     assert applicant["section_context"] == ""
 
 
