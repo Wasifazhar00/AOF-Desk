@@ -52,7 +52,7 @@ def _ocr_one(job):
 
     data = ocr_pdf_page_data(path, index, languages="eng+urd")
     indra = data.get("indra_second_opinion")
-    indra_enabled = os.environ.get("AOF_INDRA_SECOND_OPINION", "1").strip().casefold() not in {
+    indra_enabled = os.environ.get("AOF_INDRA_SECOND_OPINION", "0").strip().casefold() not in {
         "0", "false", "no", "off",
     }
     # Low-confidence OCR already invokes Indra. Strong Tesseract output still
