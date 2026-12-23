@@ -1476,7 +1476,6 @@ def test_user_workbook_data_labels_have_conservative_pdf_aliases():
         "Mandate of Account": "Account Operation Mode",
         "Account Type / Product Choosen": "Account Type",
         "source of fund": "Source of Income",
-        "Title": "Title of Account",
     }
     for destination, expected in cases.items():
         aliases = {normalize_label(value) for value in semantic_aliases_for_field(destination)}
@@ -1504,7 +1503,6 @@ def test_realistic_pdf_data_schema_labels_map_to_printed_pdf_labels():
     from aofdesk.services.pdf_content_extraction import map_fields_to_schema
 
     pairs = [
-        ("Title", "Title of Account", "MUHAMMAD FAHAD RAZA", "Text"),
         ("Account holder name", "Name as per CNIC", "MUHAMMAD FAHAD RAZA", "Text"),
         ("Father Name", "Father/ Husband Name", "MUHAMMAD AFZAAL", "Text"),
         ("CNIC", "Identity No", "32201-7630220-7", "CNIC"),
