@@ -1,13 +1,16 @@
 """Bundled, fully offline Tesseract OCR for mixed Urdu/English PDF pages."""
 from pathlib import Path
 from functools import lru_cache
+import csv
+import io
 import os
+import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
 import fitz
 import pytesseract
-from pytesseract import Output
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 
@@ -70,28 +73,57 @@ def _ocr_quality(data: dict, language: str, psm: int) -> float:
     text = " ".join(words)
     bad = sum(1 for ch in text if ch == "\ufffd" or "\ue000" <= ch <= "\uf8ff"
               or (ord(ch) < 32 and ch not in "\n\r\t"))
-    language_bonus = 5.0 if language == "eng+urd" else 0.0
-    urdu_chars = sum(1 for ch in text if "\u0600" <= ch <= "\u06ff"
-                     or "\u0750" <= ch <= "\u077f"
-                     or "\ufb50" <= ch <= "\ufdff"
-                     or "\ufe70" <= ch <= "\ufeff")
+    language_bonus = 0.0
+    # Script count is not a quality signal: hallucinated Urdu glyphs on an
+    # English-only page must not outrank a cleaner recognition pass.
     return (confidence + min(len(words), 80) * 0.15 + language_bonus
-            + min(urdu_chars, 100) * 0.5
             + (1.0 if psm == 6 else 0.0) - bad / max(1, len(text)) * 100)
 
 
-def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
-    # Avoid quoted --tessdata-dir arguments: pytesseract can preserve literal
-    # quotes when tokenizing config on Windows. TESSDATA_PREFIX also supports
-    # portable paths containing spaces and is inherited by bounded OCR workers.
+def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
+                                     language: str, psm: int) -> dict:
+    """Run Tesseract with a per-child environment; never mutate process globals."""
     tessdata = binary.parent / "tessdata"
     if not tessdata.is_dir():
         raise RuntimeError(f"Bundled Tesseract data directory is missing: {tessdata}")
-    os.environ["TESSDATA_PREFIX"] = str(tessdata)
-    config = f"--oem 1 --psm {psm}"
-    return pytesseract.image_to_data(
-        image, lang=language, config=config, output_type=Output.DICT
-    )
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+            temporary_path = Path(handle.name)
+        image.save(temporary_path, format="PNG")
+        # Pass the exact bundled tessdata directory to each child process.
+        # TESSDATA_PREFIX has platform/version-specific prefix semantics and
+        # can make a valid adjacent tessdata folder resolve incorrectly.
+        command = [
+            str(binary), str(temporary_path), "stdout",
+            "--tessdata-dir", str(tessdata),
+            "-l", language, "--oem", "1", "--psm", str(int(psm)), "tsv",
+        ]
+        completed = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", check=False,
+        )
+        if completed.returncode:
+            raise pytesseract.TesseractError(
+                completed.returncode,
+                (completed.stderr or completed.stdout or "Tesseract failed").strip(),
+            )
+        reader = csv.DictReader(io.StringIO(completed.stdout or ""), delimiter="\t")
+        data = {key: [] for key in (
+            "level", "page_num", "block_num", "par_num", "line_num",
+            "word_num", "left", "top", "width", "height", "conf", "text",
+        )}
+        for row in reader:
+            for key in data:
+                data[key].append(row.get(key, ""))
+        return data
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
+    return _run_tesseract_image_to_data(image, binary, language, psm)
 
 
 
@@ -157,7 +189,7 @@ def _thorough_ocr_enabled() -> bool:
 
 def _ocr_fallback_passes(*, thorough: bool, fast: bool = False) -> tuple[tuple[str, int], ...]:
     if fast or not thorough:
-        return (("eng", 6), ("urd", 6))
+        return (("eng+urd", 6), ("eng", 6), ("urd", 6))
     return (
         ("eng+urd", 6), ("eng+urd", 11),
         ("eng", 6), ("eng", 11),

@@ -108,8 +108,14 @@ python scripts/smoke_test_ai_engines.py --lynxtsr $LynxWeights --indra-default $
 if ($LASTEXITCODE -ne 0) { throw "Bundled CPU AI model smoke test failed." }
 
 $Bundle = "dist\AOF-Desk\tesseract"
-New-Item -ItemType Directory -Force -Path "$Bundle\tessdata" | Out-Null
+New-Item -ItemType Directory -Force -Path "$Bundle\tessdata\configs" | Out-Null
 Copy-Item "$Tess\tesseract.exe" $Bundle -Force
+# Tesseract's TSV output mode is a config file, not a built-in switch.
+# Ship the matching config alongside the language models; otherwise the
+# binary can start but return no usable TSV rows in the frozen application.
+$TsvConfig = Join-Path $Tess "tessdata\configs\tsv"
+if (!(Test-Path $TsvConfig)) { throw "Tesseract TSV config is missing from the installed package: $TsvConfig" }
+Copy-Item $TsvConfig "$Bundle\tessdata\configs\tsv" -Force
 Get-ChildItem "$Tess\*.dll" -ErrorAction SilentlyContinue | Copy-Item -Destination $Bundle -Force
 $TessdataCommit = "e12c65a915945e4c28e237a9b52bc4a8f39a0cec"
 Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/$TessdataCommit/eng.traineddata" -OutFile "$Bundle\tessdata\eng.traineddata"

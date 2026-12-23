@@ -293,3 +293,39 @@ def test_disabled_standalone_learning_rule_is_not_extracted(tmp_path):
 
     result = extract_from_workbook_schema([page], [], {}, store, "AOF")
     assert result == []
+
+
+
+def test_legacy_workbook_schema_invalid_occurrence_does_not_select_first_match():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(1, "Account Number: 1234567890", False, 2)
+    result = extract_from_workbook_schema([page], [{
+        "field": "Account Number",
+        "pdf_label": "Account Number",
+        "target_cell": "E6",
+        "target_sheet": "Data",
+        "occurrence": 1,
+        "configuration_warning": "Occurrence must be a positive whole number; verify the PDF_Extractor setting.",
+    }])
+    candidate = next(item for item in result if item["field"] == "Account Number")
+    assert candidate["value"] == ""
+    assert candidate["not_found"] is True
+    assert "positive whole number" in candidate["validation_error"]
+
+
+def test_legacy_workbook_schema_preserves_identity_context_and_existing_value():
+    from aofdesk.services.field_extract import extract_from_workbook_schema
+
+    page = ExtractedPage(1, "Remitter CNIC: 11111-1111111-1", False, 3)
+    result = extract_from_workbook_schema([page], [{
+        "field": "Remitter CNIC",
+        "pdf_label": "Remitter CNIC",
+        "target_cell": "K8",
+        "target_sheet": "Data",
+        "section_context": "E REMITTNACE ANEXURE 10",
+        "data_value": "22222-2222222-2",
+    }])
+    candidate = next(item for item in result if item["field"] == "Remitter CNIC")
+    assert candidate["section_context"] == "E REMITTNACE ANEXURE 10"
+    assert candidate["existing_excel_value"] == "22222-2222222-2"

@@ -520,3 +520,51 @@ def test_address_split_does_not_overwrite_an_existing_separate_city():
     _split_address_line_candidates(candidates)
     assert candidates[0]["value"] == "HOUSE 12, MODEL TOWN"
     assert candidates[1]["value"] == "LAYYAH"
+
+
+
+def test_invalid_verify_only_occurrence_is_visible_as_review_warning():
+    from aofdesk.services.nbp_pipeline import _review_only_candidates
+
+    fields = [{
+        "english_label": "CNIC Number",
+        "urdu_label": "شناختی کارڈ نمبر",
+        "value": "12345-1234567-1",
+        "page": 1,
+        "row_bbox": (1, 1, 100, 20),
+        "pairing_confidence": 0.99,
+        "english_confidence": 0.99,
+        "value_confidence": 0.99,
+    }]
+    configured = [{
+        "field": "CNIC Number",
+        "pdf_label": "CNIC Number",
+        "target_cell": "Verify Only",
+        "occurrence": "second",
+    }]
+    result = _review_only_candidates(fields, configured, {})
+
+    assert len(result) == 1
+    assert result[0]["review_only"] is True
+    assert result[0]["not_found"] is True
+    assert result[0]["value"] == ""
+    assert "positive whole number" in result[0]["validation_error"]
+
+
+def test_account_opening_date_is_retained_when_workbook_schema_maps_it():
+    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+
+    fields = [
+        {"english_label": "Account Opening Date", "value": "2026-12-01"},
+        {"english_label": "Date of Account Opening", "value": "2026-12-02"},
+    ]
+    schema = [{"field": "Account Opening Date", "target_cell": "E20"}]
+    result = _exclude_unrequested_fields(fields, schema)
+    assert [item["english_label"] for item in result] == ["Account Opening Date"]
+
+
+def test_account_opening_date_remains_excluded_without_workbook_destination():
+    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+
+    fields = [{"english_label": "Account Opening Date", "value": "2026-12-01"}]
+    assert _exclude_unrequested_fields(fields, []) == []

@@ -396,3 +396,142 @@ def test_read_master_data_warns_when_aof_blocks_have_no_style_cues(tmp_path, cap
     assert "style cues did not pass detection" in caplog.text
     assert "alternating-pair fallback" in caplog.text
 
+
+
+
+def test_invalid_occurrence_configuration_is_reported_without_aborting(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_extraction_schema, read_data_extraction_schema
+
+    path = tmp_path / "invalid-occurrence.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "PDF_Extractor"
+    ws["C7"] = "Account Number"
+    ws["F7"] = "E6"
+    ws["G7"] = "Account Number"
+    ws["I7"] = "second"
+    data = wb.create_sheet("Data")
+    data["D6"] = "Account Number"
+    data["E6"] = ""
+    from openpyxl.styles import PatternFill
+    data["D6"].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    data["E6"].fill = PatternFill(fill_type="solid", fgColor="FFFFFFFF")
+    wb.save(path)
+    wb.close()
+
+    configured = read_extraction_schema(path)
+    assert configured[0]["occurrence"] == 1
+    assert "positive whole number" in configured[0]["configuration_warning"]
+    schema = read_data_extraction_schema(path, configured)
+    assert schema[0]["occurrence"] == 1
+    assert "positive whole number" in schema[0]["configuration_warning"]
+
+
+def test_occurrence_parser_accepts_only_positive_whole_numbers():
+    from aofdesk.services.workbook_data import parse_occurrence
+
+    assert parse_occurrence(None) == (1, "")
+    assert parse_occurrence("2") == (2, "")
+    assert parse_occurrence("٢") == (2, "")
+    assert parse_occurrence(3.0) == (3, "")
+    for invalid in ("second", "1.5", "0", -1, True):
+        occurrence, warning = parse_occurrence(invalid)
+        assert occurrence == 1
+        assert "positive whole number" in warning
+
+
+
+def test_data_target_normalization_handles_absolute_and_sheet_qualified_refs():
+    from aofdesk.services.workbook_data import normalize_data_target
+
+    assert normalize_data_target("$E$6") == "E6"
+    assert normalize_data_target("'Data'!$E$6") == "E6"
+    assert normalize_data_target("Data!$E$6") == "E6"
+    assert normalize_data_target('"Data"!E6') == "E6"
+    assert normalize_data_target("Other!$E$6") == ""
+
+
+
+def test_absolute_configured_target_still_joins_to_data_schema(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "absolute-target.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    ws["D6"] = "Account Number"
+    ws["E6"] = ""
+    ws["D6"].fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    ws["E6"].fill = PatternFill(fill_type="solid", fgColor="FFFFFFFF")
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path, [{
+        "field": "Account Number",
+        "target_cell": "'Data'!$E$6",
+        "pdf_label": "Account No",
+        "occurrence": 2,
+    }])
+    assert len(schema) == 1
+    assert schema[0]["target_cell"] == "E6"
+    assert schema[0]["pdf_label"] == "Account No"
+    assert schema[0]["occurrence"] == 2
+
+
+
+def test_data_schema_retains_section_context_for_third_party_identity_fields(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.styles import PatternFill
+    from aofdesk.services.workbook_data import read_data_extraction_schema
+
+    path = tmp_path / "section-context.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    label_fill = PatternFill(fill_type="solid", fgColor="FFC6EFCE")
+    rows = [
+        (6, 4, "Account Number", "111111", "E6"),
+        (7, 7, "CIF Number", "222222", "H7"),
+        (6, 10, "E REMITTNACE ANEXURE 10", None, None),
+        (7, 10, "REMITTER NAME", "Example", "K7"),
+        (8, 10, "cnic", "33333-3333333-3", "K8"),
+        (8, 4, "CNIC", "44444-4444444-4", "E8"),
+    ]
+    for row, col, label, value, _target in rows:
+        ws.cell(row, col, label).fill = label_fill
+        if value is not None:
+            ws.cell(row, col + 1, value)
+    wb.save(path)
+    wb.close()
+
+    schema = read_data_extraction_schema(path)
+    remitter = next(item for item in schema if item["target_cell"] == "K8")
+    applicant = next(item for item in schema if item["target_cell"] == "E8")
+    assert "REMITTNACE" in remitter["section_context"]
+    assert applicant["section_context"] == ""
+
+
+def test_pdf_extractor_supports_explicit_review_only_flag(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook_data import read_extraction_schema
+
+    source = tmp_path / "review-flag.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "PDF_Extractor"
+    ws.cell(6, 3).value = "Data Field"
+    ws.cell(6, 6).value = "Destination Cell"
+    ws.cell(6, 7).value = "PDF Label"
+    ws.cell(6, 11).value = "Review Only"
+    ws.cell(7, 3).value = "Declaration"
+    ws.cell(7, 6).value = "A1"
+    ws.cell(7, 7).value = "Declaration"
+    ws.cell(7, 11).value = "Yes"
+    wb.save(source)
+    wb.close()
+
+    schema = read_extraction_schema(source)
+    assert schema[0]["review_only"] is True

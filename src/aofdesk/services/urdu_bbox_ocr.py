@@ -11,8 +11,6 @@ import unicodedata
 
 import fitz
 from PIL import Image, ImageOps
-import pytesseract
-from pytesseract import Output
 
 from aofdesk.services.ocr import bundled_tesseract
 from aofdesk.services.urdu_quality import postprocess_urdu_ocr, calibrate_confidence
@@ -84,11 +82,8 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
     model = tessdata / "urd.traineddata"
     if not model.is_file():
         raise RuntimeError("Bundled Urdu traineddata is missing.")
-    os.environ["TESSDATA_PREFIX"] = str(tessdata)
-    data = pytesseract.image_to_data(
-        image, lang="urd", config=f"--oem 1 --psm {psm}",
-        output_type=Output.DICT,
-    )
+    from aofdesk.services.ocr import _run_tesseract_image_to_data
+    data = _run_tesseract_image_to_data(image, binary, "urd", psm)
     words, scores = [], []
     for word, raw in zip(data.get("text", []), data.get("conf", []), strict=True):
         word = str(word).strip()
@@ -108,10 +103,16 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
 
 
 def _run_best_urdu_pass(image: Image.Image) -> dict:
-    """Run two independent layout passes and expose disagreements for human review."""
-    results = [_run_urdu(image, 7), _run_urdu(image, 6)]
-    if not any(item["text"] and item["confidence"] >= 45 for item in results):
-        # PSM 13 can recover short isolated Urdu labels that PSM 6/7 discard.
+    """Run a primary Urdu pass and spend extra passes only on weak evidence."""
+    primary = _run_urdu(image, 7)
+    results = [primary]
+    # Most label crops are short, single-line regions. PSM 7 is the cheapest
+    # appropriate first pass; PSM 6 is reserved for weak/empty recognition.
+    if not primary.get("text") or float(primary.get("confidence") or 0) < 85:
+        results.append(_run_urdu(image, 6))
+    if not any(item.get("text") and float(item.get("confidence") or 0) >= 45
+               for item in results):
+        # PSM 13 can recover isolated labels that the normal layouts discard.
         results.append(_run_urdu(image, 13))
     best = max(
         results,

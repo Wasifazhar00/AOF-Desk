@@ -3,25 +3,32 @@ import os
 from aofdesk.services import ocr
 
 
-def test_tesseract_data_directory_uses_environment_for_paths_with_spaces(monkeypatch, tmp_path):
+def test_tesseract_data_directory_is_child_process_only_for_paths_with_spaces(monkeypatch, tmp_path):
+    from PIL import Image
     tessdata = tmp_path / "AOF Desk Portable" / "tesseract" / "tessdata"
     tessdata.mkdir(parents=True)
     binary = tessdata.parent / "tesseract.exe"
     captured = {}
-
-    def fake_image_to_data(image, *, lang, config, output_type):
-        captured.update(lang=lang, config=config, output_type=output_type)
-        return {"text": [], "conf": []}
-
-    monkeypatch.setattr(ocr.pytesseract, "image_to_data", fake_image_to_data)
     monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
 
-    ocr._run_pass(object(), binary, "eng+urd", 6)
+    class Completed:
+        returncode = 0
+        stdout = "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
+        stderr = ""
 
-    assert os.environ["TESSDATA_PREFIX"] == str(tessdata)
-    assert "--tessdata-dir" not in captured["config"]
-    assert '"' not in captured["config"]
-    assert captured["lang"] == "eng+urd"
+    def fake_run(command, **kwargs):
+        captured.update(command=command, **kwargs)
+        return Completed()
+
+    monkeypatch.setattr(ocr.subprocess, "run", fake_run)
+    ocr._run_pass(Image.new("RGB", (8, 8), "white"), binary, "eng+urd", 6)
+
+    command = captured["command"]
+    tessdata_index = command.index("--tessdata-dir")
+    assert command[tessdata_index + 1] == str(tessdata)
+    assert os.environ.get("TESSDATA_PREFIX") is None
+    assert command[-1] == "tsv"
+    assert "eng+urd" in command
 
 
 def test_tesseract_data_directory_missing_is_actionable(tmp_path):
@@ -89,11 +96,26 @@ def test_page_and_region_ocr_caches_include_indra_setting(tmp_path, monkeypatch)
 def test_default_ocr_fallback_is_fast_and_opt_in(monkeypatch):
     monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
     assert ocr._thorough_ocr_enabled() is False
-    assert ocr._ocr_fallback_passes(thorough=False) == (("eng", 6), ("urd", 6))
+    assert ocr._ocr_fallback_passes(thorough=False) == (("eng+urd", 6), ("eng", 6), ("urd", 6))
 
     monkeypatch.setenv("AOF_OCR_THOROUGH", "1")
     assert ocr._thorough_ocr_enabled() is True
     assert len(ocr._ocr_fallback_passes(thorough=True)) == 6
     assert ocr._ocr_fallback_passes(thorough=True, fast=True) == (
-        ("eng", 6), ("urd", 6),
+        ("eng+urd", 6), ("eng", 6), ("urd", 6),
     )
+
+
+def test_ocr_quality_does_not_reward_hallucinated_urdu_glyphs():
+    from aofdesk.services.ocr import _ocr_quality
+
+    english = {"text": ["Account", "Number"], "conf": ["90", "90"]}
+    hallucinated = {"text": ["Account", "اااااا"], "conf": ["90", "90"]}
+    assert _ocr_quality(english, "eng", 6) == _ocr_quality(hallucinated, "eng", 6)
+
+
+def test_fast_fallback_keeps_mixed_language_pass_before_single_language_passes():
+    assert ocr._ocr_fallback_passes(thorough=False)[0] == ("eng+urd", 6)
+    assert set(language for language, _psm in ocr._ocr_fallback_passes(thorough=False)) == {
+        "eng+urd", "eng", "urd",
+    }

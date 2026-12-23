@@ -19,7 +19,10 @@ from aofdesk.services.backup import list_backups, delete_working_copy
 from aofdesk.services.error_guidance import explain_error
 from aofdesk.services.workbook_render import workbook_sheets_html
 from aofdesk.services.pdf_export_task import make_native_pdf_export_task
-from aofdesk.services.reconcile import compare_identity, candidates_to_identity
+from aofdesk.services.reconcile import (
+    candidates_to_identity, identity_conflicts_from_candidates,
+    combine_identity_reconciliation, compare_identity_sources,
+)
 from aofdesk.services.applicants import review_applicant_structure
 from aofdesk.services.validation import (validate_candidate_value, validate_related_values, confidence_requires_review)
 from aofdesk.services.practice import create_practice_files
@@ -238,6 +241,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self._single_form_generation = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.identity_baseline_reconciliation = None
+        self.identity_candidate_conflicts = {}
         self.applicant_review = {}
         self.batch_pdf_paths = []
         self.batch_pdf_index = -1
@@ -1814,6 +1819,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.native_excel_mode = bool(payload.get("native"))
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.identity_baseline_reconciliation = None
+        self.identity_candidate_conflicts = {}
         self.xlsx_label.setText(template_path.name + "  ·  saved app template / isolated working copy")
         self.summary.setRowCount(len(info["sheets"]))
         self.forms_list.clear()
@@ -1919,6 +1926,8 @@ class MainWindow(MainWindowPages, QMainWindow):
         self.form_field_discovery = None
         self.customer_identity_baseline = None
         self.identity_reconciliation = None
+        self.identity_baseline_reconciliation = None
+        self.identity_candidate_conflicts = {}
         self.applicant_review = {}
         self.candidate_table.setRowCount(0)
         self._reset_review_history()
@@ -3357,7 +3366,8 @@ class MainWindow(MainWindowPages, QMainWindow):
             )
             and not item.get("ambiguous")
             and not item.get("not_found")
-            and not item.get("review_only")
+            # Verification-only identity rows are read-only evidence, not
+            # writable Data destinations. Keep them in the conflict scan.
             and item.get("confidence") is not None
             # Identity comparison is a safety gate, not an approval to write.
             # Include high-quality native-text identifiers even when their
@@ -3365,18 +3375,41 @@ class MainWindow(MainWindowPages, QMainWindow):
             and item.get("confidence", 0) >= 90
         ]
         incoming_identity = candidates_to_identity(identity_candidates)
+        # Repeated identity fields can occur across pages. Identical readings
+        # are harmless, but conflicting high-confidence readings must block
+        # the session even when there is no previous customer baseline.
+        candidate_identity_conflicts = identity_conflicts_from_candidates(
+            identity_candidates
+        )
         strong_keys = ("account_number", "cif", "cnic")
-        if self.customer_identity_baseline:
-            # Compare successive PDFs in the same active customer session,
-            # but never compare the incoming customer with old values already
-            # present in the reusable Data sheet. Those mapped cells are meant
-            # to be replaced after the operator reviews this extraction.
-            self.identity_reconciliation = compare_identity(
-                self.customer_identity_baseline, incoming_identity
-            )
-        elif any(incoming_identity.get(key) for key in strong_keys):
+        # Compare the incoming PDF with identity values already populated in
+        # the workbook's Data sheet. A reusable workbook may still contain a
+        # previous customer's data; never silently replace it with a mismatch.
+        master_identity = candidates_to_identity([
+            {
+                **item,
+                "value": item.get("existing_excel_value"),
+                "not_found": False,
+                "ambiguous": False,
+            }
+            for item in self.candidates
+            if not item.get("review_only")
+        ])
+        self.identity_baseline_reconciliation = compare_identity_sources(
+            master_identity, incoming_identity, self.customer_identity_baseline
+        )
+        if (
+            not self.identity_baseline_reconciliation
+            or not self.identity_baseline_reconciliation.get("blocked")
+        ) and not candidate_identity_conflicts and any(
+            incoming_identity.get(key) for key in strong_keys
+        ):
             self.customer_identity_baseline = incoming_identity
-            self.identity_reconciliation = None
+
+        self.identity_candidate_conflicts = candidate_identity_conflicts
+        self.identity_reconciliation = self.identity_baseline_reconciliation
+        if candidate_identity_conflicts:
+            self._refresh_identity_reconciliation()
         self.applicant_review = review_applicant_structure(
             [item for item in self.candidates if not item.get("review_only")],
             self.current_form_scope()
@@ -3581,7 +3614,56 @@ class MainWindow(MainWindowPages, QMainWindow):
         )
 
 
+    def _refresh_identity_reconciliation(self):
+        """Combine batch identity checks with current within-PDF evidence conflicts."""
+        self.identity_reconciliation = combine_identity_reconciliation(
+            self.identity_baseline_reconciliation,
+            self.identity_candidate_conflicts,
+        )
+
     def save_reviewed_workbook(self):
+        # Re-evaluate intra-PDF identity conflicts after operator edits. This
+        # lets a corrected review row clear the safety hold without requiring
+        # a fresh extraction, while preserving any separate batch identity
+        # mismatch against the active customer baseline.
+        current_identity_candidates = [
+            item for item in self.candidates
+            if not item.get("ambiguous")
+            and not item.get("not_found")
+            and (
+                item.get("manual_verified")
+                or (
+                    item.get("confidence") is not None
+                    and item.get("confidence", 0) >= 90
+                    and not confidence_requires_review(
+                        item.get("source"), item.get("confidence"),
+                        item.get("low_confidence_words", 0),
+                    )
+                )
+            )
+        ]
+        current_incoming_identity = candidates_to_identity(
+            current_identity_candidates
+        )
+        current_master_identity = candidates_to_identity([
+            {
+                **item,
+                "value": item.get("existing_excel_value"),
+                "not_found": False,
+                "ambiguous": False,
+            }
+            for item in self.candidates
+            if not item.get("review_only")
+        ])
+        self.identity_baseline_reconciliation = compare_identity_sources(
+            current_master_identity,
+            current_incoming_identity,
+            self.customer_identity_baseline,
+        )
+        self.identity_candidate_conflicts = identity_conflicts_from_candidates(
+            current_identity_candidates
+        )
+        self._refresh_identity_reconciliation()
         if not self.workbook_path or not self.candidates:
             QMessageBox.information(self, "Missing files", "Select a workbook and extract PDF candidates first.")
             return

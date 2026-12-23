@@ -605,7 +605,19 @@ def _is_section_header_row(cells: list[tuple[str, tuple | None]]) -> bool:
         heading, re.I,
     ):
         return True
-    return len(cells) > 1 and heading.isupper() and len(heading.split()) >= 2
+    # Do not classify arbitrary uppercase labels such as "CIF NO" as
+    # section headings. The fallback is restricted to known standalone AOF
+    # section titles; unknown uppercase text remains eligible as a field.
+    known_headings = {
+        "customer information", "account information", "customer details",
+        "account details", "next of kin", "specimen signature card",
+        "terms and conditions", "declaration", "undertaking",
+        "branch use", "for office use", "fatca", "fatca information",
+        "crs", "annexure kyc", "tax residency", "beneficial owner",
+        "source of funds",
+    }
+    heading_key = re.sub(r"\\s+", " ", heading.casefold()).strip(" :-")
+    return len(cells) > 1 and heading_key in known_headings
 
 
 def _urdu_only_subrow_aliases(cells: list[tuple[str, tuple | None]]) -> dict[int, str]:
@@ -637,9 +649,11 @@ def pair_table_row(page: fitz.Page, page_number: int, cells: list[tuple[str, tup
     cells = [(str(text or "").strip(), bbox) for text, bbox in cells if text or bbox]
     if not cells or not row_bbox:
         return []
-    joined = " ".join(text for text, _ in cells).casefold()
-    if any(token in joined for token in
-           ("© nbp", "print date & time", "officer name", "branch manager")):
+    # Suppress only standalone page furniture. These phrases can be valid
+    # field labels or values (for example, Occupation = Branch Manager).
+    nonempty = [text.strip().casefold() for text, _ in cells if text.strip()]
+    furniture = {"© nbp", "print date & time", "officer name", "branch manager"}
+    if len(nonempty) == 1 and nonempty[0] in furniture:
         return []
     if _is_section_header_row(cells):
         return []
@@ -1588,6 +1602,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
     from aofdesk.services.learning import normalize_label
     from aofdesk.services.field_extract import is_suspicious_value
     from aofdesk.services.urdu_quality import confidence_threshold
+    from aofdesk.services.workbook_data import parse_occurrence
 
     catalog = label_catalog or {}
     prepared = []
@@ -1732,7 +1747,13 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             if city_matches:
                 matches = city_matches
         matches.sort(key=lambda field: (int(field.get("page", 0)), field.get("row_bbox", ())))
-        occurrence = max(1, int(item.get("occurrence") or 1))
+        occurrence, occurrence_warning = parse_occurrence(
+            item.get("occurrence", 1)
+        )
+        configuration_warning = (
+            str(item.get("configuration_warning") or "").strip()
+            or occurrence_warning
+        )
         selected = matches[occurrence - 1] if occurrence <= len(matches) else None
         target = str(item.get("target_cell", "")).strip().upper()
         target_sheet = item.get("target_sheet") or "Data"
@@ -1747,7 +1768,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             if not other_na and selected_match_labels.intersection(other_normalized)
         ]
         owner_occurrences = [
-            max(1, int(other.get("occurrence") or 1))
+            parse_occurrence(other.get("occurrence", 1))[0]
             for other in selected_owners
         ]
         # Repeated generic labels are safe only when the workbook explicitly
@@ -1781,12 +1802,16 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
                 "source_line": "",
                 "target_cell": target,
                 "target_sheet": target_sheet,
+                "section_context": item.get("section_context", ""),
+                "existing_excel_value": item.get("data_value"),
                 "confidence": None,
                 "pairing_confidence": None,
                 "needs_review": True,
                 "not_found": True,
                 "not_applicable": False,
                 "ambiguous": ambiguous,
+                "configuration_warning": configuration_warning,
+                "validation_error": configuration_warning,
                 "value_type": item.get("value_type", "Text"),
                 "suspicious_value": False,
             })
@@ -1813,6 +1838,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
         if ambiguous:
             collision_error = "The same PDF label is assigned to multiple destinations without distinct occurrence rules."
             validation_error = f"{validation_error} {collision_error}".strip()
+        if configuration_warning:
+            validation_error = f"{validation_error} {configuration_warning}".strip()
         # Keep the source evidence for correction, but do not prefill a value
         # when the label collision or banking-field validation is unsafe.
         if validation_error:
@@ -1844,6 +1871,8 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "source_line": f"{selected.get('english_label', '')}: {value}",
             "target_cell": target,
             "target_sheet": target_sheet,
+            "section_context": item.get("section_context", ""),
+            "existing_excel_value": item.get("data_value"),
             "confidence": confidence,
             "confidence_raw": round(raw_confidence * 100, 1),
             "confidence_calibration_status": "geometry_raw",
@@ -1887,6 +1916,7 @@ def map_nbp_fields_to_schema(fields: list[dict], schema: list[dict],
             "not_applicable": explicit_not_applicable,
             "ambiguous": ambiguous,
             "validation_error": validation_error,
+            "configuration_warning": configuration_warning,
             "value_type": validation_item.get("value_type", "Text"),
             "suspicious_value": is_suspicious_value(str(selected.get("value", "") or "")),
         })

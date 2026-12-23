@@ -7,6 +7,43 @@ import logging
 import copy
 from openpyxl import load_workbook
 
+def normalize_data_target(value) -> str:
+    """Normalize a Data destination cell, including absolute/sheet-qualified refs."""
+    target = str(value or "").strip().replace("$", "")
+    if "!" in target:
+        sheet, target = target.rsplit("!", 1)
+        sheet = sheet.strip().strip("'").strip('"').casefold()
+        if sheet != "data":
+            return ""
+    return target.strip().upper()
+
+
+def parse_occurrence(value) -> tuple[int, str]:
+    """Parse a positive whole-number occurrence without aborting workbook import."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return 1, ""
+    if isinstance(value, bool):
+        return 1, "Occurrence must be a positive whole number; verify the PDF_Extractor setting."
+    try:
+        if isinstance(value, int):
+            parsed = value
+        elif isinstance(value, float):
+            if not value.is_integer():
+                raise ValueError
+            parsed = int(value)
+        else:
+            text = str(value).strip()
+            if not text.isdecimal():
+                raise ValueError
+            parsed = int(text)
+        if parsed < 1:
+            raise ValueError
+        return parsed, ""
+    except (TypeError, ValueError, OverflowError):
+        return 1, "Occurrence must be a positive whole number; verify the PDF_Extractor setting."
+
+
+
 
 def read_master_data(path: str | Path, sheet_name: str = "Data") -> dict[str, str]:
     # Style metadata is required to distinguish AOF label/value blocks from
@@ -110,16 +147,38 @@ def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
             return []
         ws = wb["PDF_Extractor"]
         schema = []
+        # Newer workbooks can use an explicit Review Only / Verify Only column.
+        # Existing workbooks remain compatible with the historical target-cell
+        # marker until their configuration is migrated by the operator.
+        flag_columns = {}
+        for header_row in range(1, min(6, ws.max_row) + 1):
+            for column in range(1, ws.max_column + 1):
+                header = str(ws.cell(header_row, column).value or "").strip().casefold()
+                if header in {"review only", "verify only", "review_only"}:
+                    flag_columns[column] = header_row
         for row in range(7, ws.max_row + 1):
             field, target, label = ws.cell(row, 3).value, ws.cell(row, 6).value, ws.cell(row, 7).value
             if not field or not target or not label:
                 continue
+            occurrence, occurrence_warning = parse_occurrence(ws.cell(row, 9).value)
+            explicit_review_only = False
+            for column in flag_columns:
+                flag = ws.cell(row, column).value
+                if isinstance(flag, bool):
+                    explicit_review_only = explicit_review_only or flag
+                else:
+                    explicit_review_only = explicit_review_only or str(flag or "").strip().casefold() in {
+                        "yes", "true", "1", "on", "review only", "verify only",
+                    }
+            legacy_review_only = "verify only" in str(target).casefold()
             schema.append({
                 "field": str(field).strip(), "target_cell": str(target).strip(),
                 "pdf_label": str(label).strip(),
                 "match_mode": str(ws.cell(row, 8).value or "Exact").strip(),
-                "occurrence": int(ws.cell(row, 9).value or 1),
+                "occurrence": occurrence,
+                "configuration_warning": occurrence_warning,
                 "value_type": str(ws.cell(row, 10).value or "Text").strip(),
+                "review_only": explicit_review_only or legacy_review_only,
                 "extractor_row": row,
             })
         return schema
@@ -206,8 +265,9 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             )
         ws = wb["Data"]
         configured_by_target = {
-            str(item.get("target_cell", "")).strip().upper(): item
-            for item in (configured_schema or []) if item.get("target_cell")
+            normalize_data_target(item.get("target_cell")): item
+            for item in (configured_schema or [])
+            if normalize_data_target(item.get("target_cell"))
         }
         section_terms = (
             "DETAILS", "INFORMATION", "ANNEXURE", "DECLARATION", "CHECKLIST",
@@ -268,6 +328,7 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
             label_columns.extend(run[::2])
         results: list[dict] = []
         seen_targets: set[str] = set()
+        section_context_by_column: dict[int, str] = {}
         for row in range(1, ws.max_row + 1):
             for col in label_columns:
                 label_cell = ws.cell(row, col)
@@ -275,9 +336,12 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 if not isinstance(label_cell.value, str):
                     continue
                 label_text = " ".join(label_cell.value.split()).strip()
-                if (not label_text or len(label_text) > 100
-                    or any(term in label_text.upper() for term in section_terms)
-                    or not any(char.isalpha() for char in label_text)):
+                if not label_text or len(label_text) > 100:
+                    continue
+                if any(term in label_text.upper() for term in section_terms):
+                    section_context_by_column[col] = label_text
+                    continue
+                if not any(char.isalpha() for char in label_text):
                     continue
 
                 target_cell = value_cell.coordinate
@@ -317,14 +381,22 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 # tehsil field; the PDF prints it under the separate City label.
                 if value_type.casefold() == "addr2":
                     pdf_label = "City"
-                occurrence = int(configured.get("occurrence") or 1)
+                occurrence, occurrence_warning = parse_occurrence(
+                    configured.get("occurrence", 1)
+                )
+                configuration_warning = (
+                    str(configured.get("configuration_warning") or "").strip()
+                    or occurrence_warning
+                )
                 results.append({
                     "field": label_text,
                     "target_cell": target_cell,
                     "target_sheet": "Data",
+                    "section_context": section_context_by_column.get(col, ""),
                     "pdf_label": pdf_label,
                     "match_mode": str(configured.get("match_mode") or "Exact").strip(),
                     "occurrence": occurrence,
+                    "configuration_warning": configuration_warning,
                     "value_type": value_type,
                     "extractor_row": configured.get("extractor_row"),
                     "source": "Data sheet",

@@ -404,7 +404,13 @@ def write_extraction_candidates_with_excel(path: str | Path,
                     raise ValueError(f"Conflicting verified corrections exist for {key}; resolve them in AOF_Extraction.")
                 corrections[key] = correction
         if last_row > 1:
-            ws.Range(f"A2:P{last_row}").ClearContents()
+            review_range = ws.Range(f"A2:P{last_row}")
+            # Excel comments/notes survive ClearContents and would otherwise
+            # describe a different candidate after the review rows are replaced.
+            clear_comments = getattr(review_range, "ClearComments", None)
+            if callable(clear_comments):
+                clear_comments()
+            review_range.ClearContents()
 
         rows = []
         for item in candidates:

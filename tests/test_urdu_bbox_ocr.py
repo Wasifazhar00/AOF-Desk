@@ -78,7 +78,7 @@ def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     from aofdesk.services import urdu_bbox_ocr
 
     outputs = {
-        7: {"text": "اکاؤنٹ نمبر", "confidence": 91.0, "psm": 7},
+        7: {"text": "اکاؤنٹ نمبر", "confidence": 70.0, "psm": 7},
         6: {"text": "اکاؤنٹ نام", "confidence": 84.0, "psm": 6},
     }
     calls = []
@@ -90,9 +90,9 @@ def test_independent_psm_pass_disagreement_is_exposed_for_review(monkeypatch):
     monkeypatch.setattr(urdu_bbox_ocr, "_run_urdu", fake_run)
     result = urdu_bbox_ocr._run_best_urdu_pass(Image.new("L", (100, 30), 255))
     assert calls == [7, 6]
-    assert result["text"] == "اکاؤنٹ نمبر"
+    assert result["text"] == "اکاؤنٹ نام"
     assert result["disagreement"] is True
-    assert result["alternates"] == ["اکاؤنٹ نام"]
+    assert result["alternates"] == ["اکاؤنٹ نمبر"]
 
 
 def test_urdu_crop_cache_key_changes_when_indra_is_enabled(tmp_path, monkeypatch):
@@ -149,3 +149,18 @@ def test_indra_second_opinion_is_not_called_when_not_opted_in(tmp_path, monkeypa
     result = urdu_bbox_ocr.ocr_urdu_bbox(path, 0, (5, 5, 80, 40))
 
     assert "indra_second_opinion" not in result
+
+
+def test_high_confidence_primary_urdu_pass_skips_redundant_fallback(monkeypatch):
+    from PIL import Image
+    from aofdesk.services import urdu_bbox_ocr
+
+    calls = []
+    def fake_run(image, psm):
+        calls.append(psm)
+        return {"text": "اکاؤنٹ نمبر", "confidence": 93.0, "psm": psm}
+
+    monkeypatch.setattr(urdu_bbox_ocr, "_run_urdu", fake_run)
+    result = urdu_bbox_ocr._run_best_urdu_pass(Image.new("L", (100, 30), 255))
+    assert calls == [7]
+    assert result["psm"] == 7

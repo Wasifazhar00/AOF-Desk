@@ -162,14 +162,15 @@ def test_joint_holder_blocks_are_not_misreported_as_echo_conflicts(tmp_path):
     assert result["holder_fields"][0]["holder_index"] == 2
 
 
-def test_revision_fingerprint_includes_urdu_label_changes():
+def test_revision_fingerprint_ignores_extraction_variance_but_tracks_template_headings():
     from aofdesk.services.aof_structure import _fingerprint
 
     pages = ["CUSTOMER INFORMATION", "TERMS AND CONDITIONS", "SPECIMEN SIGNATURE CARD"]
     english_label = {"english_label": "Customer Name", "urdu_label": "کسٹمر نام"}
     changed_urdu = {"english_label": "Customer Name", "urdu_label": "صارف کا نام"}
-    assert _fingerprint([english_label], pages) != _fingerprint([changed_urdu], pages)
-    assert _fingerprint([english_label], pages) != _fingerprint([english_label], pages + ["Additional text"])
+    assert _fingerprint([english_label], pages) == _fingerprint([changed_urdu], pages)
+    assert _fingerprint([english_label], pages) == _fingerprint([], pages)
+    assert _fingerprint([english_label], pages) != _fingerprint([english_label], pages + ["FATCA"])
 
 
 
@@ -232,3 +233,58 @@ def test_revision_approval_is_persisted_with_operator_and_timestamp(tmp_path, mo
     assert item["status"] == "approved"
     assert item["approved_by"] == "Branch Operator"
     assert item["approved_at"]
+
+
+def test_signature_presence_is_unknown_without_a_drawn_field_boundary(tmp_path):
+    from aofdesk.services.aof_structure import _rect_for_label, _region_presence
+
+    path = tmp_path / "printed-signature-label.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((40, 80), "Signature of Applicant")
+    page.insert_text((40, 105), "Applicant Name")
+    doc.save(path)
+    doc.close()
+    with fitz.open(path) as document:
+        page = document[0]
+        assert _rect_for_label(page, "Signature of Applicant") is None
+        result = _region_presence(page, ("Signature of Applicant",), "signature")
+    assert result["detected"] is True
+    assert result["present"] is None
+    assert result["ink_ratio"] is None
+
+
+def test_signature_ink_ratio_masks_preprinted_words_inside_drawn_box(tmp_path):
+    from aofdesk.services.aof_structure import _region_presence
+
+    path = tmp_path / "printed-label-in-signature-box.pdf"
+    doc = fitz.open()
+    page = doc.new_page()
+    page.draw_rect(fitz.Rect(40, 90, 260, 150), color=(0, 0, 0), width=0.8)
+    page.insert_text((48, 112), "Signature of Applicant", fontsize=10)
+    doc.save(path)
+    doc.close()
+
+    with fitz.open(path) as document:
+        result = _region_presence(
+            document[0], ("Signature of Applicant",), "signature"
+        )
+    assert result["detected"] is True
+    assert result["present"] is False
+
+
+def test_structure_normalization_preserves_urdu_and_mixed_script_labels():
+    from aofdesk.services.aof_structure import normalize_text
+
+    assert normalize_text("اکاؤنٹ نمبر") == "اکاؤنٹ نمبر"
+    assert normalize_text("Account نمبر") == "account نمبر"
+
+
+def test_urdu_only_section_heading_is_classified_and_indexed():
+    from aofdesk.services.aof_structure import _page_role, _section_headings
+
+    role, found, _confidence = _page_role("کسٹمر معلومات")
+    assert role == "data"
+    assert "data" in found
+    layout = {"blocks": [{"lines": [{"spans": [{"text": "کسٹمر معلومات"}], "bbox": (1, 10, 100, 25)}]}]}
+    assert _section_headings(layout) == [(10.0, "کسٹمر معلومات")]

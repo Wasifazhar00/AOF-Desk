@@ -300,6 +300,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                                  learning_store: LabelLearningStore | None = None,
                                  form: str = "*") -> list[dict]:
     """Use the user's editable PDF_Extractor and Labels sheets as extraction metadata."""
+    from .workbook_data import parse_occurrence
+
     catalog = label_catalog or {}
     all_labels = [alias for aliases in catalog.values() for alias in aliases]
     section_headings = {"account opening form", "customer information", "account information",
@@ -425,9 +427,16 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             contains_urdu(found.get("source_label", "")),
             found.get("source") == "Tesseract OCR",
         ))
-        occurrence = max(1, int(item.get("occurrence", 1))) - 1
-        if occurrence < len(occurrences):
-            found = occurrences[occurrence]
+        occurrence, occurrence_warning = parse_occurrence(
+            item.get("occurrence", 1)
+        )
+        configuration_warning = (
+            str(item.get("configuration_warning") or "").strip()
+            or occurrence_warning
+        )
+        occurrence_index = occurrence - 1
+        if not configuration_warning and occurrence_index < len(occurrences):
+            found = occurrences[occurrence_index]
             target_cell = item["target_cell"]
             # Data-sheet destinations are authoritative; a learned alias
             # must never redirect a field into a form sheet.
@@ -457,6 +466,8 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
                 "source_label": found["source_label"],
                 "source_line": found.get("source_line", ""),
                 "target_cell": target_cell, "target_sheet": target_sheet,
+                "section_context": item.get("section_context", ""),
+                "existing_excel_value": item.get("data_value"),
                 "extractor_row": item.get("extractor_row"),
                 "confidence": found["confidence"],
                 "low_confidence_words": found.get("low_confidence_words", 0), "needs_review": True,
@@ -502,6 +513,10 @@ def extract_from_workbook_schema(pages: list[ExtractedPage], schema: list[dict],
             "source_line": "",
             "target_cell": item.get("target_cell"),
             "target_sheet": sheet,
+            "section_context": item.get("section_context", ""),
+            "existing_excel_value": item.get("data_value"),
+            "configuration_warning": str(item.get("configuration_warning") or "").strip(),
+            "validation_error": configuration_warning if configuration_warning else "",
             "extractor_row": item.get("extractor_row"),
             "confidence": None,
             "needs_review": True,

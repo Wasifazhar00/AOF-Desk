@@ -199,3 +199,27 @@ def test_ooxml_writer_rejects_mismatched_late_review_header(tmp_path):
         assert check["AOF_Extraction"]["P1"].value == "Unexpected final column"
     finally:
         check.close()
+
+
+def test_existing_review_sheet_validates_all_sixteen_headers(tmp_path):
+    from openpyxl import Workbook
+    from aofdesk.services.workbook import prepare_working_copy
+
+    source = tmp_path / "source.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data"
+    review = wb.create_sheet("AOF_Extraction")
+    headers = [
+        "Data Field", "Destination Sheet", "Destination Cell", "PDF Label",
+        "Extracted Value", "PDF Page", "Source", "Confidence", "Status",
+        "Verified Correction", "Source bbox", "Extraction method", "Section",
+        "Holder index", "Occurrence role", "Wrong final header",
+    ]
+    for column, value in enumerate(headers, 1):
+        review.cell(1, column).value = value
+    wb.save(source)
+    wb.close()
+
+    with pytest.raises(ValueError, match="different layout"):
+        prepare_working_copy(source, tmp_path / "working")

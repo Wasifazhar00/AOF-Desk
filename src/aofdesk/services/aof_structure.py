@@ -22,28 +22,31 @@ ROLE_PATTERNS = {
     "data": (
         r"customer\s+information", r"account\s+information",
         r"next\s+of\s+kin", r"customer\s+details", r"account\s+details",
+        r"کسٹمر معلومات", r"اکاؤنٹ کی معلومات", r"قریبی رشتہ دار",
     ),
     "declaration": (
         r"terms\s*(?:and|&)\s*conditions", r"account\s*holder\s+declaration",
-        r"declaration", r"undertaking", r"customer\s+acknowledg",
+        r"declaration", r"undertaking", r"customer\s+acknowledg", r"اعلان",
     ),
     "specimen": (
         r"specimen\s+signature", r"signature\s+card",
-        r"specimen\s+sign", r"signature\s*/\s*thumb",
+        r"specimen\s+sign", r"signature\s*/\s*thumb", r"نمونہ دستخط",
     ),
     "branch_verification": (
         r"branch\s+use", r"for\s+office\s+use", r"branch\s+manager",
-        r"verified\s+by", r"officer\s+name", r"checklist",
+        r"verified\s+by", r"officer\s+name", r"checklist", r"صرف برائے استعمال برانچ",
     ),
     "annexure_kyc": (
         r"annexure", r"fatca", r"crs", r"tax\s+residency",
-        r"beneficial\s+owner", r"source\s+of\s+funds",
+        r"beneficial\s+owner", r"source\s+of\s+funds", r"ضمیمہ",
     ),
 }
 SECTION_PATTERNS = (
     "customer information", "account information", "account holder declaration", "accountholder declaration",
     "next of kin", "fatca", "crs", "declaration", "specimen signature",
     "branch use", "annexure", "employment details", "business details",
+    "کسٹمر معلومات", "اکاؤنٹ کی معلومات", "قریبی رشتہ دار", "اعلان",
+    "نمونہ دستخط", "صرف برائے استعمال برانچ", "ضمیمہ",
 )
 HOLDER_PATTERNS = (
     r"(?:joint\s+)?(?:second|2nd|third|3rd|fourth|4th)\s+(?:account\s+)?holder",
@@ -59,7 +62,7 @@ PHOTO_LABELS = ("passport size photograph", "passport photograph", "photograph",
 
 def normalize_text(value: Any) -> str:
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+    return " ".join("".join(char if char.isalnum() else " " for char in text).split())
 
 
 def _page_role(text: str) -> tuple[str, list[str], float]:
@@ -125,9 +128,9 @@ def _rect_for_label(page: fitz.Page, label: str):
             if candidates:
                 rect = min(candidates, key=lambda r: abs(r.y0 - y0) + max(0, r.x0 - x0) * 0.08)
                 return rect
-            return fitz.Rect(max(0, x0 - 4), max(0, y0 - 2),
-                             min(page.rect.width, x0 + 220),
-                             min(page.rect.height, y1 + 65))
+            # No drawn field boundary: do not invent a crop that can include
+            # printed labels or neighbouring text and report them as ink.
+            return None
     return None
 
 
@@ -142,6 +145,21 @@ def _ink_ratio(page: fitz.Page, rect: fitz.Rect | None) -> float | None:
         return None
     pix = page.get_pixmap(matrix=fitz.Matrix(1.2, 1.2), clip=clipped, colorspace=fitz.csGRAY, alpha=False)
     image = Image.open(io.BytesIO(pix.tobytes("png"))).convert("L")
+    # Printed labels and pre-printed instructions are not evidence of a
+    # signature/photo. Mask every native PDF text word before measuring ink.
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(image)
+    scale = 1.2
+    for word in page.get_text("words", clip=clipped, sort=True) or []:
+        x0, y0, x1, y1 = map(float, word[:4])
+        bounds = (
+            max(0, int((x0 - clipped.x0) * scale) - 2),
+            max(0, int((y0 - clipped.y0) * scale) - 2),
+            min(image.width - 1, int((x1 - clipped.x0) * scale) + 2),
+            min(image.height - 1, int((y1 - clipped.y0) * scale) + 2),
+        )
+        if bounds[2] >= bounds[0] and bounds[3] >= bounds[1]:
+            draw.rectangle(bounds, fill=255)
     pixels = list(image.getdata())
     if not pixels:
         return None
@@ -171,7 +189,23 @@ def _region_presence(page: fitz.Page, labels: tuple[str, ...], kind: str, thresh
             "ink_ratio": round(ratio, 4), "status": "ink detected" if present else "appears empty"}
 
 
-def _section_for_field(field: dict, page_layout: dict) -> str:
+def _section_headings(page_layout: dict) -> list[tuple[float, str]]:
+    """Extract section headings once per page for reuse by every field."""
+    headings = []
+    normalized_terms = tuple(normalize_text(term) for term in SECTION_PATTERNS)
+    for block in page_layout.get("blocks", []):
+        for line in block.get("lines", []):
+            value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
+            key = normalize_text(value)
+            if key and any(key == term or key.startswith(term + " ")
+                           for term in normalized_terms):
+                line_bbox = line.get("bbox") or (0, 0, 0, 0)
+                headings.append((float(line_bbox[1]), value.strip(" :-")))
+    return sorted(headings, key=lambda item: item[0])
+
+
+def _section_for_field(field: dict, page_layout: dict,
+                       headings: list[tuple[float, str]] | None = None) -> str:
     bbox = field.get("row_bbox") or field.get("source_bbox")
     if not bbox:
         return "Unassigned"
@@ -179,28 +213,16 @@ def _section_for_field(field: dict, page_layout: dict) -> str:
         field_y = float(bbox[1])
     except (TypeError, ValueError, IndexError):
         return "Unassigned"
-    headings = []
-    for block in page_layout.get("blocks", []):
-        for line in block.get("lines", []):
-            value = " ".join("".join(span.get("text", "") for span in line.get("spans", [])).split())
-            key = normalize_text(value)
-            if key and any(key == normalize_text(term) or key.startswith(normalize_text(term) + " ")
-                           for term in SECTION_PATTERNS):
-                line_bbox = line.get("bbox") or (0, 0, 0, 0)
-                headings.append((float(line_bbox[1]), value.strip(" :-")))
-    preceding = [item for item in headings if item[0] <= field_y]
+    page_headings = headings if headings is not None else _section_headings(page_layout)
+    preceding = [item for item in page_headings if item[0] <= field_y]
     return max(preceding, key=lambda item: item[0])[1] if preceding else "Unassigned"
 
 
 def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
     def stable_label(value: Any) -> str:
         return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
-    labels = {
-        stable_label(label)
-        for item in fields
-        for label in (item.get("english_label"), item.get("urdu_label"), item.get("field"))
-        if stable_label(label)
-    }
+    # The template fingerprint must not vary with OCR output, configured field
+    # aliases, or operator corrections. Only stable document structure belongs here.
     headings = {
         stable_label(line)
         for text in page_texts for line in (text or "").splitlines()
@@ -208,7 +230,6 @@ def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
     }
     payload = json.dumps({
         "page_count": len(page_texts),
-        "labels": sorted(labels),
         "headings": sorted(headings),
     }, ensure_ascii=False, separators=(",", ":"))
     return sha256(payload.encode("utf-8")).hexdigest()
@@ -253,7 +274,13 @@ def load_aof_structure_config() -> dict:
         "photo_ink_threshold": 0.035,
     }
     if not path.exists():
-        path.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            temporary.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
         return default
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -458,8 +485,10 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     hashes = {}
     duplicate_pages = []
     previous_roles = []
+    section_page_map = {}
     with fitz.open(pdf_path) as document:
         for index, page in enumerate(document):
+            section_page_map[index + 1] = page.get_text("dict", sort=True)
             number = index + 1
             text = page_texts[index] if index < len(page_texts) else ""
             normalized_page_text = re.sub(
@@ -511,9 +540,12 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     holder_pages = _holder_indices(page_texts)
     for page in pages:
         page["holder_index"] = holder_pages.get(page["page"], 1)
+    # Reuse layouts collected during the first PDF pass; do not reopen the PDF.
     # Tag every extracted field with page role, section and holder context.
-    with fitz.open(pdf_path) as section_doc:
-        section_page_map = {index + 1: page.get_text("dict", sort=True) for index, page in enumerate(section_doc)}
+    section_heading_map = {
+        number: _section_headings(layout)
+        for number, layout in section_page_map.items()
+    }
     for field in extracted_fields:
         try:
             number = int(field.get("page") or 0)
@@ -523,7 +555,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             page = pages[number - 1]
             field["page_role"] = page["role"]
             field["holder_index"] = _holder_index_for_field(field, section_page_map[number], page["holder_index"])
-            field["section"] = _section_for_field(field, section_page_map[number])
+            field["section"] = _section_for_field(field, section_page_map[number], section_heading_map[number])
     # Compare repeated labels within each holder; joint-holder values are not echoes of one another.
     by_label = defaultdict(list)
     for field in extracted_fields:
@@ -653,12 +685,6 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
                                     and str(item.get("page")) == str(source_occurrence.get("page"))), None)
             if matching_source:
                 source_occurrence["holder_index"] = matching_source.get("holder_index", 1)
-        for source_occurrence in candidate.get("source_occurrences") or []:
-            matching_source = next((item for item in extracted_fields
-                                    if normalize_text(item.get("english_label") or item.get("field")) == key
-                                    and str(item.get("page")) == str(source_occurrence.get("page"))), None)
-            if matching_source:
-                source_occurrence["holder_index"] = matching_source.get("holder_index", 1)
         candidate["source_page"] = candidate.get("page")
         candidate["source_bbox"] = candidate.get("source_bbox") or candidate.get("row_bbox")
         source_method = str(candidate.get("source_value") or candidate.get("source") or "").casefold()
@@ -677,7 +703,7 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
             1 for item in page_candidates
             if item.get("validation_error") or item.get("ambiguous")
             or item.get("not_found") or item.get("suspicious_value") or item.get("review_only")
-            or item.get("cross_page_conflict") or item.get("review_only")
+            or item.get("cross_page_conflict")
         )
         checks_total = page["candidate_count"]
         checks_passed = page["candidate_count"] - page["flagged_count"]
@@ -716,6 +742,6 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
         "signature_present_count": signature_present_count,
         "signature_count_warning": signature_count_warning,
         "form_fingerprint": fingerprint, "stitched_suggestions": stitched,
-        "new_revision_candidate": True,
+        "new_revision_candidate": None,
         "revision_note": "Compare this fingerprint with the saved AOF profile before applying revision-scoped rules.",
     }
