@@ -6,6 +6,7 @@ import io
 import os
 import subprocess
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 
@@ -81,7 +82,7 @@ def _ocr_quality(data: dict, language: str, psm: int) -> float:
 
 
 def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
-                                     language: str, psm: int) -> dict:
+                                     language: str, psm: int, cancel_token=None) -> dict:
     """Run Tesseract with a per-child environment; never mutate process globals."""
     tessdata = binary.parent / "tessdata"
     if not tessdata.is_dir():
@@ -99,16 +100,29 @@ def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
             "--tessdata-dir", str(tessdata),
             "-l", language, "--oem", "1", "--psm", str(int(psm)), "tsv",
         ]
-        completed = subprocess.run(
-            command, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", check=False,
+        if cancel_token and cancel_token.is_cancelled():
+            raise InterruptedError("OCR cancelled before recognition started.")
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace",
         )
-        if completed.returncode:
+        while process.poll() is None:
+            if cancel_token and cancel_token.is_cancelled():
+                process.terminate()
+                try:
+                    process.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                raise InterruptedError("OCR cancelled during recognition.")
+            time.sleep(0.05)
+        stdout, stderr = process.communicate()
+        if process.returncode:
             raise pytesseract.TesseractError(
-                completed.returncode,
-                (completed.stderr or completed.stdout or "Tesseract failed").strip(),
+                process.returncode,
+                (stderr or stdout or "Tesseract failed").strip(),
             )
-        reader = csv.DictReader(io.StringIO(completed.stdout or ""), delimiter="\t")
+        reader = csv.DictReader(io.StringIO(stdout or ""), delimiter="\\t")
         data = {key: [] for key in (
             "level", "page_num", "block_num", "par_num", "line_num",
             "word_num", "left", "top", "width", "height", "conf", "text",
