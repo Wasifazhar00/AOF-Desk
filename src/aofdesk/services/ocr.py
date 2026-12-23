@@ -77,18 +77,48 @@ def _ocr_quality(data: dict, language: str, psm: int) -> float:
             + (1.0 if psm == 6 else 0.0) - bad / max(1, len(text)) * 100)
 
 
-def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
-    # Avoid quoted --tessdata-dir arguments: pytesseract can preserve literal
-    # quotes when tokenizing config on Windows. TESSDATA_PREFIX also supports
-    # portable paths containing spaces and is inherited by bounded OCR workers.
+def _run_tesseract_image_to_data(image: Image.Image, binary: Path,
+                                     language: str, psm: int) -> dict:
+    """Run Tesseract with a per-child environment; never mutate process globals."""
     tessdata = binary.parent / "tessdata"
     if not tessdata.is_dir():
         raise RuntimeError(f"Bundled Tesseract data directory is missing: {tessdata}")
-    os.environ["TESSDATA_PREFIX"] = str(tessdata)
-    config = f"--oem 1 --psm {psm}"
-    return pytesseract.image_to_data(
-        image, lang=language, config=config, output_type=Output.DICT
-    )
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+            temporary_path = Path(handle.name)
+        image.save(temporary_path, format="PNG")
+        environment = os.environ.copy()
+        environment["TESSDATA_PREFIX"] = str(tessdata)
+        command = [
+            str(binary), str(temporary_path), "stdout",
+            "-l", language, "--oem", "1", "--psm", str(int(psm)), "tsv",
+        ]
+        completed = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=environment, check=False,
+        )
+        if completed.returncode:
+            raise pytesseract.TesseractError(
+                completed.returncode,
+                (completed.stderr or completed.stdout or "Tesseract failed").strip(),
+            )
+        reader = csv.DictReader(io.StringIO(completed.stdout or ""), delimiter="\\t")
+        data = {key: [] for key in (
+            "level", "page_num", "block_num", "par_num", "line_num",
+            "word_num", "left", "top", "width", "height", "conf", "text",
+        )}
+        for row in reader:
+            for key in data:
+                data[key].append(row.get(key, ""))
+        return data
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+def _run_pass(image: Image.Image, binary: Path, language: str, psm: int) -> dict:
+    return _run_tesseract_image_to_data(image, binary, language, psm)
 
 
 
