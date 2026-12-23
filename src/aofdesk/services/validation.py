@@ -1,4 +1,4 @@
-"""Banking-field validation helpers used before customer data is approved."""
+"""Optional field-type validation helpers for extracted document values."""
 from __future__ import annotations
 
 import math
@@ -51,7 +51,7 @@ def _field_key(value: str) -> str:
 
 
 def validate_candidate_value(field: str, value, value_type: str | None = None) -> dict:
-    """Validate common Pakistan banking fields without silently rewriting values."""
+    """Validate explicitly typed values without assuming a document or country profile."""
     text = "" if value is None else str(value).strip()
     label = re.sub(r"[^a-z0-9]+", " ", str(field or "").casefold()).strip()
     kind = str(value_type or "").casefold()
@@ -73,17 +73,12 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         else:
             normalized = f"{digits[:5]}-{digits[5:12]}-{digits[12]}"
     elif "account number" in label or "account no" in label or kind == "account_number":
-        digits = _digits(text)
-        if not _matches_numeric_format(text):
-            issues.append("Account number may contain digits, spaces and hyphens only.")
-        elif len(digits) != 10:
-            issues.append("NBP account number must contain exactly 10 digits.")
-        else:
-            normalized = digits
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9\s-]{2,33}", text):
+            issues.append("Account/reference number must contain 3–34 letters or digits.")
     elif "iban" in label or kind == "iban":
         compact = re.sub(r"\s+", "", text).upper()
-        if not re.fullmatch(r"PK[A-Z0-9]{22}", compact):
-            issues.append("Pakistan IBAN must start with PK and contain 24 characters.")
+        if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", compact):
+            issues.append("IBAN must contain a valid country/check-digit prefix and 15–34 characters.")
         elif _iban_mod97(compact) != 1:
             issues.append("IBAN checksum is invalid (mod-97 check failed).")
         else:
@@ -92,16 +87,12 @@ def validate_candidate_value(field: str, value, value_type: str | None = None) -
         "mobile", "cell number", "cell no", "contact number", "contact no", "phone"
     )) or kind in {"phone", "mobile"}:
         digits = _digits(text)
-        if not _matches_numeric_format(text, r"\s()+-"):
-            issues.append("Mobile number contains unsupported characters.")
-        elif digits.startswith("0092"):
-            digits = "0" + digits[4:]
-        elif digits.startswith("92") and len(digits) == 12:
-            digits = "0" + digits[2:]
-        if len(digits) != 11 or not digits.startswith("03"):
-            issues.append("Pakistani mobile number must be 11 digits and start with 03 (or use +92).")
+        if not re.fullmatch(r"\+?[0-9\s().-]{7,24}", text):
+            issues.append("Phone number contains unsupported characters.")
+        elif not 7 <= len(digits) <= 15:
+            issues.append("Phone number must contain between 7 and 15 digits.")
         else:
-            normalized = digits
+            normalized = ("+" if text.lstrip().startswith("+") else "") + digits
     elif "age" in label or kind == "age":
         digits = _digits(text)
         if not _matches_numeric_format(text, r"\s"):
