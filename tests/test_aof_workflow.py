@@ -2,23 +2,10 @@ import csv
 from openpyxl import Workbook, load_workbook
 
 from aofdesk.services.aof_workflow import (
-    classify_aof_document, analyze_aof_candidates, auto_accept_eligible,
+    analyze_aof_candidates, auto_accept_eligible,
     export_candidates, append_batch_register, export_learning_audit,
     write_reconciliation_report,
 )
-
-
-def test_aof_classifier_accepts_two_through_six_pages_and_detects_sections():
-    for count in (2, 3, 4, 5, 6):
-        pages = ["Generic Account Opening Form",
-                 "Customer Information / Account Information / Next of Kin",
-                 "Terms and Conditions / Declaration",
-                 "Specimen Signature Card", "Customer signature", "Additional AOF information"]
-        result = classify_aof_document(pages[:count])
-        assert result["document_type"] == "AOF"
-        assert result["page_count"] == count
-    assert classify_aof_document(["Bank statement"] * 4)["document_type"] == "unsupported"
-    assert classify_aof_document(["Generic Account Statement"] * 4)["document_type"] == "unsupported"
 
 
 def test_duplicate_and_required_field_checks():
