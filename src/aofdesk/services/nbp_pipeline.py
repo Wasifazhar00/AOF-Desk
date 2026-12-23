@@ -249,6 +249,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
                             data_schema: list[dict] | None = None) -> list[dict]:
     """Expose useful PDF fields that have no Data destination, without making them writable."""
     from aofdesk.services.learning import normalize_label
+    from aofdesk.services.workbook_data import parse_occurrence
     from aofdesk.services.nbp_table_extraction import (
         _semantic_label_error, _semantic_value_error,
     )
@@ -284,7 +285,9 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     writable_source_keys = set()
     for data_item in data_schema or []:
         matches = matches_for(data_item)
-        occurrence = max(1, int(data_item.get("occurrence") or 1))
+        occurrence, _warning = parse_occurrence(
+            data_item.get("occurrence", 1)
+        )
         if occurrence <= len(matches):
             writable_source_keys.add(matches[occurrence - 1][2])
 
@@ -301,8 +304,14 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             continue
         seen_fields.add(field_key)
         matches = matches_for(item)
-        occurrence = max(1, int(item.get("occurrence") or 1))
-        if occurrence > len(matches):
+        occurrence, occurrence_warning = parse_occurrence(
+            item.get("occurrence", 1)
+        )
+        configuration_warning = (
+            str(item.get("configuration_warning") or "").strip()
+            or occurrence_warning
+        )
+        if configuration_warning or occurrence > len(matches):
             continue
         found, _normalized_label, found_key = matches[occurrence - 1]
         if found_key in writable_source_keys:
@@ -348,7 +357,8 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
             "not_applicable": False,
             "ambiguous": False,
             "review_only": True,
-            "validation_error": validation_error,
+            "validation_error": validation_error or configuration_warning,
+            "configuration_warning": configuration_warning,
             "value_type": item.get("value_type", "Text"),
             "suspicious_value": False,
         })
