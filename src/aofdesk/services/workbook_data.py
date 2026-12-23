@@ -375,11 +375,13 @@ def read_data_extraction_schema(path: str | Path, configured_schema: list[dict] 
                 # hard-coded cell coordinate. Templates may move these fields.
                 if normalized_field in {
                     "name of customers business", "name of customer business",
+                    "name of customer s business", "name of customers s business",
                     "business name", "name of business",
                 }:
                     pdf_label = "Business Name"
                 elif normalized_field in {
                     "nature of customers business", "nature of customer business",
+                    "nature of customer s business", "nature of customers s business",
                     "nature of business", "business nature",
                 }:
                     pdf_label = "Nature of Business"
