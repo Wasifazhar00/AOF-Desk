@@ -201,7 +201,7 @@ If PDF export fails after the Excel workbook is saved, keep the saved workbook a
 - The reviewed output is a new file.
 - The Backups and recovery screen can create and restore workbook backups.
 - Approved learning rules can be exported and imported separately. They contain mappings, not customer records.
-- In a writable portable folder, learning rules are stored in `AOF-Desk-Data/Learning/label_rules.json` beside the executable. If the install folder is read-only (for example, under Program Files), they are stored under `%LOCALAPPDATA%/AOF Desk/Learning/label_rules.json` instead.
+- In a writable portable folder, learning rules are stored in `AOF-Desk-Data/Learning/label_rules.json` beside the executable. If the app folder is read-only (for example, under Program Files), they are stored under `%LOCALAPPDATA%/AOF Desk/Learning/label_rules.json` instead.
 - To move rules to another PC, export the rules JSON, copy the complete portable app folder, then import the rules on the other PC. Do not move customer workbooks or PDFs as part of a learning backup.
 
 ## 14. Common errors and what to do
