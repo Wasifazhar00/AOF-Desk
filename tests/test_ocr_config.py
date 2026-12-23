@@ -11,16 +11,21 @@ def test_tesseract_data_directory_is_child_process_only_for_paths_with_spaces(mo
     captured = {}
     monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
 
-    class Completed:
+    class FakeProcess:
         returncode = 0
-        stdout = "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n"
-        stderr = ""
 
-    def fake_run(command, **kwargs):
+        @staticmethod
+        def communicate(timeout=None):
+            return (
+                "level\\tpage_num\\tblock_num\\tpar_num\\tline_num\\tword_num\\tleft\\ttop\\twidth\\theight\\tconf\\ttext\\n",
+                "",
+            )
+
+    def fake_popen(command, **kwargs):
         captured.update(command=command, **kwargs)
-        return Completed()
+        return FakeProcess()
 
-    monkeypatch.setattr(ocr.subprocess, "run", fake_run)
+    monkeypatch.setattr(ocr.subprocess, "Popen", fake_popen)
     ocr._run_pass(Image.new("RGB", (8, 8), "white"), binary, "eng+urd", 6)
 
     command = captured["command"]
