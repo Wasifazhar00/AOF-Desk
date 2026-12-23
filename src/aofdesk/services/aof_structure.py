@@ -221,12 +221,8 @@ def _section_for_field(field: dict, page_layout: dict,
 def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
     def stable_label(value: Any) -> str:
         return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(value or "")).casefold()).strip()
-    labels = {
-        stable_label(label)
-        for item in fields
-        for label in (item.get("english_label"), item.get("urdu_label"), item.get("field"))
-        if stable_label(label)
-    }
+    # The template fingerprint must not vary with OCR output, configured field
+    # aliases, or operator corrections. Only stable document structure belongs here.
     headings = {
         stable_label(line)
         for text in page_texts for line in (text or "").splitlines()
@@ -234,7 +230,6 @@ def _fingerprint(fields: list[dict], page_texts: list[str]) -> str:
     }
     payload = json.dumps({
         "page_count": len(page_texts),
-        "labels": sorted(labels),
         "headings": sorted(headings),
     }, ensure_ascii=False, separators=(",", ":"))
     return sha256(payload.encode("utf-8")).hexdigest()
