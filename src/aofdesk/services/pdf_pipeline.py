@@ -555,6 +555,29 @@ def _run_pdf_extraction_searchable(pdf_path: str | Path, workbook_path: str | Pa
         diagnostics=diagnostics, ocr_urdu_labels=ocr_urdu_labels,
         skip_pages=skipped_pages,
     )
+    # Add recognized Urdu label text to the full-document content layer as
+    # separate reviewable blocks. Keep the original PDF text untouched.
+    urdu_ocr_blocks = 0
+    for field in fields:
+        urdu_label = str(field.get("urdu_label") or "").strip()
+        if not urdu_label or "ocr" not in str(field.get("source_urdu") or "").casefold():
+            continue
+        try:
+            page_number = int(field.get("page") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if page_number < 1:
+            continue
+        content_blocks.append({
+            "page": page_number,
+            "bbox": tuple(field.get("row_bbox") or (0, 0, 0, 0)),
+            "text": f"[Urdu OCR] {urdu_label}",
+            "source": "urdu_crop_ocr",
+            "needs_review": True,
+        })
+        urdu_ocr_blocks += 1
+    diagnostics["urdu_ocr_content_blocks"] = urdu_ocr_blocks
+    diagnostics["content_block_count"] = len(content_blocks)
     stage_timings["table_pairing_and_urdu_ocr_seconds"] = round(
         time.perf_counter() - stage_started, 4
     )
