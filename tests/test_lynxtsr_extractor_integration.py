@@ -116,7 +116,7 @@ def test_strong_native_table_skips_lynxtsr_even_when_enabled(monkeypatch, tmp_pa
         lambda *_args, **_kwargs: calls.append(True) or None,
     )
 
-    extraction.extract_nbp_table_fields(str(source))
+    extraction.extract_pdf_table_fields(str(source))
 
     assert calls == []
 
