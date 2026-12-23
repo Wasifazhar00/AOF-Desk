@@ -202,10 +202,13 @@ def test_only_workbook_configured_verify_only_fields_are_shown():
          "target_cell": "(verify only)", "occurrence": 1, "value_type": "Text"},
     ]
     candidates = _review_only_candidates(fields, configured, {"IBAN": ["IBAN"]})
-    assert [item["field"] for item in candidates] == [
-        "Account Operation Mode", "Next of Kin Name"
-    ]
-    assert [item["value"] for item in candidates] == ["Single", "SAMPLE PERSON"]
+    by_field = {item["field"]: item for item in candidates}
+    assert set(by_field) == {
+        "Account Operation Mode", "Next of Kin Name",
+        "Next of Kin CNIC", "Name on Debit Card", "IBAN",
+    }
+    assert by_field["Account Operation Mode"]["value"] == "Single"
+    assert by_field["Next of Kin Name"]["value"] == "SAMPLE PERSON"
     assert all(item["review_only"] for item in candidates)
     assert all(item["target_cell"] == "" for item in candidates)
 
