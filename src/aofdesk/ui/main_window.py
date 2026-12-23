@@ -587,7 +587,7 @@ class MainWindow(MainWindowPages, QMainWindow):
             else:
                 os.environ.pop(environment_name, None)
 
-    def _should_ocr_urdu_labels(self, *, is_pdf_document: bool, manually_requested: bool = False) -> bool:
+    def _should_ocr_urdu_labels(self, *, manually_requested: bool = False) -> bool:
         """Use Urdu label OCR for every PDF profile when enabled, or on explicit retry."""
         if manually_requested:
             return True
