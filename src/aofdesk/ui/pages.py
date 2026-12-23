@@ -714,7 +714,7 @@ class MainWindowPages:
         ))
 
         self.urdu_label_ocr_checkbox = QCheckBox(
-            "Automatically verify Urdu PDF labels during NBP extraction"
+            "Automatically verify Urdu PDF labels during PDF extraction"
         )
         self.urdu_label_ocr_checkbox.setChecked(
             self._engine_setting_bool("engine/urdu_label_ocr", "AOF_URDU_LABEL_OCR")
