@@ -56,9 +56,7 @@ def _unrequested_pdf_fields(fields: list[dict], schema: list[dict],
 
 
 def _exclude_unrequested_fields(fields: list[dict], schema: list[dict] | None = None) -> list[dict]:
-    """Drop known non-destination labels unless the workbook explicitly maps them."""
-    from aofdesk.services.learning import normalize_label
-
+    """Preserve all detected PDF fields; schema mapping must not hide source evidence."""
     # Keep every detected field. Destination schemas control mapping, not
     # whether source content is retained for inspection or export.
     return list(fields)
@@ -332,7 +330,7 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     # Expose every remaining detected PDF field as read-only review content.
     # This keeps extraction useful even when no workbook schema or saved alias
     # exists, and prevents the mapping layer from hiding source evidence.
-    for field, normalized_label, found_key in indexed_fields:
+    for field, _normalized_label, found_key in indexed_fields:
         if found_key in writable_source_keys or found_key in surfaced_source_keys:
             continue
         label = str(field.get("english_label") or field.get("urdu_label") or "").strip()
