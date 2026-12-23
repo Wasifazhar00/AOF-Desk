@@ -9,7 +9,7 @@ AOF Desk performs no network access, telemetry, model download, or cloud request
 - assets/urdu_wordlist.txt.
 - assets/urdu_confusion_matrix.json.
 - assets/ocr_calibration.json.
-- Four synthetic PDF layout fixtures under assets/pdf_layout_fixtures/.
+- Synthetic PDF layout fixtures are generated into temporary test folders at runtime.
 
 scripts/build_windows.ps1 stops if any required asset is missing. After the Tesseract files and PyInstaller assets are in place, scripts/write_asset_manifest.py writes asset_manifest.json under the PyInstaller _internal directory. It records SHA-256 and size for every file in the assets tree and the bundled Tesseract tree. The frozen application checks the manifest before showing the main window and fails closed if a file is missing or changed.
 
