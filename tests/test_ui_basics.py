@@ -72,6 +72,8 @@ def test_extraction_and_approval_workspaces_have_clear_actions(qapp):
     assert window.candidate_table.horizontalHeaderItem(12).text() == "Excel comparison"
     assert window.candidate_table.horizontalHeaderItem(0).text() == "English field"
     assert window.candidate_table.horizontalHeaderItem(8).text() == "Source bbox"
+    assert window.view_document_text_button.text() == "View full PDF text"
+    assert callable(window.show_extracted_document_text)
     assert any(
         action.text() == "Retry extraction with slower Urdu OCR"
         for menu in window.findChildren(QMenu) for action in menu.actions()
