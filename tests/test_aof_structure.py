@@ -271,3 +271,10 @@ def test_signature_ink_ratio_masks_preprinted_words_inside_drawn_box(tmp_path):
         )
     assert result["detected"] is True
     assert result["present"] is False
+
+
+def test_structure_normalization_preserves_urdu_and_mixed_script_labels():
+    from aofdesk.services.aof_structure import normalize_text
+
+    assert normalize_text("اکاؤنٹ نمبر") == "اکاؤنٹ نمبر"
+    assert normalize_text("Account نمبر") == "account نمبر"
