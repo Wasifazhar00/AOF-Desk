@@ -94,13 +94,13 @@ def test_page_and_region_ocr_caches_include_indra_setting(tmp_path, monkeypatch)
 def test_default_ocr_fallback_is_fast_and_opt_in(monkeypatch):
     monkeypatch.delenv("AOF_OCR_THOROUGH", raising=False)
     assert ocr._thorough_ocr_enabled() is False
-    assert ocr._ocr_fallback_passes(thorough=False) == (("eng", 6), ("urd", 6))
+    assert ocr._ocr_fallback_passes(thorough=False) == (("eng+urd", 6), ("eng", 6), ("urd", 6))
 
     monkeypatch.setenv("AOF_OCR_THOROUGH", "1")
     assert ocr._thorough_ocr_enabled() is True
     assert len(ocr._ocr_fallback_passes(thorough=True)) == 6
     assert ocr._ocr_fallback_passes(thorough=True, fast=True) == (
-        ("eng", 6), ("urd", 6),
+        ("eng+urd", 6), ("eng", 6), ("urd", 6),
     )
 
 
@@ -110,3 +110,10 @@ def test_ocr_quality_does_not_reward_hallucinated_urdu_glyphs():
     english = {"text": ["Account", "Number"], "conf": ["90", "90"]}
     hallucinated = {"text": ["Account", "اااااا"], "conf": ["90", "90"]}
     assert _ocr_quality(english, "eng", 6) == _ocr_quality(hallucinated, "eng", 6)
+
+
+def test_fast_fallback_keeps_mixed_language_pass_before_single_language_passes():
+    assert ocr._ocr_fallback_passes(thorough=False)[0] == ("eng+urd", 6)
+    assert set(language for language, _psm in ocr._ocr_fallback_passes(thorough=False)) == {
+        "eng+urd", "eng", "urd",
+    }
