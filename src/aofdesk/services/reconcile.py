@@ -167,3 +167,35 @@ def combine_identity_reconciliation(
         "Verify the source pages and correct the review rows before saving. " + details,
     ) if part)
     return result
+
+
+
+def combine_identity_reconciliations(*checks: dict | None) -> dict | None:
+    """Combine independent workbook and batch identity checks conservatively."""
+    available = [dict(check) for check in checks if check is not None]
+    if not available:
+        return None
+    result = dict(available[0])
+    result["blocked"] = any(bool(check.get("blocked")) for check in available)
+    result["conflicts"] = sorted({
+        key for check in available for key in (check.get("conflicts") or [])
+    })
+    result["matches"] = sorted({
+        key for check in available for key in (check.get("matches") or [])
+    })
+    result["missing"] = sorted({
+        key for check in available for key in (check.get("missing") or [])
+    })
+    reasons = []
+    for check in available:
+        reason = str(check.get("reason") or "").strip()
+        if reason and reason not in reasons:
+            reasons.append(reason)
+    result["reason"] = " ".join(reasons)
+    similarities = [
+        check.get("name_similarity") for check in available
+        if check.get("name_similarity") is not None
+    ]
+    if similarities:
+        result["name_similarity"] = min(similarities)
+    return result
