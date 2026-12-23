@@ -372,3 +372,19 @@ def test_additional_aof_section_does_not_exclude_primary_applicant_identity():
         "target_cell": "E13",
         "section_context": "ADDITIONAL AOF / KYC DETAILS",
     }]) == {"cnic": "22222-2222222-2"}
+
+
+
+def test_cnic_issue_and_expiry_dates_are_not_cnic_identifiers():
+    assert candidates_to_identity([
+        {
+            "field": "CNIC Issue Date",
+            "value": "08-10-2024",
+            "target_sheet": "Data",
+        },
+        {
+            "field": "CNIC Expiry Date",
+            "value": "08-10-2034",
+            "target_sheet": "Data",
+        },
+    ]) == {}
