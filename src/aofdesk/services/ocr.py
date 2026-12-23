@@ -71,12 +71,9 @@ def _ocr_quality(data: dict, language: str, psm: int) -> float:
     bad = sum(1 for ch in text if ch == "\ufffd" or "\ue000" <= ch <= "\uf8ff"
               or (ord(ch) < 32 and ch not in "\n\r\t"))
     language_bonus = 0.0
-    urdu_chars = sum(1 for ch in text if "\u0600" <= ch <= "\u06ff"
-                     or "\u0750" <= ch <= "\u077f"
-                     or "\ufb50" <= ch <= "\ufdff"
-                     or "\ufe70" <= ch <= "\ufeff")
+    # Script count is not a quality signal: hallucinated Urdu glyphs on an
+    # English-only page must not outrank a cleaner recognition pass.
     return (confidence + min(len(words), 80) * 0.15 + language_bonus
-            + min(urdu_chars, 100) * 0.5
             + (1.0 if psm == 6 else 0.0) - bad / max(1, len(text)) * 100)
 
 
