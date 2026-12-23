@@ -31,18 +31,15 @@ def test_asset_manifest_missing_is_fatal(tmp_path):
     assert "manifest is missing" in verify_asset_manifest(tmp_path)[0]
 
 
-def test_build_manifest_writes_valid_json_for_all_required_offline_assets(tmp_path):
+def test_build_manifest_writes_valid_json_without_document_specific_fixtures(tmp_path):
     from scripts.write_asset_manifest import write_manifest
 
     bundle = tmp_path / "_internal"
     assets = bundle / "assets"
-    fixtures = assets / "nbp_aof_fixtures"
-    fixtures.mkdir(parents=True)
+    assets.mkdir(parents=True, exist_ok=True)
     (assets / "urdu_wordlist.txt").write_text("اکاؤنٹ", encoding="utf-8")
     (assets / "urdu_confusion_matrix.json").write_text("{}", encoding="utf-8")
     (assets / "ocr_calibration.json").write_text("{}", encoding="utf-8")
-    for pattern in "ABCD":
-        (fixtures / f"nbp_pattern_{pattern}.pdf").write_bytes(b"%PDF-fixture")
     models = bundle / "models"
     (models / "lynxtsr").mkdir(parents=True)
     (models / "lynxtsr" / "eyes_splitter.onnx").write_bytes(b"lynx-split")
