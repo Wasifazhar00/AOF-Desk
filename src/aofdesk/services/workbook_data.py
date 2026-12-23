@@ -162,7 +162,7 @@ def _read_extraction_schema_uncached(path: str | Path) -> list[dict]:
                 continue
             occurrence, occurrence_warning = parse_occurrence(ws.cell(row, 9).value)
             explicit_review_only = False
-            for column, header_row in flag_columns.items():
+            for column in flag_columns:
                 flag = ws.cell(row, column).value
                 if isinstance(flag, bool):
                     explicit_review_only = explicit_review_only or flag
