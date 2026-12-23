@@ -490,8 +490,10 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     hashes = {}
     duplicate_pages = []
     previous_roles = []
+    section_page_map = {}
     with fitz.open(pdf_path) as document:
         for index, page in enumerate(document):
+            section_page_map[index + 1] = page.get_text("dict", sort=True)
             number = index + 1
             text = page_texts[index] if index < len(page_texts) else ""
             normalized_page_text = re.sub(
@@ -543,9 +545,8 @@ def analyze_aof_structure(pdf_path: str | Path, page_texts: list[str],
     holder_pages = _holder_indices(page_texts)
     for page in pages:
         page["holder_index"] = holder_pages.get(page["page"], 1)
+    # Reuse layouts collected during the first PDF pass; do not reopen the PDF.
     # Tag every extracted field with page role, section and holder context.
-    with fitz.open(pdf_path) as section_doc:
-        section_page_map = {index + 1: page.get_text("dict", sort=True) for index, page in enumerate(section_doc)}
     section_heading_map = {
         number: _section_headings(layout)
         for number, layout in section_page_map.items()
