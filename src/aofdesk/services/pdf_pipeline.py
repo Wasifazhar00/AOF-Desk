@@ -209,8 +209,14 @@ def _review_only_candidates(fields: list[dict], configured: list[dict],
     for candidate in mapped_candidates or []:
         if not candidate.get("target_cell") or not candidate.get("source_label"):
             continue
+        try:
+            candidate_page = int(candidate.get("page", 0))
+        except (TypeError, ValueError, OverflowError):
+            # Not-found schema rows can carry a display placeholder instead
+            # of a numeric page; they have no concrete source occurrence.
+            continue
         writable_source_keys.add((
-            int(candidate.get("page", 0)),
+            candidate_page,
             normalize_label(candidate.get("source_label", "")),
             tuple(candidate.get("source_bbox") or ()),
         ))
