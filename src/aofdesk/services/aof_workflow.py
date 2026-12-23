@@ -1,4 +1,4 @@
-"""AOF-only quality checks, operator exports and append-only batch register helpers."""
+"""Document extraction quality checks, operator exports and append-only batch register helpers."""
 from __future__ import annotations
 
 import csv
@@ -19,9 +19,7 @@ from .excel_safety import csv_safe_value, set_openpyxl_literal_value
 
 
 AOF_PAGE_COUNTS = frozenset(range(2, 7))
-DEFAULT_REQUIRED_FIELDS = (
-    "title of account", "account number", "cnic", "customer name",
-)
+DEFAULT_REQUIRED_FIELDS: tuple[str, ...] = ()
 
 
 def _key(value: Any) -> str:
@@ -60,7 +58,14 @@ def classify_aof_document(page_texts: list[str]) -> dict:
 def analyze_aof_candidates(candidates: list[dict], schema: list[dict] | None = None,
                            required_fields: list[str] | None = None) -> dict:
     """Find cross-page duplicate destinations and required-field omissions."""
-    required = {_key(x) for x in (required_fields or DEFAULT_REQUIRED_FIELDS)}
+    if required_fields is None:
+        required = {
+            _key(item.get("field"))
+            for item in (schema or [])
+            if item.get("required") is True and str(item.get("field") or "").strip()
+        }
+    else:
+        required = {_key(value) for value in required_fields}
     by_field: dict[tuple[str, int], list[dict]] = {}
     for item in candidates:
         if item.get("review_only"):
