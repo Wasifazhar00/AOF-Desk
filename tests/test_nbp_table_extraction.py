@@ -1346,3 +1346,32 @@ def test_invalid_occurrence_never_silently_selects_first_pdf_match():
     assert result[0]["value"] == ""
     assert result[0]["configuration_warning"]
     assert "positive whole number" in result[0]["validation_error"]
+
+
+
+def test_schema_mapping_preserves_existing_data_value_for_identity_guard():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    result = map_nbp_fields_to_schema(
+        [{
+            "english_label": "CNIC Number",
+            "urdu_label": "شناختی کارڈ نمبر",
+            "value": "22222-2222222-2",
+            "page": 1,
+            "pairing_confidence": 0.99,
+            "english_confidence": 0.99,
+            "value_confidence": 0.99,
+            "source_english": "text",
+            "source_urdu": "text",
+            "source_value": "text",
+            "row_bbox": (1, 1, 100, 20),
+        }],
+        [{
+            "field": "CNIC Number",
+            "pdf_label": "CNIC Number",
+            "target_cell": "E6",
+            "data_value": "11111-1111111-1",
+        }],
+    )
+    assert result[0]["value"] == "22222-2222222-2"
+    assert result[0]["existing_excel_value"] == "11111-1111111-1"
