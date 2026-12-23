@@ -32,7 +32,7 @@ Offline Windows 11 x64 desktop app for extracting structured content from PDFs, 
 - Persistent **Learning → OCR & Engines** controls for thorough Tesseract fallback, optional Indra second opinions, optional LynxTSR table refinement, local model-folder overrides, and engine availability checks. Optional engines remain off by default and never auto-approve values.
 - One-click redacted diagnostics that report technical environment and OCR asset status without reading customer documents or including personal paths or customer values.
 - Responsive, scrollable desktop pages for smaller Windows displays.
-- Windows x64 PyInstaller and Inno Setup installer workflow.
+- Windows x64 PyInstaller portable-only workflow.
 
 ## Important preview limitation
 
@@ -42,11 +42,11 @@ The built-in HTML preview and optional approximate PDF fallback preserve cell te
 
 **Latest source code:** use the current `main` branch. Check the newest GitHub Actions runs before treating a source revision as validated.
 
-**Windows package status:** only use an installer or portable artifact attached to a successful Windows validation run for the exact current `main` commit. Artifacts from earlier commits are historical and are not evidence that the current source passed packaging.
+**Windows package status:** only use the portable artifact attached to a successful Windows validation run for the exact current `main` commit. Artifacts from earlier commits are historical and are not evidence that the current source passed packaging.
 
 This is a **validated personal-use engineering build**, not a production or FINAL VERSION release. A clean-machine operator acceptance test with the real workbook and representative Urdu/English PDFs with varied layouts is still outstanding. OCR quality varies with scan resolution, skew, handwriting, and print quality; extracted values always require human review. See `docs/RELEASE_CHECKLIST.md`.
 
-**Personal-use boundary:** the owner has specified that AOF Desk is for their own personal use only, not for redistribution or third-party/employer/bank/customer use. PyMuPDF's AGPL terms and the bundled Indra multilingual model's modified OpenRAIL-M terms still apply. Indra is optional and off by default; its licence includes a share-alike condition for model outputs, so keep Indra-derived OCR candidates and outputs private unless the complete licence permits the intended sharing. Do not redistribute the installer or portable package. See `docs/LICENSING.md` and `docs/INDRA_PERSONAL_USE.md`.
+**Personal-use boundary:** the owner has specified that AOF Desk is for their own personal use only, not for redistribution or third-party/employer/bank/customer use. PyMuPDF's AGPL terms and the bundled Indra multilingual model's modified OpenRAIL-M terms still apply. Indra is optional and off by default; its licence includes a share-alike condition for model outputs, so keep Indra-derived OCR candidates and outputs private unless the complete licence permits the intended sharing. Do not redistribute the portable package. See `docs/LICENSING.md` and `docs/INDRA_PERSONAL_USE.md`.
 
 **Repository visibility note:** this GitHub repository is currently public. Public source and Actions artifacts may be accessible to other people; that does not match a strict personal-only distribution boundary. Consider making the repository private before treating the project and its packages as private. I have not changed repository visibility.
 
@@ -61,7 +61,7 @@ This is a **validated personal-use engineering build**, not a production or FINA
 
 ## Development
 
-Python is only required for development/build. End users receive a bundled Windows installer.
+Python is only required for development/build. End users receive a portable Windows folder that can be extracted and run without installation.
 Requires Python 3.11 for development:
 
 ```powershell
