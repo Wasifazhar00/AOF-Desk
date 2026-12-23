@@ -2,7 +2,7 @@ import fitz
 
 from aofdesk.services.lynxtsr_adapter import AssignedCell, GridResult
 from aofdesk.services import lynxtsr_runtime
-from aofdesk.services.nbp_table_extraction import _lynxtsr_table_rows
+from aofdesk.services.pdf_content_extraction import _lynxtsr_table_rows
 
 
 class FakePixmap:
@@ -122,7 +122,7 @@ def test_strong_native_table_skips_lynxtsr_even_when_enabled(monkeypatch, tmp_pa
 
 
 def test_lynxtsr_refinement_is_reserved_for_weak_native_table_grids():
-    from aofdesk.services.nbp_table_extraction import _needs_lynxtsr_refinement
+    from aofdesk.services.pdf_content_extraction import _needs_lynxtsr_refinement
 
     strong_rows = [
         [("Customer Name", (1, 1, 20, 10)), ("Example", (21, 1, 40, 10))],
