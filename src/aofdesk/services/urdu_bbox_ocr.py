@@ -84,11 +84,8 @@ def _run_urdu(image: Image.Image, psm: int) -> dict:
     model = tessdata / "urd.traineddata"
     if not model.is_file():
         raise RuntimeError("Bundled Urdu traineddata is missing.")
-    os.environ["TESSDATA_PREFIX"] = str(tessdata)
-    data = pytesseract.image_to_data(
-        image, lang="urd", config=f"--oem 1 --psm {psm}",
-        output_type=Output.DICT,
-    )
+    from aofdesk.services.ocr import _run_tesseract_image_to_data
+    data = _run_tesseract_image_to_data(image, binary, "urd", psm)
     words, scores = [], []
     for word, raw in zip(data.get("text", []), data.get("conf", []), strict=True):
         word = str(word).strip()
