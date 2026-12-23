@@ -327,3 +327,48 @@ def test_identity_mapping_ignores_formula_text_in_master_cells():
             "target_cell": "E6",
         },
     ]) == {}
+
+
+
+def test_third_party_cnic_labels_do_not_enter_primary_customer_identity():
+    candidates = [
+        {
+            "field": "cnic",
+            "value": "11111-1111111-1",
+            "target_sheet": "Data",
+            "target_cell": "K8",
+            "section_context": "E REMITTNACE ANEXURE 10",
+        },
+        {
+            "field": "CNIC",
+            "value": "22222-2222222-2",
+            "target_sheet": "Data",
+            "target_cell": "E13",
+        },
+        {
+            "field": "CNIC of Funds Provider",
+            "value": "33333-3333333-3",
+            "target_sheet": "Data",
+            "target_cell": "E16",
+        },
+        {
+            "field": "Next of Kin CNIC",
+            "value": "44444-4444444-4",
+            "target_sheet": "Data",
+            "target_cell": "E20",
+        },
+    ]
+    assert candidates_to_identity(candidates) == {
+        "cnic": "22222-2222222-2",
+    }
+    assert identity_conflicts_from_candidates(candidates) == {}
+
+
+def test_additional_aof_section_does_not_exclude_primary_applicant_identity():
+    assert candidates_to_identity([{
+        "field": "CNIC",
+        "value": "22222-2222222-2",
+        "target_sheet": "Data",
+        "target_cell": "E13",
+        "section_context": "ADDITIONAL AOF / KYC DETAILS",
+    }]) == {"cnic": "22222-2222222-2"}
