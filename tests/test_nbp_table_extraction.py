@@ -1318,3 +1318,31 @@ def test_schema_guided_extractor_recovers_present_address_for_address_line_one(t
         item["english_label"] == "City" and item["value"] == "Layyah"
         for item in recovered
     )
+
+
+
+def test_invalid_occurrence_never_silently_selects_first_pdf_match():
+    from aofdesk.services.nbp_table_extraction import map_nbp_fields_to_schema
+
+    fields = [{
+        "english_label": "Account Number",
+        "urdu_label": "",
+        "value": "1234567890",
+        "page": 1,
+        "row_bbox": (10, 10, 200, 30),
+        "pairing_confidence": 1.0,
+        "english_confidence": 1.0,
+        "value_confidence": 1.0,
+        "source_value": "text",
+    }]
+    schema = [{
+        "field": "Account Number",
+        "pdf_label": "Account Number",
+        "target_cell": "E6",
+        "occurrence": "second",
+    }]
+
+    result = map_nbp_fields_to_schema(fields, schema)
+    assert result[0]["value"] == ""
+    assert result[0]["configuration_warning"]
+    assert "positive whole number" in result[0]["validation_error"]
