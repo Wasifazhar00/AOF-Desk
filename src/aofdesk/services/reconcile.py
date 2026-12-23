@@ -65,3 +65,37 @@ def candidates_to_identity(candidates: list[dict]) -> dict:
         if key and key not in identity:
             identity[key] = item["value"]
     return identity
+
+
+
+def identity_conflicts_from_candidates(candidates: list[dict]) -> dict[str, list[str]]:
+    """Return distinct high-confidence identity readings that disagree within one PDF.
+
+    Repeated labels are normal in multi-page forms, so identical normalized values
+    are collapsed. Two different values for the same identity concept are not
+    silently resolved by whichever candidate happened to appear first.
+    """
+    readings: dict[str, dict[str, str]] = {}
+    for item in candidates:
+        if (
+            not item.get("value")
+            or item.get("not_found")
+            or item.get("review_only")
+            or item.get("ambiguous")
+            or str(item.get("target_sheet") or "Data").casefold() != "data"
+        ):
+            continue
+        key = identity_key_for_label(str(item.get("field") or ""))
+        if not key:
+            continue
+        value = str(item.get("value") or "").strip()
+        normalized = normalize(value)
+        if not normalized:
+            continue
+        readings.setdefault(key, {}).setdefault(normalized, value)
+
+    return {
+        key: list(values.values())
+        for key, values in readings.items()
+        if len(values) > 1
+    }
