@@ -549,3 +549,22 @@ def test_invalid_verify_only_occurrence_is_visible_as_review_warning():
     assert result[0]["not_found"] is True
     assert result[0]["value"] == ""
     assert "positive whole number" in result[0]["validation_error"]
+
+
+def test_account_opening_date_is_retained_when_workbook_schema_maps_it():
+    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+
+    fields = [
+        {"english_label": "Account Opening Date", "value": "2026-12-01"},
+        {"english_label": "Unmapped Printed Note", "value": "ignored"},
+    ]
+    schema = [{"field": "Account Opening Date", "target_cell": "E20"}]
+    result = _exclude_unrequested_fields(fields, schema)
+    assert [item["english_label"] for item in result] == ["Account Opening Date"]
+
+
+def test_account_opening_date_remains_excluded_without_workbook_destination():
+    from aofdesk.services.nbp_pipeline import _exclude_unrequested_fields
+
+    fields = [{"english_label": "Account Opening Date", "value": "2026-12-01"}]
+    assert _exclude_unrequested_fields(fields, []) == []
