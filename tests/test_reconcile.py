@@ -388,3 +388,13 @@ def test_cnic_issue_and_expiry_dates_are_not_cnic_identifiers():
             "target_sheet": "Data",
         },
     ]) == {}
+
+
+
+def test_manual_correction_can_reconcile_incoming_identity_to_workbook():
+    result = compare_identity_sources(
+        {"account_number": "1234567890", "cif": "25987018"},
+        {"account_number": "1234567890", "cif": "25987018"},
+    )
+    assert result is not None
+    assert result["blocked"] is False
