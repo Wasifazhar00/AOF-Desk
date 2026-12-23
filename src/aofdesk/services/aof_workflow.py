@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape
 from .excel_safety import csv_safe_value, set_openpyxl_literal_value
 
 
-AOF_PAGE_COUNTS = {3, 4, 5}
+AOF_PAGE_COUNTS = frozenset(range(2, 7))
 DEFAULT_REQUIRED_FIELDS = (
     "title of account", "account number", "cnic", "customer name",
 )
