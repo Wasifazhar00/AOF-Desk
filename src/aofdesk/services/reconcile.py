@@ -75,11 +75,20 @@ def _is_primary_identity_candidate(item: dict) -> bool:
         return False
     if holder_index != 1:
         return False
-    label = str(item.get("field") or "").casefold()
+    semantic_context = " ".join(
+        str(item.get(key) or "")
+        for key in (
+            "field", "source_label", "source_urdu_label",
+            "section_context", "section", "display_group",
+        )
+    ).casefold()
     return not re.search(
-        r"\b(?:additional|secondary|second|co[ -]?applicant|joint\s+(?:applicant|holder)|"
-        r"holder\s*(?:[2-9]|\d{2,})|applicant\s*(?:[2-9]|\d{2,}))\b",
-        label,
+        r"\b(?:remit\w*|next\s+of\s+kin|funds?\s+provider|"
+        r"co[ -]?applicant|joint\s+(?:applicant|holder)|"
+        r"(?:secondary|additional)\s+(?:applicant|holder)|"
+        r"holder\s*(?:[2-9]|\d{2,})|applicant\s*(?:[2-9]|\d{2,})|"
+        r"guarantor|nominee|witness|introducer|employer)\b",
+        semantic_context,
     )
 
 
