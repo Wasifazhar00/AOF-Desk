@@ -12,7 +12,7 @@ Intended use
 Latest application source
 - Commit: 1368cc58ebadcfaf88fd735e8fe45d2f026ba100
 - Current main branch also contains documentation-only commits after this source commit.
-- Focused NBP tests: passed.
+- Focused PDF extraction tests: passed.
 - Full regression suite: passed.
 - Ruff lint: passed.
 - Regression run: https://github.com/Wasifazhar00/AOF-Desk/actions/runs/50818601445
